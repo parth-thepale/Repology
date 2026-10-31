@@ -411,7 +411,11 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       Object.keys(panels).forEach((pId) => {
         panels[pId].style.display = pId === tab.id ? 'block' : 'none';
       });
-      window.location.hash = tab.id;
+      if (window.location.hash !== `#${tab.id}`) {
+        try {
+          window.history.replaceState(null, '', `#${tab.id}`);
+        } catch (_) {}
+      }
     });
 
     switchboard.appendChild(btn);

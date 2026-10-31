@@ -10,6 +10,7 @@ import { getRepoContents, getRepoIssues } from '../src/services/repository-servi
 describe('Broken Buttons & Link Executions Fixes', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+    window.location.hash = '';
     vi.restoreAllMocks();
   });
 
@@ -238,4 +239,40 @@ describe('Broken Buttons & Link Executions Fixes', () => {
     patBtn.click();
     expect(openedDialog).toBe(true);
   });
+  it('clicking nav tab buttons switches active panels and calls replaceState cleanly', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+
+    renderResults(container, {
+      data: DEMO_SNAPSHOT,
+      onChangeRepo: () => {},
+      onCompare: () => {},
+    });
+
+    const tabFiles = container.querySelector('#tab-files');
+    const panelFiles = container.querySelector('#panel-files');
+    const panelOverview = container.querySelector('#panel-overview');
+
+    expect(panelOverview.style.display).toBe('block');
+    expect(panelFiles.style.display).toBe('none');
+
+    tabFiles.click();
+
+    expect(tabFiles.classList.contains('active')).toBe(true);
+    expect(panelFiles.style.display).toBe('block');
+    expect(panelOverview.style.display).toBe('none');
+    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '#files');
+
+    const tabSetup = container.querySelector('#tab-setup');
+    const panelSetup = container.querySelector('#panel-setup');
+    tabSetup.click();
+
+    expect(tabSetup.classList.contains('active')).toBe(true);
+    expect(panelSetup.style.display).toBe('block');
+    expect(panelFiles.style.display).toBe('none');
+    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '#setup');
+  });
+
 });

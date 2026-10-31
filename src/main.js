@@ -459,41 +459,9 @@ function init() {
   const appContainer = getAppContainer();
   if (!appContainer) return;
 
-  // Brand header logo click returns to landing
-  const brandLink = document.getElementById('brand-home-link');
-  if (brandLink) {
-    brandLink.addEventListener('click', (e) => {
-      e.preventDefault();
-      showLanding();
-    });
-  }
-
-  // Header quick buttons
-  document.getElementById('header-btn-search')?.addEventListener('click', () => {
-    const input = document.getElementById('repo-url-input');
-    if (input) {
-      input.focus();
-      input.select();
-    } else {
-      showLanding();
-    }
-  });
-
-  document.getElementById('header-btn-palette')?.addEventListener('click', () => {
-    palette.open();
-  });
-
-  document.getElementById('header-btn-esc')?.addEventListener('click', () => {
-    const exitCompare = document.getElementById('btn-exit-compare');
-    if (exitCompare) {
-      exitCompare.click();
-    } else {
-      showLanding();
-    }
-  });
-
   // Setup Ephemeral Token Dialog
   setupTokenDialog();
+
   // Setup Hardware Command Palette
   const palette = setupCommandPalette({
     onSelectTab: (tabId) => {
@@ -527,6 +495,39 @@ function init() {
       handleExplore(repo);
     },
     getCurrentRepo: () => lastSearchedRepo,
+  });
+
+  // Brand header logo click returns to landing
+  const brandLink = document.getElementById('brand-home-link');
+  if (brandLink) {
+    brandLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      showLanding();
+    });
+  }
+
+  // Header quick navigation buttons
+  document.getElementById('header-btn-search')?.addEventListener('click', () => {
+    const input = document.getElementById('repo-url-input');
+    if (input) {
+      input.focus();
+      input.select();
+    } else {
+      palette.open();
+    }
+  });
+
+  document.getElementById('header-btn-palette')?.addEventListener('click', () => {
+    palette.open();
+  });
+
+  document.getElementById('header-btn-esc')?.addEventListener('click', () => {
+    const exitCompare = document.getElementById('btn-exit-compare');
+    if (exitCompare) {
+      exitCompare.click();
+    } else {
+      showLanding();
+    }
   });
 
   // Global Keyboard shortcuts:
@@ -594,10 +595,22 @@ function init() {
   // Handle browser back/forward navigation
   window.addEventListener('popstate', () => {
     const repoFromUrl = getRepoFromUrl();
-    if (repoFromUrl) {
+    if (!repoFromUrl) {
+      showLanding();
+      return;
+    }
+
+    if (repoFromUrl !== lastSearchedRepo) {
       handleExplore(repoFromUrl);
     } else {
-      showLanding();
+      // Same repository: switch to the requested tab without reloading
+      const tabHash = (window.location.hash || '').replace(/^#\/?/, '').replace(/^tab-/, '');
+      if (tabHash) {
+        const tabBtn = document.getElementById(`tab-${tabHash}`);
+        if (tabBtn && !tabBtn.classList.contains('active')) {
+          tabBtn.click();
+        }
+      }
     }
   });
 
