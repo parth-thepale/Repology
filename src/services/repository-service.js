@@ -15,6 +15,7 @@ import {
   inferEnvType,
 } from '../core/env-decoder.js';
 import { scanDependencies } from '../core/dependency-scanner.js';
+import { DEMO_DIRECTORY_CONTENTS, DEMO_ISSUES } from './demo-snapshot.js';
 
 /**
  * Base64 decoder helper for browsers and environments.
@@ -60,8 +61,12 @@ export async function getRepoLanguages(owner, repo) {
  */
 export async function getRepoContents(owner, repo, defaultBranch = 'main', path = '') {
   const cleanPath = path.replace(/^\/+/, '');
-  const endpoint = cleanPath
-    ? `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}?ref=${encodeURIComponent(
+  if (owner.toLowerCase() === 'vitejs' && repo.toLowerCase() === 'vite' && DEMO_DIRECTORY_CONTENTS[cleanPath]) {
+    return { ok: true, data: DEMO_DIRECTORY_CONTENTS[cleanPath], isCacheHit: true };
+  }
+  const encodedPath = cleanPath ? cleanPath.split('/').map(encodeURIComponent).join('/') : '';
+  const endpoint = encodedPath
+    ? `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(
         defaultBranch
       )}`
     : `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents?ref=${encodeURIComponent(
@@ -112,6 +117,9 @@ export async function getManifestContent(owner, repo, defaultBranch = 'main', ma
  * @param {number} [options.perPage=4]
  */
 export async function getRepoIssues(owner, repo, { label = 'good first issue', state = 'open', perPage = 4 } = {}) {
+  if (owner.toLowerCase() === 'vitejs' && repo.toLowerCase() === 'vite' && DEMO_ISSUES) {
+    return { ok: true, data: DEMO_ISSUES, isCacheHit: true };
+  }
   const query = label
     ? `?labels=${encodeURIComponent(label)}&state=${encodeURIComponent(state)}&per_page=${perPage}`
     : `?state=${encodeURIComponent(state)}&per_page=${perPage}`;

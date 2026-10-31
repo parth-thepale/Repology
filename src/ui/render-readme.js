@@ -187,12 +187,15 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
         chip.textContent = `[${h.text.toUpperCase().slice(0, 24)}]`;
         chip.addEventListener('click', (e) => {
           e.preventDefault();
-          const target = panel.querySelector(`[id="${h.id}"]`) ||
+          const target = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+            ? panel.querySelector(`[id="${CSS.escape(h.id)}"]`)
+            : document.getElementById(h.id);
+          const resolvedTarget = target ||
             Array.from(panel.querySelectorAll('h1, h2, h3')).find((el) => el.textContent.trim() === h.text);
-          if (target) {
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            target.setAttribute('tabindex', '-1');
-            target.focus();
+          if (resolvedTarget) {
+            resolvedTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            resolvedTarget.setAttribute('tabindex', '-1');
+            resolvedTarget.focus();
           }
         });
         tocRack.appendChild(chip);
@@ -210,7 +213,10 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
     renderedDiv.innerHTML = sanitizedHtml;
 
     renderedDiv.querySelectorAll('h1, h2, h3').forEach((h, idx) => {
-      if (!h.id) h.id = `readme-h-${idx}`;
+      const text = h.textContent.trim();
+      if (!h.id) {
+        h.id = `heading-${idx}-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`;
+      }
     });
 
     const rawPre = document.createElement('pre');

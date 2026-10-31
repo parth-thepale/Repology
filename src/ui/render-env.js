@@ -71,6 +71,7 @@ export function renderEnv(container, { envData, owner, repo }) {
   const genBtn = document.createElement('button');
   genBtn.type = 'button';
   genBtn.className = 'btn btn-primary btn-sm';
+  genBtn.id = 'btn-generate-env';
   genBtn.innerHTML = '⚡ GENERATE .env.local';
   genBtn.title = 'Copy complete .env.local file template with placeholders to clipboard';
   genBtn.disabled = entries.length === 0;
@@ -93,6 +94,7 @@ export function renderEnv(container, { envData, owner, repo }) {
   const copyKeysBtn = document.createElement('button');
   copyKeysBtn.type = 'button';
   copyKeysBtn.className = 'btn btn-secondary btn-sm';
+  copyKeysBtn.id = 'btn-copy-keys';
   copyKeysBtn.textContent = '[COPY_KEY_LIST]';
   copyKeysBtn.title = 'Copy all environment variable names';
   copyKeysBtn.disabled = entries.length === 0;
@@ -133,7 +135,7 @@ export function renderEnv(container, { envData, owner, repo }) {
       </thead>
       <tbody>
         ${entries
-          .map((entry) => {
+          .map((entry, idx) => {
             const isSecret = entry.type.isSecret;
             const displayVal = isSecret && entry.value
               ? '••••••••••••'
@@ -156,7 +158,7 @@ export function renderEnv(container, { envData, owner, repo }) {
                   ${entry.comment || (isSecret ? 'Required authentication secret' : 'Configuration parameter')}
                 </td>
                 <td style="text-align: right;">
-                  <button type="button" class="btn-copy-entry btn btn-secondary btn-sm" data-key="${entry.key}" data-val="${entry.value}">
+                  <button type="button" class="btn-copy-entry btn btn-secondary btn-sm" data-index="${idx}">
                     COPY
                   </button>
                 </td>
@@ -167,13 +169,14 @@ export function renderEnv(container, { envData, owner, repo }) {
       </tbody>
     `;
 
-    // Attach copy handlers for individual rows
+    // Attach copy handlers for individual rows (safe against special characters/quotes in values)
     table.querySelectorAll('.btn-copy-entry').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const k = btn.getAttribute('data-key');
-        const v = btn.getAttribute('data-val') || '';
+        const idx = parseInt(btn.getAttribute('data-index'), 10);
+        const item = entries[idx];
+        if (!item) return;
         try {
-          await navigator.clipboard.writeText(`${k}=${v}`);
+          await navigator.clipboard.writeText(`${item.key}=${item.value || ''}`);
           btn.textContent = 'COPIED';
           setTimeout(() => {
             btn.textContent = 'COPY';

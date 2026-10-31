@@ -305,3 +305,42 @@ pnpm create vite
   },
   isPartial: false,
 };
+
+
+export const DEMO_DIRECTORY_CONTENTS = {
+  '.github': [
+    { name: 'workflows', type: 'dir', path: '.github/workflows' },
+    { name: 'ISSUE_TEMPLATE.md', type: 'file', size: 1240, path: '.github/ISSUE_TEMPLATE.md' },
+    { name: 'PULL_REQUEST_TEMPLATE.md', type: 'file', size: 840, path: '.github/PULL_REQUEST_TEMPLATE.md' },
+  ],
+  '.github/workflows': [
+    { name: 'ci.yml', type: 'file', size: 2100, path: '.github/workflows/ci.yml' },
+    { name: 'release.yml', type: 'file', size: 1850, path: '.github/workflows/release.yml' },
+  ],
+  docs: [
+    { name: 'guide', type: 'dir', path: 'docs/guide' },
+    { name: 'config', type: 'dir', path: 'docs/config' },
+    { name: 'index.md', type: 'file', size: 3400, path: 'docs/index.md' },
+  ],
+  packages: [
+    { name: 'vite', type: 'dir', path: 'packages/vite' },
+    { name: 'create-vite', type: 'dir', path: 'packages/create-vite' },
+    { name: 'plugin-vue', type: 'dir', path: 'packages/plugin-vue' },
+    { name: 'plugin-react', type: 'dir', path: 'packages/plugin-react' },
+  ],
+  playground: [
+    { name: 'vue', type: 'dir', path: 'playground/vue' },
+    { name: 'react', type: 'dir', path: 'playground/react' },
+    { name: 'vite.config.ts', type: 'file', size: 450, path: 'playground/vite.config.ts' },
+  ],
+  scripts: [
+    { name: 'release.ts', type: 'file', size: 4200, path: 'scripts/release.ts' },
+    { name: 'build.ts', type: 'file', size: 2800, path: 'scripts/build.ts' },
+  ],
+};
+
+export const DEMO_ISSUES = [
+  { number: 18420, title: 'fix(hmr): preserve state during style-only reload', comments: 3, html_url: 'https://github.com/vitejs/vite/issues/18420' },
+  { number: 18395, title: 'docs: clarify optimizeDeps.include pattern matching', comments: 5, html_url: 'https://github.com/vitejs/vite/issues/18395' },
+  { number: 18312, title: 'feat: add support for modern browser baseline targets', comments: 8, html_url: 'https://github.com/vitejs/vite/issues/18312' },
+];

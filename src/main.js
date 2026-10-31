@@ -93,7 +93,10 @@ function getRepoFromUrl() {
   if (target) return target.trim();
 
   const hash = window.location.hash.replace(/^#\/?/, '').trim();
-  if (hash) return hash;
+  const KNOWN_TABS = ['overview', 'files', 'setup', 'readme', 'contribute', 'env', 'deps'];
+  if (hash && hash.includes('/') && !KNOWN_TABS.includes(hash.toLowerCase())) {
+    return hash;
+  }
 
   return '';
 }
@@ -217,6 +220,7 @@ export function handleLoadDemo() {
   renderResults(appContainer, {
     data: DEMO_SNAPSHOT,
     onChangeRepo: () => showLanding(),
+    onCompare: (current, vsTarget) => handleCompare(current, vsTarget),
   });
 }
 
@@ -397,9 +401,15 @@ function setupTokenDialog() {
     dialog.showModal();
   });
 
-  closeBtn?.addEventListener('click', () => {
-    dialog.close();
-  });
+  const closeDialog = () => {
+    if (typeof dialog.close === 'function') {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  };
+
+  closeBtn?.addEventListener('click', closeDialog);
 
   // Light-dismiss backdrop click fallback for browsers without native closedby
   dialog.addEventListener('click', (event) => {
@@ -411,18 +421,27 @@ function setupTokenDialog() {
       rect.left <= event.clientX &&
       event.clientX <= rect.left + rect.width;
     if (!isInside) {
-      dialog.close();
+      closeDialog();
     }
   });
 
-  saveBtn?.addEventListener('click', async () => {
+  const saveToken = async () => {
     if (tokenInput) {
       setEphemeralToken(tokenInput.value);
-      dialog.close();
+      closeDialog();
       await probeInitialRateLimit();
       updateHeaderTelemetry();
     }
+  };
+
+  tokenInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveToken();
+    }
   });
+
+  saveBtn?.addEventListener('click', saveToken);
 
   clearBtn?.addEventListener('click', async () => {
     clearEphemeralToken();
@@ -449,6 +468,30 @@ function init() {
     });
   }
 
+  // Header quick buttons
+  document.getElementById('header-btn-search')?.addEventListener('click', () => {
+    const input = document.getElementById('repo-url-input');
+    if (input) {
+      input.focus();
+      input.select();
+    } else {
+      showLanding();
+    }
+  });
+
+  document.getElementById('header-btn-palette')?.addEventListener('click', () => {
+    palette.open();
+  });
+
+  document.getElementById('header-btn-esc')?.addEventListener('click', () => {
+    const exitCompare = document.getElementById('btn-exit-compare');
+    if (exitCompare) {
+      exitCompare.click();
+    } else {
+      showLanding();
+    }
+  });
+
   // Setup Ephemeral Token Dialog
   setupTokenDialog();
   // Setup Hardware Command Palette
@@ -458,7 +501,13 @@ function init() {
     },
     onAction: (actionId) => {
       if (actionId === 'action-gen-env') {
-        document.getElementById('tab-env')?.click();
+        const envTab = document.getElementById('tab-env');
+        if (envTab) {
+          envTab.click();
+          setTimeout(() => {
+            document.getElementById('btn-generate-env')?.click();
+          }, 60);
+        }
       } else if (actionId === 'action-compare') {
         const current = lastSearchedRepo || 'vitejs/vite';
         const opponent = prompt(`Enter alternative repository to compare against ${current}:`, 'webpack/webpack');
@@ -466,11 +515,12 @@ function init() {
           handleCompare(current, opponent.trim());
         }
       } else if (actionId === 'action-copy-md') {
-        document.querySelector('.deck-actions button[title*="markdown"]')?.click();
+        const copyBtn = document.getElementById('btn-copy-compare-md') || document.getElementById('btn-copy-md-report');
+        copyBtn?.click();
       } else if (actionId === 'action-export-dossier') {
-        document.querySelector('.deck-actions button[title*="offline HTML"]')?.click();
+        document.getElementById('btn-export-dossier')?.click();
       } else if (actionId === 'action-badge') {
-        document.querySelector('.deck-actions button[title*="badge"]')?.click();
+        document.getElementById('btn-readme-badge')?.click();
       }
     },
     onExplore: (repo) => {
@@ -488,15 +538,28 @@ function init() {
     const isModalOpen = dialog && dialog.open;
 
     if (e.key === 'Escape') {
-      if (isModalOpen) {
-        dialog.close();
+      const paletteDialog = document.getElementById('command-palette-dialog');
+      if (paletteDialog && paletteDialog.open) {
+        palette.close();
+      } else if (isModalOpen) {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
       } else {
-        showLanding();
+        const exitCompareBtn = document.getElementById('btn-exit-compare');
+        if (exitCompareBtn) {
+          exitCompareBtn.click();
+        } else {
+          showLanding();
+        }
       }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      palette.open();
     } else if (
-      ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') ? (e.preventDefault(), palette.open()) : (e.key === '/') &&
+      e.key === '/' &&
       !isModalOpen &&
-      document.activeElement?.tagName !== 'INPUT'
+      document.activeElement?.tagName !== 'INPUT' &&
+      document.activeElement?.tagName !== 'TEXTAREA'
     ) {
       e.preventDefault();
       const input = document.getElementById('repo-url-input');

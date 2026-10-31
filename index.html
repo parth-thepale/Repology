@@ -139,11 +139,11 @@
               <span class="telemetry-badge-token" id="telemetry-token-status">[NO_TOKEN]</span>
             </button>
 
-            <!-- Hotkeys Quick Badge -->
-            <div class="header-hotkeys-hint" title="Global shortcuts: / to search, 1-5 to switch tabs, ESC to reset">
-              <span class="keycap">/ SEARCH</span>
-              <span class="keycap">1-7 TABS</span>
-              <span class="keycap">ESC</span>
+            <!-- Hotkeys Quick Buttons -->
+            <div class="header-hotkeys-hint" title="Global shortcuts: / or CMD+K for command palette, 1-7 for tabs, ESC to reset">
+              <button type="button" class="keycap keycap-btn" id="header-btn-search" title="Focus search bar (/)">/ SEARCH</button>
+              <button type="button" class="keycap keycap-btn" id="header-btn-palette" title="Open Command Palette (Cmd+K)">⌘K PALETTE</button>
+              <button type="button" class="keycap keycap-btn" id="header-btn-esc" title="Reset / Home (ESC)">ESC</button>
             </div>
 
             <a
@@ -181,9 +181,9 @@
                 <span class="prompt-prefix">gh://github.com/</span>
                 <input
                   type="text"
+                  id="repo-url-input"
                   class="radar-input"
                   placeholder="owner/repo (e.g. vitejs/vite or full URL)"
-                  readonly
                 />
               </div>
               <nav class="presets-row" aria-label="Iconic Repository Telemetry Presets">

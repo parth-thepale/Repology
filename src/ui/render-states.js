@@ -53,6 +53,18 @@ export function renderErrorState(container, { error, onRetry, onReset }) {
   actions.style.justifyContent = 'center';
   actions.style.gap = '0.5rem';
 
+  if (isRateLimit) {
+    const patBtn = document.createElement('button');
+    patBtn.type = 'button';
+    patBtn.id = 'btn-error-configure-pat';
+    patBtn.className = 'btn btn-primary btn-sm';
+    patBtn.textContent = 'CONFIGURE_PAT_TOKEN [5000/HR] ⚙';
+    patBtn.addEventListener('click', () => {
+      document.getElementById('header-rate-telemetry')?.click();
+    });
+    actions.appendChild(patBtn);
+  }
+
   if (onRetry && !isRateLimit) {
     const retryBtn = document.createElement('button');
     retryBtn.type = 'button';

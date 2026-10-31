@@ -190,15 +190,19 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      if (currentFiltered.length === 0) return;
       selectedIndex = (selectedIndex + 1) % currentFiltered.length;
       renderList(input.value);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      if (currentFiltered.length === 0) return;
       selectedIndex = (selectedIndex - 1 + currentFiltered.length) % currentFiltered.length;
       renderList(input.value);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      executeCommand(currentFiltered[selectedIndex]);
+      if (currentFiltered[selectedIndex]) {
+        executeCommand(currentFiltered[selectedIndex]);
+      }
     }
   });
 

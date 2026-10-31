@@ -55,8 +55,10 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   // Copy Comparison Markdown
   const copyMdBtn = document.createElement('button');
   copyMdBtn.type = 'button';
+  copyMdBtn.id = 'btn-copy-compare-md';
   copyMdBtn.className = 'btn btn-secondary btn-sm';
   copyMdBtn.textContent = '[COPY_BENCHMARK_MD]';
+  copyMdBtn.title = 'Copy executive comparison benchmark markdown';
   copyMdBtn.addEventListener('click', async () => {
     try {
       const md = generateComparisonMarkdown(dataA, dataB, metrics);
@@ -75,6 +77,7 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   if (onSwap) {
     const swapBtn = document.createElement('button');
     swapBtn.type = 'button';
+    swapBtn.id = 'btn-swap-sides';
     swapBtn.className = 'btn btn-secondary btn-sm';
     swapBtn.textContent = '[SWAP_SIDES ⇄]';
     swapBtn.title = 'Swap Repository A and B positions';
@@ -85,8 +88,10 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   // Share comparison URL
   const shareBtn = document.createElement('button');
   shareBtn.type = 'button';
+  shareBtn.id = 'btn-share-compare-url';
   shareBtn.className = 'btn btn-secondary btn-sm';
   shareBtn.textContent = '[SHARE_URL]';
+  shareBtn.title = 'Copy direct comparison URL';
   shareBtn.addEventListener('click', async () => {
     try {
       const url = `${window.location.origin}/?target=${encodeURIComponent(repoA)}&vs=${encodeURIComponent(repoB)}`;
@@ -104,6 +109,7 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   // Back trigger
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
+  backBtn.id = 'btn-exit-compare';
   backBtn.className = 'btn btn-primary btn-sm';
   backBtn.innerHTML = '← EXIT_COMPARE <span class="keycap">ESC</span>';
   backBtn.addEventListener('click', onBack);

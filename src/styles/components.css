@@ -116,6 +116,19 @@
   letter-spacing: 0.05em;
 }
 
+.keycap-btn {
+  cursor: pointer;
+  background-color: #111111;
+  color: #737373;
+  transition: all var(--duration-snap) var(--ease-mechanical);
+}
+
+.keycap-btn:hover {
+  color: #FFFFFF;
+  border-color: #525252;
+  background-color: #1A1A1A;
+}
+
 /* ==========================================================================
    Bracketed Status Badges & Telemetry Tags
    ========================================================================== */

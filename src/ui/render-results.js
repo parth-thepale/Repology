@@ -140,6 +140,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Copy Markdown Report Button
   const copyMdBtn = document.createElement('button');
   copyMdBtn.type = 'button';
+  copyMdBtn.id = 'btn-copy-md-report';
   copyMdBtn.className = 'btn btn-secondary btn-sm';
   copyMdBtn.textContent = '[COPY_MD_REPORT]';
   copyMdBtn.title = 'Copy executive markdown summary for PRs or documentation';
@@ -159,6 +160,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Export JSON Button
   const exportJsonBtn = document.createElement('button');
   exportJsonBtn.type = 'button';
+  exportJsonBtn.id = 'btn-export-json';
   exportJsonBtn.className = 'btn btn-secondary btn-sm';
   exportJsonBtn.textContent = '[EXPORT_JSON]';
   exportJsonBtn.title = 'Download structured JSON telemetry file';
@@ -176,6 +178,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Share link trigger
   const shareBtn = document.createElement('button');
   shareBtn.type = 'button';
+  shareBtn.id = 'btn-share-url';
   shareBtn.className = 'btn btn-secondary btn-sm';
   shareBtn.textContent = '[SHARE_URL]';
   shareBtn.title = 'Copy direct shareable URL';
@@ -194,6 +197,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
 
   const changeBtn = document.createElement('button');
   changeBtn.type = 'button';
+  changeBtn.id = 'btn-change-target';
   changeBtn.className = 'btn btn-primary btn-sm';
   changeBtn.innerHTML = '← CHANGE_TARGET <span class="keycap">ESC</span>';
   changeBtn.addEventListener('click', onChangeRepo);
@@ -208,6 +212,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Standalone HTML Dossier Button
   const exportHtmlBtn = document.createElement('button');
   exportHtmlBtn.type = 'button';
+  exportHtmlBtn.id = 'btn-export-dossier';
   exportHtmlBtn.className = 'btn btn-secondary btn-sm';
   exportHtmlBtn.textContent = '[HTML_DOSSIER]';
   exportHtmlBtn.title = 'Download self-contained offline HTML architecture report';
@@ -225,6 +230,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // README Badge Snippet Button
   const badgeBtn = document.createElement('button');
   badgeBtn.type = 'button';
+  badgeBtn.id = 'btn-readme-badge';
   badgeBtn.className = 'btn btn-secondary btn-sm';
   badgeBtn.textContent = '[README_BADGE]';
   badgeBtn.title = 'Copy dynamic Repology badge markdown for your repository README';
@@ -247,6 +253,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Compare Button
   const vsCompareBtn = document.createElement('button');
   vsCompareBtn.type = 'button';
+  vsCompareBtn.id = 'btn-vs-compare';
   vsCompareBtn.className = 'btn btn-secondary btn-sm';
   vsCompareBtn.textContent = '[VS_COMPARE]';
   vsCompareBtn.title = 'Pit this repository against an alternative in a side-by-side benchmark';
@@ -432,7 +439,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       <span class="badge-tag">${explainer.projectType?.badge || '[TYPE: GENERAL_REPOSITORY]'}</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-5]</span>
+      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-7]</span>
     </div>
   `;
   overviewPanel.appendChild(ovHeader);
@@ -498,7 +505,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     <div class="entry-point-card">
       <div class="entry-target-row">
         <code class="entry-target-code">${explainer.entryPoint?.path || 'README.md'}</code>
-        <a href="${explainer.entryPoint?.url || metadata.html_url || '#'}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+        <a href="${explainer.entryPoint?.url || metadata.html_url || `https://github.com/${owner}/${repo}`}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
           OPEN_IN_GITHUB ↗
         </a>
       </div>
@@ -686,6 +693,22 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
         </div>
         <span class="trigger-arrow">→</span>
       </button>
+
+      <button type="button" class="inspection-trigger-btn" id="shortcut-env">
+        <div class="trigger-left">
+          <span class="trigger-title">06 // ENV_&_CONFIG <span class="keycap">6</span></span>
+          <span class="trigger-desc">${envCount} environment parameters & secrets detection</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
+
+      <button type="button" class="inspection-trigger-btn" id="shortcut-deps">
+        <div class="trigger-left">
+          <span class="trigger-title">07 // DEPENDENCIES <span class="keycap">7</span></span>
+          <span class="trigger-desc">${depCount} manifest packages & toolchain signatures</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
     </div>
   `;
   overviewGrid.appendChild(triggersBlock);
@@ -694,21 +717,18 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   panelsContainer.appendChild(overviewPanel);
   panels['overview'] = overviewPanel;
 
-  // Shortcut navigation
-  setTimeout(() => {
-    triggersBlock.querySelector('#shortcut-setup')?.addEventListener('click', () => {
-      document.getElementById('tab-setup')?.click();
+  // Shortcut navigation (immediate, synchronous binding)
+  const wireShortcut = (btnId, tabId) => {
+    triggersBlock.querySelector(`#${btnId}`)?.addEventListener('click', () => {
+      switchboard.querySelector(`#${tabId}`)?.click();
     });
-    triggersBlock.querySelector('#shortcut-files')?.addEventListener('click', () => {
-      document.getElementById('tab-files')?.click();
-    });
-    triggersBlock.querySelector('#shortcut-readme')?.addEventListener('click', () => {
-      document.getElementById('tab-readme')?.click();
-    });
-    triggersBlock.querySelector('#shortcut-contribute')?.addEventListener('click', () => {
-      document.getElementById('tab-contribute')?.click();
-    });
-  }, 0);
+  };
+  wireShortcut('shortcut-setup', 'tab-setup');
+  wireShortcut('shortcut-files', 'tab-files');
+  wireShortcut('shortcut-readme', 'tab-readme');
+  wireShortcut('shortcut-contribute', 'tab-contribute');
+  wireShortcut('shortcut-env', 'tab-env');
+  wireShortcut('shortcut-deps', 'tab-deps');
 
   // --- Panel 2: Files Matrix ---
   const filesPanel = document.createElement('div');
