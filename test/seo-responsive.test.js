@@ -11,6 +11,7 @@ describe('SEO & Responsive Metadata Verification', () => {
       <meta name="description" content="Default description" />
       <meta property="og:title" content="Default OG Title" />
       <meta property="og:description" content="Default OG Desc" />
+      <meta property="og:url" content="https://repology.vercel.app/" />
       <meta name="twitter:title" content="Default Twitter Title" />
       <meta name="twitter:description" content="Default Twitter Desc" />
       <link rel="canonical" href="https://repology.vercel.app/" />
@@ -34,6 +35,9 @@ describe('SEO & Responsive Metadata Verification', () => {
       'facebook/react // Repository Orientation'
     );
     expect(document.querySelector('link[rel="canonical"]').getAttribute('href')).toBe(
+      'https://repology.vercel.app/?target=facebook/react'
+    );
+    expect(document.querySelector('meta[property="og:url"]').getAttribute('content')).toBe(
       'https://repology.vercel.app/?target=facebook/react'
     );
   });
@@ -62,9 +66,13 @@ describe('SEO & Responsive Metadata Verification', () => {
     const html = fs.readFileSync(indexPath, 'utf-8');
     expect(html).toContain('application/ld+json');
     expect(html).toContain('WebApplication');
+    expect(html).toContain('SearchAction');
+    expect(html).toContain('og:locale');
     expect(html).toContain('https://repology.vercel.app/og-image.svg');
     expect(html).toContain('canonical');
     expect(html).toContain('maximum-scale=5.0');
+    expect(html).toContain('<h2 class="bento-title">');
+    expect(html).not.toContain('<h3 class="bento-title">');
   });
 
   it('verifies og-image.svg exists for rich social unfurls', () => {

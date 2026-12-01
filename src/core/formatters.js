@@ -138,3 +138,33 @@ export function getFileIconInfo(entry) {
 
   return { icon: '📄', label: 'File', category: 'file' };
 }
+
+/**
+ * Escapes HTML special characters to prevent DOM XSS when rendering untrusted repository data.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Validates that an external URL uses http(s) before embedding into href/src attributes.
+ * @param {unknown} rawUrl
+ * @param {string} [fallback='#']
+ * @returns {string}
+ */
+export function sanitizeExternalUrl(rawUrl, fallback = '#') {
+  if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+  const trimmed = rawUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}

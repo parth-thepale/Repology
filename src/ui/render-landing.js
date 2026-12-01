@@ -109,6 +109,12 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
     clearBtn.style.display = input.value ? 'inline-flex' : 'none';
   });
 
+  const inputLabel = document.createElement('label');
+  inputLabel.htmlFor = 'repo-url-input';
+  inputLabel.className = 'sr-only';
+  inputLabel.textContent = 'GitHub repository URL or owner/repo';
+
+  prefixBox.appendChild(inputLabel);
   prefixBox.appendChild(promptPrefix);
   prefixBox.appendChild(input);
   prefixBox.appendChild(clearBtn);
@@ -117,7 +123,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   const submitBtn = document.createElement('button');
   submitBtn.type = 'submit';
   submitBtn.className = 'btn btn-primary';
-  submitBtn.innerHTML = 'EXPLORE_REPO <span class="btn-arrow" aria-hidden="true">→</span>';
+  submitBtn.textContent = 'EXPLORE_REPO';
 
   inputGroup.appendChild(prefixBox);
   inputGroup.appendChild(submitBtn);
@@ -239,15 +245,15 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
     },
   ];
 
-  specs.forEach((s) => {
-    const cell = document.createElement('div');
-    cell.className = 'bento-cell';
+  specs.forEach((s, index) => {
+    const cell = document.createElement('article');
+    cell.className = index === 0 ? 'bento-cell bento-cell-primary' : 'bento-cell';
     cell.innerHTML = `
       <div class="bento-eyebrow">
         <span>${s.idx}</span>
         <span class="badge-led"></span>
       </div>
-      <h3 class="bento-title">${s.title}</h3>
+      <h2 class="bento-title">${s.title}</h2>
       <p class="bento-desc">${s.desc}</p>
     `;
     bentoGrid.appendChild(cell);

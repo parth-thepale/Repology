@@ -7,6 +7,7 @@ const BASE_URL = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
 const CACHE_MAX_ENTRIES = 40;
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const DEFAULT_TIMEOUT_MS = 15000;
 const STORAGE_CACHE_PREFIX = 'repology_cache_v1_';
 const TOKEN_STORAGE_KEY = 'repology_ephemeral_pat';
 
@@ -68,8 +69,10 @@ export function getEphemeralToken() {
 export function setEphemeralToken(token) {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      if (token && token.trim()) {
-        window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
+      const trimmed = typeof token === 'string' ? token.trim() : '';
+      // Reject whitespace/control chars to prevent HTTP header injection
+      if (trimmed && !/[\s\r\n\x00-\x1f\x7f]/.test(trimmed)) {
+        window.sessionStorage.setItem(TOKEN_STORAGE_KEY, trimmed);
         sessionRateLimit.hasCustomToken = true;
       } else {
         window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -266,16 +269,43 @@ function getFromPersistentCache(key) {
 }
 
 /**
- * Save item to persistent localStorage cache.
+ * Save item to persistent localStorage cache with bounded LRU/FIFO eviction.
  * @param {string} key
  * @param {any} data
  */
 function saveToPersistentCache(key, data) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(
+      const storage = window.localStorage;
+      const now = Date.now();
+      const cacheEntries = [];
+
+      for (let i = 0; i < storage.length; i++) {
+        const k = storage.key(i);
+        if (!k || !k.startsWith(STORAGE_CACHE_PREFIX)) continue;
+        try {
+          const parsed = JSON.parse(storage.getItem(k) || 'null');
+          if (!parsed || now - parsed.timestamp >= CACHE_TTL_MS) {
+            storage.removeItem(k);
+          } else {
+            cacheEntries.push({ key: k, timestamp: parsed.timestamp || 0 });
+          }
+        } catch {
+          storage.removeItem(k);
+        }
+      }
+
+      if (cacheEntries.length >= CACHE_MAX_ENTRIES) {
+        cacheEntries.sort((a, b) => a.timestamp - b.timestamp);
+        const evictCount = cacheEntries.length - CACHE_MAX_ENTRIES + 1;
+        for (let i = 0; i < evictCount; i++) {
+          storage.removeItem(cacheEntries[i].key);
+        }
+      }
+
+      storage.setItem(
         STORAGE_CACHE_PREFIX + key,
-        JSON.stringify({ data, timestamp: Date.now() })
+        JSON.stringify({ data, timestamp: now })
       );
     }
   } catch {
@@ -284,17 +314,47 @@ function saveToPersistentCache(key, data) {
 }
 
 /**
- * Low-level GitHub fetcher with persistent local cache, deduplication, and rate-limit tracking.
+ * Low-level GitHub fetcher with persistent local cache, deduplication, timeout, and rate-limit tracking.
  * @param {string} endpoint - Relative path (e.g. '/repos/owner/repo')
- * @param {RequestInit & { bypassCache?: boolean, asRawText?: boolean }} [options]
+ * @param {RequestInit & { bypassCache?: boolean, asRawText?: boolean, timeoutMs?: number }} [options]
  * @returns {Promise<{ ok: true, data: any, headers?: Headers, isCacheHit?: boolean } | { ok: false, error: ApiError }>}
  */
 export async function githubFetch(endpoint, options = {}) {
-  if (!endpoint.startsWith('/')) {
-    endpoint = `/${endpoint}`;
+  if (typeof endpoint !== 'string' || !endpoint.trim()) {
+    return {
+      ok: false,
+      error: {
+        kind: 'invalid-response',
+        status: 0,
+        message: 'Invalid API endpoint.',
+        rateLimitReset: null,
+        rateLimitRemaining: null,
+        resetTimeFormatted: null,
+      },
+    };
   }
 
-  const url = `${BASE_URL}${endpoint}`;
+  let normalizedEndpoint = endpoint.trim();
+  if (!normalizedEndpoint.startsWith('/')) {
+    normalizedEndpoint = `/${normalizedEndpoint}`;
+  }
+
+  // Prevent protocol-relative or authority-override SSRF tricks
+  if (/^\/\/|@|^\/https?:/i.test(normalizedEndpoint)) {
+    return {
+      ok: false,
+      error: {
+        kind: 'invalid-response',
+        status: 0,
+        message: 'Blocked malformed API endpoint.',
+        rateLimitReset: null,
+        rateLimitRemaining: null,
+        resetTimeFormatted: null,
+      },
+    };
+  }
+
+  const url = `${BASE_URL}${normalizedEndpoint}`;
   const cacheKey = `${url}:${options.asRawText ? 'text' : 'json'}`;
 
   // 1. Check in-memory & persistent localStorage cache
@@ -310,12 +370,25 @@ export async function githubFetch(endpoint, options = {}) {
     }
   }
 
-  // 2. Deduplicate in-flight requests to identical endpoint
-  if (inFlightRequests.has(cacheKey)) {
+  // 2. Deduplicate in-flight requests only when caller did not attach an independent AbortSignal
+  if (!options.signal && inFlightRequests.has(cacheKey)) {
     return inFlightRequests.get(cacheKey);
   }
 
+  const timeoutMs = typeof options.timeoutMs === 'number' ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
+
   const fetchPromise = (async () => {
+    const controller = new AbortController();
+    const timeoutId = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const onExternalAbort = () => controller.abort();
+    if (options.signal) {
+      if (options.signal.aborted) {
+        controller.abort();
+      } else {
+        options.signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
     try {
       const headers = new Headers(options.headers || {});
       headers.set('Accept', options.asRawText ? 'application/vnd.github.raw' : 'application/vnd.github+json');
@@ -329,6 +402,7 @@ export async function githubFetch(endpoint, options = {}) {
 
       const response = await fetch(url, {
         ...options,
+        signal: controller.signal,
         headers,
       });
 
@@ -358,11 +432,15 @@ export async function githubFetch(endpoint, options = {}) {
       const error = normalizeApiError(err);
       return { ok: false, error };
     } finally {
-      inFlightRequests.delete(cacheKey);
+      if (timeoutId) clearTimeout(timeoutId);
+      if (options.signal) options.signal.removeEventListener('abort', onExternalAbort);
+      if (!options.signal) inFlightRequests.delete(cacheKey);
     }
   })();
 
-  inFlightRequests.set(cacheKey, fetchPromise);
+  if (!options.signal) {
+    inFlightRequests.set(cacheKey, fetchPromise);
+  }
   return fetchPromise;
 }
 

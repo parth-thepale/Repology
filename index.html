@@ -29,6 +29,7 @@
       content="Every repository has a story. Understand it before you open the code. High-density GitHub orientation radar."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://repology.vercel.app/" />
     <meta property="og:site_name" content="Repology Control Plane" />
     <meta property="og:image" content="https://repology.vercel.app/og-image.svg" />
@@ -74,7 +75,12 @@
               "Source-grounded setup guides and verified script extraction",
               "Real-time GitHub API rate limit quota monitoring",
               "Airgapped client-side architecture with zero code execution"
-            ]
+            ],
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://repology.vercel.app/?target={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
           }
         ]
       }
@@ -87,13 +93,21 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23222' stroke-width='1.5'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%23333' stroke-width='1'/%3E%3Cline x1='16' y1='2' x2='16' y2='30' stroke='%23222' stroke-width='1'/%3E%3Cline x1='2' y1='16' x2='30' y2='16' stroke='%23222' stroke-width='1'/%3E%3Crect x='15' y='15' width='2' height='2' fill='%2310B981'/%3E%3C/svg%3E"
     />
 
-    <!-- Precision Typography: Geist & JetBrains Mono -->
+    <!-- Precision Typography: Geist & JetBrains Mono (non-render-blocking) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/global.css" />
@@ -117,7 +131,7 @@
             </a>
             <span class="badge badge-mono">[v0.1.0_PROD]</span>
             <div class="system-led-group" title="System Status: Ready">
-              <span class="led-indicator led-active"></span>
+              <span class="led-indicator led-active" aria-hidden="true"></span>
               <span class="led-label">ONLINE</span>
             </div>
           </div>
@@ -129,7 +143,6 @@
               class="header-telemetry-btn"
               id="header-rate-telemetry"
               title="Click to view API rate telemetry or insert optional GitHub PAT token"
-              aria-label="GitHub API quota telemetry and token configuration"
             >
               <span class="telemetry-label">QUOTA:</span>
               <span class="telemetry-val" id="telemetry-rate-remaining">READY</span>
@@ -178,6 +191,7 @@
             </p>
             <div class="radar-input-panel">
               <div class="input-prefix-box">
+                <label for="repo-url-input" class="sr-only">GitHub repository URL or owner/repo</label>
                 <span class="prompt-prefix">gh://github.com/</span>
                 <input
                   type="text"
@@ -199,12 +213,12 @@
 
           <!-- Prerendered Semantic Blueprint Architecture Grid -->
           <section class="hairline-grid-4" aria-label="Core Radar Capabilities">
-            <article class="bento-cell">
+            <article class="bento-cell bento-cell-primary">
               <div class="bento-eyebrow">
                 <span>01 // TECH_STACK</span>
                 <span class="badge-led"></span>
               </div>
-              <h3 class="bento-title">Language & Manifest Detection</h3>
+              <h2 class="bento-title">Language & Manifest Detection</h2>
               <p class="bento-desc">Discovers package managers and build tools from root files (npm, pnpm, cargo, pip, go) rather than guessing from descriptions.</p>
             </article>
             <article class="bento-cell">
@@ -212,7 +226,7 @@
                 <span>02 // ROOT_TREE</span>
                 <span class="badge-led"></span>
               </div>
-              <h3 class="bento-title">Navigable File Architecture</h3>
+              <h2 class="bento-title">Navigable File Architecture</h2>
               <p class="bento-desc">Instant visual map of repository layout. Expand folders on demand with direct links to GitHub source lines.</p>
             </article>
             <article class="bento-cell">
@@ -220,7 +234,7 @@
                 <span>03 // SETUP_SIGNALS</span>
                 <span class="badge-led"></span>
               </div>
-              <h3 class="bento-title">Honest Setup & Run Commands</h3>
+              <h2 class="bento-title">Honest Setup & Run Commands</h2>
               <p class="bento-desc">Reads actual package.json scripts and lockfiles. Clearly labels commands as Detected, Suggested, or Not verified.</p>
             </article>
             <article class="bento-cell">
@@ -228,7 +242,7 @@
                 <span>04 // ENTRY_POINTS</span>
                 <span class="badge-led"></span>
               </div>
-              <h3 class="bento-title">Contribution Opportunities</h3>
+              <h2 class="bento-title">Contribution Opportunities</h2>
               <p class="bento-desc">Jump directly to open issues, beginner-friendly "good first issue" tags, pull requests, and contributing rules.</p>
             </article>
           </section>

@@ -47,6 +47,14 @@ const getAppContainer = () => document.getElementById('app');
 
 let currentRequestId = 0;
 let lastSearchedRepo = '';
+let activeAbortController = null;
+
+function cancelActiveRequests() {
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
+}
 
 /**
  * Updates sticky top-bar rate limit telemetry counters & live countdown
@@ -58,26 +66,33 @@ function updateHeaderTelemetry() {
 
   if (tokenBadgeEl) {
     const hasToken = Boolean(getEphemeralToken());
-    tokenBadgeEl.textContent = hasToken ? '[TOKEN_5K]' : '[NO_TOKEN]';
-    tokenBadgeEl.style.color = hasToken ? '#10B981' : '';
+    const nextText = hasToken ? '[TOKEN_5K]' : '[NO_TOKEN]';
+    if (tokenBadgeEl.textContent !== nextText) {
+      tokenBadgeEl.textContent = nextText;
+      tokenBadgeEl.style.color = hasToken ? '#10B981' : '';
+    }
   }
 
   if (remainingEl) {
-    if (sessionRateLimit.remaining !== null) {
-      const total = sessionRateLimit.limit || (sessionRateLimit.hasCustomToken ? 5000 : 60);
-      remainingEl.textContent = `${sessionRateLimit.remaining}/${total}`;
+    const nextText =
+      sessionRateLimit.remaining !== null
+        ? `${sessionRateLimit.remaining}/${sessionRateLimit.limit || (sessionRateLimit.hasCustomToken ? 5000 : 60)}`
+        : 'READY';
+    if (remainingEl.textContent !== nextText) {
+      remainingEl.textContent = nextText;
       remainingEl.style.color = sessionRateLimit.remaining === 0 ? '#EF4444' : '';
-    } else {
-      remainingEl.textContent = 'READY';
-      remainingEl.style.color = '';
     }
   }
 
   if (resetEl) {
-    if (sessionRateLimit.resetEpoch !== null) {
-      resetEl.textContent = formatResetCountdown(sessionRateLimit.resetEpoch);
-    } else {
-      resetEl.textContent = sessionRateLimit.hasCustomToken ? '5K/HR' : '60/HR';
+    const nextText =
+      sessionRateLimit.resetEpoch !== null
+        ? formatResetCountdown(sessionRateLimit.resetEpoch)
+        : sessionRateLimit.hasCustomToken
+          ? '5K/HR'
+          : '60/HR';
+    if (resetEl.textContent !== nextText) {
+      resetEl.textContent = nextText;
     }
   }
 }
@@ -166,6 +181,11 @@ export function updateSeoMeta({ title, description, canonicalUrl, ogTitle, ogDes
   if (canonicalLink && canonicalUrl) {
     canonicalLink.setAttribute('href', canonicalUrl);
   }
+
+  const ogUrlMeta = document.querySelector('meta[property="og:url"]');
+  if (ogUrlMeta && canonicalUrl) {
+    ogUrlMeta.setAttribute('content', canonicalUrl);
+  }
 }
 
 /**
@@ -173,6 +193,7 @@ export function updateSeoMeta({ title, description, canonicalUrl, ogTitle, ogDes
  * @param {string} [initialError='']
  */
 export function showLanding(initialError = '') {
+  cancelActiveRequests();
   currentRequestId++;
   syncUrlWithRepo('');
   updateSeoMeta({
@@ -261,12 +282,15 @@ export async function handleCompare(rawInputA, rawInputB) {
   const appContainer = getAppContainer();
   if (!appContainer) return;
 
+  cancelActiveRequests();
+  const abortController = new AbortController();
+  activeAbortController = abortController;
   const thisRequestId = ++currentRequestId;
   renderLoadingSkeleton(appContainer, `BENCHMARKING DUAL TARGETS: ${nameA} VS ${nameB}...`);
 
   const [resA, resB] = await Promise.all([
-    analyzeRepository(parsedA.data.owner, parsedA.data.repo),
-    analyzeRepository(parsedB.data.owner, parsedB.data.repo),
+    analyzeRepository(parsedA.data.owner, parsedA.data.repo, undefined, { signal: abortController.signal }),
+    analyzeRepository(parsedB.data.owner, parsedB.data.repo, undefined, { signal: abortController.signal }),
   ]);
 
   updateHeaderTelemetry();
@@ -324,21 +348,29 @@ export async function handleExplore(rawInput) {
   const appContainer = getAppContainer();
   if (!appContainer) return;
 
-  // Increment request ID to guard against out-of-order race conditions (QA-18)
+  // Increment request ID & abort any prior in-flight requests to save API quota (QA-18)
+  cancelActiveRequests();
+  const abortController = new AbortController();
+  activeAbortController = abortController;
   const thisRequestId = ++currentRequestId;
 
   // 2. Render accessible radar loading state
   renderLoadingSkeleton(appContainer, `PROBING_GITHUB_API [TARGET: ${fullName}]...`);
 
   // 3. Fetch data via orchestrator
-  const result = await analyzeRepository(owner, repo, (progress) => {
-    if (thisRequestId === currentRequestId) {
-      const statusEl = appContainer.querySelector('.loading-status-text');
-      if (statusEl) {
-        statusEl.textContent = `> ${progress.message.toUpperCase()}`;
+  const result = await analyzeRepository(
+    owner,
+    repo,
+    (progress) => {
+      if (thisRequestId === currentRequestId) {
+        const statusEl = appContainer.querySelector('.loading-status-text');
+        if (statusEl) {
+          statusEl.textContent = `> ${progress.message.toUpperCase()}`;
+        }
       }
-    }
-  });
+    },
+    { signal: abortController.signal }
+  );
 
   // Sync header rate quota telemetry
   updateHeaderTelemetry();

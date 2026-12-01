@@ -3,6 +3,8 @@
  * Terminal radar loading stream, telemetry exception cards, and hairline banners.
  */
 
+import { escapeHtml } from '../core/formatters.js';
+
 /**
  * @param {HTMLElement} container
  * @param {Object} params
@@ -42,9 +44,9 @@ export function renderErrorState(container, { error, onRetry, onReset }) {
   const logBox = document.createElement('div');
   logBox.className = 'error-log-stream';
   logBox.innerHTML = `
-    <div>&gt; STATUS_CODE: ${error.status || 0}</div>
-    <div>&gt; MESSAGE: ${error.message}</div>
-    ${error.resetTimeFormatted ? `<div>&gt; RATE_LIMIT_RESET: ~${error.resetTimeFormatted} (Unauthenticated IP quota: 60/hr)</div>` : ''}
+    <div>&gt; STATUS_CODE: ${escapeHtml(error.status || 0)}</div>
+    <div>&gt; MESSAGE: ${escapeHtml(error.message)}</div>
+    ${error.resetTimeFormatted ? `<div>&gt; RATE_LIMIT_RESET: ~${escapeHtml(error.resetTimeFormatted)} (Unauthenticated IP quota: 60/hr)</div>` : ''}
   `;
   card.appendChild(logBox);
 
@@ -109,7 +111,7 @@ export function renderLoadingSkeleton(container, statusMessage = 'STREAMING_GITH
   streamBar.className = 'skeleton-stream-bar';
   streamBar.innerHTML = `
     <span class="radar-blip"></span>
-    <span class="loading-status-text">&gt; ${statusMessage}</span>
+    <span class="loading-status-text">&gt; ${escapeHtml(statusMessage)}</span>
   `;
   wrapper.appendChild(streamBar);
 
@@ -138,7 +140,7 @@ export function renderPartialAlert(container, message) {
   alert.setAttribute('role', 'status');
   alert.innerHTML = `
     <span class="badge-tag badge-tag-warning">[ALERT]</span>
-    <span>${message}</span>
+    <span>${escapeHtml(message)}</span>
   `;
   container.prepend(alert);
 }

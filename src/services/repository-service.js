@@ -39,17 +39,18 @@ export function decodeBase64Utf8(b64) {
  * @param {string} owner
  * @param {string} repo
  */
-export async function getRepoMetadata(owner, repo) {
-  return githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+export async function getRepoMetadata(owner, repo, options = {}) {
+  return githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, options);
 }
 
 /**
  * Fetch repository languages breakdown.
  * @param {string} owner
  * @param {string} repo
+ * @param {object} [options]
  */
-export async function getRepoLanguages(owner, repo) {
-  return githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/languages`);
+export async function getRepoLanguages(owner, repo, options = {}) {
+  return githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/languages`, options);
 }
 
 /**
@@ -58,8 +59,9 @@ export async function getRepoLanguages(owner, repo) {
  * @param {string} repo
  * @param {string} defaultBranch
  * @param {string} [path='']
+ * @param {object} [options]
  */
-export async function getRepoContents(owner, repo, defaultBranch = 'main', path = '') {
+export async function getRepoContents(owner, repo, defaultBranch = 'main', path = '', options = {}) {
   const cleanPath = path.replace(/^\/+/, '');
   if (owner.toLowerCase() === 'vitejs' && repo.toLowerCase() === 'vite' && DEMO_DIRECTORY_CONTENTS[cleanPath]) {
     return { ok: true, data: DEMO_DIRECTORY_CONTENTS[cleanPath], isCacheHit: true };
@@ -73,7 +75,7 @@ export async function getRepoContents(owner, repo, defaultBranch = 'main', path 
         defaultBranch
       )}`;
 
-  return githubFetch(endpoint);
+  return githubFetch(endpoint, options);
 }
 
 /**
@@ -81,13 +83,14 @@ export async function getRepoContents(owner, repo, defaultBranch = 'main', path 
  * @param {string} owner
  * @param {string} repo
  * @param {string} defaultBranch
+ * @param {object} [options]
  */
-export async function getRepoReadme(owner, repo, defaultBranch = 'main') {
+export async function getRepoReadme(owner, repo, defaultBranch = 'main', options = {}) {
   return githubFetch(
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/readme?ref=${encodeURIComponent(
       defaultBranch
     )}`,
-    { asRawText: true }
+    { ...options, asRawText: true }
   );
 }
 
@@ -97,13 +100,14 @@ export async function getRepoReadme(owner, repo, defaultBranch = 'main') {
  * @param {string} repo
  * @param {string} defaultBranch
  * @param {string} manifestPath
+ * @param {object} [options]
  */
-export async function getManifestContent(owner, repo, defaultBranch = 'main', manifestPath = 'package.json') {
+export async function getManifestContent(owner, repo, defaultBranch = 'main', manifestPath = 'package.json', options = {}) {
   return githubFetch(
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(
       manifestPath
     )}?ref=${encodeURIComponent(defaultBranch)}`,
-    { asRawText: true }
+    { ...options, asRawText: true }
   );
 }
 
@@ -347,13 +351,15 @@ export function generateJsonReport(data) {
  * @param {string} repo
  * @param {(progress: { phase: string, message: string }) => void} [onProgress]
  */
-export async function analyzeRepository(owner, repo, onProgress) {
+export async function analyzeRepository(owner, repo, onProgress, { signal } = {}) {
+  const fetchOpts = signal ? { signal } : {};
   onProgress?.({ phase: 'metadata', message: 'Fetching repository details from GitHub...' });
 
   // 1. Fetch metadata
-  const metaRes = await getRepoMetadata(owner, repo);
+  const metaRes = await getRepoMetadata(owner, repo, fetchOpts);
   if (!metaRes.ok) {
     if (
+      !signal?.aborted &&
       (metaRes.error?.kind === 'rate-limit' || metaRes.error?.kind === 'network') &&
       owner.toLowerCase() === 'vitejs' &&
       repo.toLowerCase() === 'vite'
@@ -374,9 +380,9 @@ export async function analyzeRepository(owner, repo, onProgress) {
 
   // 2. Concurrently fetch root contents, README, and languages
   const [contentsSettled, readmeSettled, languagesSettled] = await Promise.allSettled([
-    getRepoContents(owner, repo, defaultBranch),
-    getRepoReadme(owner, repo, defaultBranch),
-    getRepoLanguages(owner, repo),
+    getRepoContents(owner, repo, defaultBranch, '', fetchOpts),
+    getRepoReadme(owner, repo, defaultBranch, fetchOpts),
+    getRepoLanguages(owner, repo, fetchOpts),
   ]);
 
   let contents = [];
@@ -411,7 +417,7 @@ export async function analyzeRepository(owner, repo, onProgress) {
   let packageJsonContent = null;
   if (detection.manifests.includes('package.json')) {
     onProgress?.({ phase: 'manifest', message: 'Inspecting package.json for verified scripts...' });
-    const pkgRes = await getManifestContent(owner, repo, defaultBranch, 'package.json');
+    const pkgRes = await getManifestContent(owner, repo, defaultBranch, 'package.json', fetchOpts);
     if (pkgRes.ok && typeof pkgRes.data === 'string') {
       packageJsonContent = pkgRes.data;
     }
@@ -422,7 +428,7 @@ export async function analyzeRepository(owner, repo, onProgress) {
   const envCandidate = contents.find((c) => ENV_FILE_CANDIDATES.includes(c.name));
   if (envCandidate) {
     onProgress?.({ phase: 'env', message: `Decoding configuration template (${envCandidate.name})...` });
-    const envRes = await getManifestContent(owner, repo, defaultBranch, envCandidate.name);
+    const envRes = await getManifestContent(owner, repo, defaultBranch, envCandidate.name, fetchOpts);
     if (envRes.ok && typeof envRes.data === 'string') {
       envData = parseEnvFile(envRes.data, envCandidate.name);
     }

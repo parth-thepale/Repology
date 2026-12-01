@@ -4,6 +4,8 @@
  * terminal command bars with gutter numbers, and one-click copy triggers.
  */
 
+import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
+
 /**
  * @param {HTMLElement} container
  * @param {Object} params
@@ -115,7 +117,7 @@ export function renderSetup(container, { guides = [], owner, repo }) {
 
     if (guide.evidence) {
       const evSpan = document.createElement('span');
-      evSpan.innerHTML = `EVIDENCE: <span class="setup-evidence-val">${guide.evidence}</span>`;
+      evSpan.innerHTML = `EVIDENCE: <span class="setup-evidence-val">${escapeHtml(guide.evidence)}</span>`;
       metaRow.appendChild(evSpan);
     }
 
@@ -127,9 +129,19 @@ export function renderSetup(container, { guides = [], owner, repo }) {
     }
 
     if (guide.sourceUrl) {
-      const linkSpan = document.createElement('span');
-      linkSpan.innerHTML = `<a href="${guide.sourceUrl}" target="_blank" rel="noopener noreferrer" style="color: #EDEDED; text-decoration: underline;">SOURCE_FILE ↗</a>`;
-      metaRow.appendChild(linkSpan);
+      const safeUrl = sanitizeExternalUrl(guide.sourceUrl, '');
+      if (safeUrl) {
+        const linkSpan = document.createElement('span');
+        const link = document.createElement('a');
+        link.href = safeUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.style.color = '#EDEDED';
+        link.style.textDecoration = 'underline';
+        link.textContent = 'SOURCE_FILE ↗';
+        linkSpan.appendChild(link);
+        metaRow.appendChild(linkSpan);
+      }
     }
 
     block.appendChild(metaRow);

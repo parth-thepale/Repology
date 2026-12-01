@@ -6,6 +6,7 @@
 
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { escapeHtml } from '../core/formatters.js';
 
 marked.setOptions({
   gfm: true,
@@ -152,7 +153,7 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
 
     const ghLink = document.createElement('a');
     ghLink.className = 'btn btn-secondary btn-sm';
-    ghLink.href = `https://github.com/${owner}/${repo}#readme`;
+    ghLink.href = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}#readme`;
     ghLink.target = '_blank';
     ghLink.rel = 'noopener noreferrer';
     ghLink.textContent = 'GH_README ↗';
@@ -170,7 +171,7 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
       const clean = sanitizeReadmeHtml(rawParsed);
       sanitizedHtml = rewriteRelativeGithubLinks(clean, owner, repo, defaultBranch);
     } catch {
-      sanitizedHtml = `<pre class="readme-raw-pre">${readmeText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>`;
+      sanitizedHtml = `<pre class="readme-raw-pre">${escapeHtml(readmeText)}</pre>`;
     }
 
     // TOC Section Navigation Rack
@@ -250,12 +251,12 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
     emptyBox.className = 'radar-telemetry-error';
     emptyBox.innerHTML = `
       <div class="error-headline">${error && error.status === 404 ? '[README_BUFFER_NOT_FOUND]' : '[README_UNAVAILABLE]'}</div>
-      <p style="color: #737373; font-size: 13px; margin-bottom: 1rem;">
+      <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 1rem;">
         ${error && error.status === 404
           ? 'No README file was detected in the root of the default branch.'
           : 'Could not retrieve README stream from GitHub REST API.'}
       </p>
-      <a href="https://github.com/${owner}/${repo}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+      <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
         INSPECT_REPO_ROOT ↗
       </a>
     `;

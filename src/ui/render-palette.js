@@ -4,6 +4,8 @@
  * rapid repository exploration, and power-user action triggers.
  */
 
+import { escapeHtml } from '../core/formatters.js';
+
 /**
  * Initializes and manages the hardware command palette overlay.
  * @param {object} params
@@ -157,8 +159,8 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
       row.style.borderLeft = idx === selectedIndex ? '2px solid #10B981' : '2px solid transparent';
 
       row.innerHTML = `
-        <span style="color: ${idx === selectedIndex ? '#FFFFFF' : '#B0B0B0'};">${cmd.label}</span>
-        ${cmd.shortcut ? `<span class="keycap" style="font-size: 9px;">${cmd.shortcut}</span>` : ''}
+        <span style="color: ${idx === selectedIndex ? '#FFFFFF' : '#B0B0B0'};">${escapeHtml(cmd.label)}</span>
+        ${cmd.shortcut ? `<span class="keycap" style="font-size: 9px;">${escapeHtml(cmd.shortcut)}</span>` : ''}
       `;
 
       row.addEventListener('click', () => {

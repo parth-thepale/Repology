@@ -4,12 +4,11 @@
  * report exports ([COPY_MARKDOWN], [EXPORT_JSON]), and hardware switchboard tabs.
  */
 
-import { formatCompactNumber, formatNullable, formatDate } from '../core/formatters.js';
+import { formatCompactNumber, formatNullable, formatDate, escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
 import { generateMarkdownReport, generateJsonReport } from '../services/repository-service.js';
 import { generateHtmlDossier } from '../services/dossier-generator.js';
 import { explainRepository } from '../core/repo-explainer.js';
 import { renderFiles } from './render-files.js';
-import { renderReadme } from './render-readme.js';
 import { renderSetup } from './render-setup.js';
 import { renderContribute } from './render-contribute.js';
 import { renderEnv } from './render-env.js';
@@ -116,9 +115,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>ACTIVE</span>
     ${isCacheHit ? '<span class="badge-tag badge-tag-info">[CACHE_HIT // 0_API_COST]</span>' : ''}
     ${isDemo ? '<span class="badge-tag badge-tag-warning">[DEMO_SNAPSHOT // 0_API_COST]</span>' : ''}
-    <span class="coords-owner">${metadata.owner?.login || owner}</span>
+    <span class="coords-owner">${escapeHtml(metadata.owner?.login || owner)}</span>
     <span class="coords-sep">/</span>
-    <h2 class="coords-repo">${metadata.name || repo}</h2>
+    <h1 class="coords-repo">${escapeHtml(metadata.name || repo)}</h1>
     ${metadata.archived ? '<span class="badge-tag badge-tag-warning">[ARCHIVED]</span>' : ''}
     ${metadata.fork ? '<span class="badge-tag">[FORK]</span>' : ''}
   `;
@@ -411,6 +410,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       Object.keys(panels).forEach((pId) => {
         panels[pId].style.display = pId === tab.id ? 'block' : 'none';
       });
+      if (tab.id === 'readme' && typeof ensureReadmeMounted === 'function') {
+        ensureReadmeMounted();
+      }
       if (window.location.hash !== `#${tab.id}`) {
         try {
           window.history.replaceState(null, '', `#${tab.id}`);
@@ -486,7 +488,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       chip.className = 'feature-chip';
       chip.innerHTML = `
         <span class="feature-bullet">▸</span>
-        <span class="feature-text">${feat}</span>
+        <span class="feature-text">${escapeHtml(feat)}</span>
       `;
       featGrid.appendChild(chip);
     });
@@ -501,6 +503,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Left Cell: Where to start reading code
   const entryBlock = document.createElement('div');
   entryBlock.className = 'anatomy-block';
+  const safeEntryUrl = sanitizeExternalUrl(
+    explainer.entryPoint?.url || metadata.html_url || `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+  );
   entryBlock.innerHTML = `
     <div class="anatomy-block-title">
       <span>WHERE_TO_START_READING</span>
@@ -508,12 +514,12 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     </div>
     <div class="entry-point-card">
       <div class="entry-target-row">
-        <code class="entry-target-code">${explainer.entryPoint?.path || 'README.md'}</code>
-        <a href="${explainer.entryPoint?.url || metadata.html_url || `https://github.com/${owner}/${repo}`}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+        <code class="entry-target-code">${escapeHtml(explainer.entryPoint?.path || 'README.md')}</code>
+        <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
           OPEN_IN_GITHUB ↗
         </a>
       </div>
-      <p class="entry-reason-text">${explainer.entryPoint?.reason || 'Primary repository entry point.'}</p>
+      <p class="entry-reason-text">${escapeHtml(explainer.entryPoint?.reason || 'Primary repository entry point.')}</p>
     </div>
   `;
   anatomyBento.appendChild(entryBlock);
@@ -531,12 +537,12 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
               (d) => `
             <tr>
               <td class="dir-cell-name">
-                <a href="${d.url}" target="_blank" rel="noopener noreferrer">📁 ${d.name}/</a>
+                <a href="${escapeHtml(sanitizeExternalUrl(d.url))}" target="_blank" rel="noopener noreferrer">📁 ${escapeHtml(d.name)}/</a>
               </td>
               <td class="dir-cell-badge">
-                <span class="badge-tag">${d.badge}</span>
+                <span class="badge-tag">${escapeHtml(d.badge)}</span>
               </td>
-              <td class="dir-cell-purpose">${d.purpose}</td>
+              <td class="dir-cell-purpose">${escapeHtml(d.purpose)}</td>
             </tr>
           `
             )
@@ -571,7 +577,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
         <div class="deps-group">
           <span class="deps-label">RUNTIME_DEPENDENCIES:</span>
           <div class="deps-tags-list">
-            ${explainer.runtimeDeps.map((d) => `<span class="dep-tag dep-tag-runtime">${d}</span>`).join('')}
+            ${explainer.runtimeDeps.map((d) => `<span class="dep-tag dep-tag-runtime">${escapeHtml(d)}</span>`).join('')}
           </div>
         </div>
       `;
@@ -581,7 +587,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
         <div class="deps-group">
           <span class="deps-label">DEVELOPER_TOOLCHAIN:</span>
           <div class="deps-tags-list">
-            ${explainer.devToolchain.map((d) => `<span class="dep-tag">${d}</span>`).join('')}
+            ${explainer.devToolchain.map((d) => `<span class="dep-tag">${escapeHtml(d)}</span>`).join('')}
           </div>
         </div>
       `;
@@ -764,19 +770,38 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   panelsContainer.appendChild(setupPanel);
   panels['setup'] = setupPanel;
 
-  // --- Panel 4: README Terminal ---
+  // --- Panel 4: README Terminal (lazy-loaded to keep marked/DOMPurify out of initial bundle) ---
   const readmePanel = document.createElement('div');
   readmePanel.id = 'panel-readme';
   readmePanel.role = 'tabpanel';
   readmePanel.setAttribute('aria-labelledby', 'tab-readme');
   readmePanel.style.display = 'none';
-  renderReadme(readmePanel, {
-    readmeText,
-    owner,
-    repo,
-    defaultBranch,
-    error: readmeError,
-  });
+
+  let readmeMounted = false;
+  let readmeLoading = false;
+  function ensureReadmeMounted() {
+    if (readmeMounted || readmeLoading) return;
+    readmeLoading = true;
+    readmePanel.innerHTML = '<div class="skeleton-terminal" role="status"><div class="skeleton-stream-bar"><span class="radar-blip"></span><span class="loading-status-text">&gt; LOADING_README_SANITIZER...</span></div></div>';
+    import('./render-readme.js')
+      .then(({ renderReadme }) => {
+        readmeMounted = true;
+        renderReadme(readmePanel, {
+          readmeText,
+          owner,
+          repo,
+          defaultBranch,
+          error: readmeError,
+        });
+      })
+      .catch(() => {
+        readmeLoading = false;
+        readmePanel.innerHTML = '<div class="radar-telemetry-error" role="alert"><div class="error-headline">[README_RENDERER_LOAD_FAILED]</div></div>';
+      });
+  }
+  if (window.location.hash === '#readme') {
+    ensureReadmeMounted();
+  }
   panelsContainer.appendChild(readmePanel);
   panels['readme'] = readmePanel;
 
