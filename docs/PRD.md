@@ -1,11 +1,10 @@
 # Repology — Product Requirements Document
 
-**Version:** 1.0  
-**Date:** 17 October 2026  
-**Status:** Build-ready MVP draft  
-**Working tagline:** Understand the code. Find your way in.  
+**Version:** 1.1  
+**Status:** Implemented MVP (v0.1.0) — synchronized with codebase  
+**Working tagline:** Understand any public GitHub repository before opening the code.  
 **Selected project name:** Repology  
-**Brand status:** Naming conflict identified; public launch under this name is not cleared.
+**Brand status:** Naming conflict identified with https://repology.org/; rename recommended before public promotion.
 
 ## 1. Executive summary
 

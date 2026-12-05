@@ -4,7 +4,8 @@
  * Adds Velocity & Pulse analytics, language breakdown, and telemetry export.
  */
 
-import { githubFetch } from './github-api.js';
+import { githubFetch, sessionRateLimit } from './github-api.js';
+import { encodePathSegments } from '../core/formatters.js';
 import { detectProject } from '../core/detect-project.js';
 import { generateSetupGuides } from '../core/setup-guides.js';
 import { explainRepository } from '../core/repo-explainer.js';
@@ -16,23 +17,6 @@ import {
 } from '../core/env-decoder.js';
 import { scanDependencies } from '../core/dependency-scanner.js';
 import { DEMO_DIRECTORY_CONTENTS, DEMO_ISSUES } from './demo-snapshot.js';
-
-/**
- * Base64 decoder helper for browsers and environments.
- * @param {string} b64
- * @returns {string}
- */
-export function decodeBase64Utf8(b64) {
-  try {
-    const cleanB64 = b64.replace(/\s/g, '');
-    const binary = atob(cleanB64);
-    const bytes = Uint8Array.from(binary, (m) => m.charCodeAt(0));
-    const decoder = new TextDecoder('utf-8');
-    return decoder.decode(bytes);
-  } catch {
-    return '';
-  }
-}
 
 /**
  * Fetch top-level metadata for a repository.
@@ -54,7 +38,29 @@ export async function getRepoLanguages(owner, repo, options = {}) {
 }
 
 /**
+ * Resolve immediate children of a directory from a pre-fetched recursive git tree.
+ * Avoids redundant GitHub API requests when expanding folders in the explorer.
+ */
+function resolveChildrenFromTree(treeEntries = [], cleanPath = '') {
+  const prefix = cleanPath ? `${cleanPath}/` : '';
+  const children = [];
+  for (const item of treeEntries) {
+    if (!item?.path || !item.path.startsWith(prefix)) continue;
+    const rel = item.path.slice(prefix.length);
+    if (!rel || rel.includes('/')) continue;
+    children.push({
+      name: rel,
+      path: item.path,
+      type: item.type === 'tree' ? 'dir' : item.type === 'commit' ? 'submodule' : 'file',
+      size: typeof item.size === 'number' ? item.size : undefined,
+    });
+  }
+  return children;
+}
+
+/**
  * Fetch root contents (or subfolder contents) for a repository.
+ * Demo fixtures are ONLY returned when options.demoMode === true.
  * @param {string} owner
  * @param {string} repo
  * @param {string} defaultBranch
@@ -62,11 +68,18 @@ export async function getRepoLanguages(owner, repo, options = {}) {
  * @param {object} [options]
  */
 export async function getRepoContents(owner, repo, defaultBranch = 'main', path = '', options = {}) {
-  const cleanPath = path.replace(/^\/+/, '');
-  if (owner.toLowerCase() === 'vitejs' && repo.toLowerCase() === 'vite' && DEMO_DIRECTORY_CONTENTS[cleanPath]) {
+  const cleanPath = path.replace(/^\/+|\/+$/g, '');
+  if (options?.demoMode === true && DEMO_DIRECTORY_CONTENTS[cleanPath]) {
     return { ok: true, data: DEMO_DIRECTORY_CONTENTS[cleanPath], isCacheHit: true };
   }
-  const encodedPath = cleanPath ? cleanPath.split('/').map(encodeURIComponent).join('/') : '';
+  if (Array.isArray(options?.treeEntries) && options.treeEntries.length > 0 && !options.treeTruncated) {
+    const resolved = resolveChildrenFromTree(options.treeEntries, cleanPath);
+    if (resolved.length > 0) {
+      return { ok: true, data: resolved, isCacheHit: true };
+    }
+  }
+  const { demoMode: _demoMode, treeEntries: _tree, treeTruncated: _trunc, ...fetchOptions } = options || {};
+  const encodedPath = encodePathSegments(cleanPath);
   const endpoint = encodedPath
     ? `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(
         defaultBranch
@@ -75,7 +88,19 @@ export async function getRepoContents(owner, repo, defaultBranch = 'main', path 
         defaultBranch
       )}`;
 
-  return githubFetch(endpoint, options);
+  return githubFetch(endpoint, fetchOptions);
+}
+
+/**
+ * Fetch recursive git tree for repository architecture analysis.
+ */
+export async function getRepoTree(owner, repo, defaultBranch = 'main', options = {}) {
+  return githubFetch(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodePathSegments(
+      defaultBranch
+    )}?recursive=1`,
+    options
+  );
 }
 
 /**
@@ -103,31 +128,50 @@ export async function getRepoReadme(owner, repo, defaultBranch = 'main', options
  * @param {object} [options]
  */
 export async function getManifestContent(owner, repo, defaultBranch = 'main', manifestPath = 'package.json', options = {}) {
+  const encodedPath = encodePathSegments(manifestPath);
   return githubFetch(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(
-      manifestPath
-    )}?ref=${encodeURIComponent(defaultBranch)}`,
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(
+      defaultBranch
+    )}`,
     { ...options, asRawText: true }
   );
 }
 
 /**
- * Fetch open issues with specific labels (e.g. "good first issue").
+ * Fetch open issues with specific labels (e.g. "good first issue"), excluding pull requests.
+ * Demo fixtures are ONLY returned when demoMode === true.
  * @param {string} owner
  * @param {string} repo
  * @param {object} [options]
  * @param {string} [options.label='good first issue']
  * @param {string} [options.state='open']
  * @param {number} [options.perPage=4]
+ * @param {AbortSignal} [options.signal]
+ * @param {boolean} [options.demoMode=false]
  */
-export async function getRepoIssues(owner, repo, { label = 'good first issue', state = 'open', perPage = 4 } = {}) {
-  if (owner.toLowerCase() === 'vitejs' && repo.toLowerCase() === 'vite' && DEMO_ISSUES) {
-    return { ok: true, data: DEMO_ISSUES, isCacheHit: true };
+export async function getRepoIssues(
+  owner,
+  repo,
+  { label = 'good first issue', state = 'open', perPage = 4, signal, demoMode = false } = {}
+) {
+  if (demoMode === true && DEMO_ISSUES) {
+    return { ok: true, data: DEMO_ISSUES.slice(0, perPage), isCacheHit: true };
   }
+  const fetchCount = Math.min(Math.max(perPage * 2, perPage), 20);
   const query = label
-    ? `?labels=${encodeURIComponent(label)}&state=${encodeURIComponent(state)}&per_page=${perPage}`
-    : `?state=${encodeURIComponent(state)}&per_page=${perPage}`;
-  return githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues${query}`);
+    ? `?labels=${encodeURIComponent(label)}&state=${encodeURIComponent(state)}&per_page=${fetchCount}`
+    : `?state=${encodeURIComponent(state)}&per_page=${fetchCount}`;
+  const res = await githubFetch(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues${query}`,
+    signal ? { signal } : {}
+  );
+  if (res.ok && Array.isArray(res.data)) {
+    return {
+      ...res,
+      data: res.data.filter((item) => !item.pull_request).slice(0, perPage),
+    };
+  }
+  return res;
 }
 
 /**
@@ -137,21 +181,21 @@ export async function getRepoIssues(owner, repo, { label = 'good first issue', s
  * @returns {object}
  */
 export function calculateComparisonMetrics(dataA, dataB) {
-  const starsA = dataA.metadata?.stargazers_count || 0;
-  const starsB = dataB.metadata?.stargazers_count || 0;
+  const starsA = Number(dataA.metadata?.stargazers_count) || 0;
+  const starsB = Number(dataB.metadata?.stargazers_count) || 0;
   const starDelta = starsA - starsB;
 
-  const forksA = dataA.metadata?.forks_count || 0;
-  const forksB = dataB.metadata?.forks_count || 0;
+  const forksA = Number(dataA.metadata?.forks_count) || 0;
+  const forksB = Number(dataB.metadata?.forks_count) || 0;
 
-  const issuesA = dataA.metadata?.open_issues_count || 0;
-  const issuesB = dataB.metadata?.open_issues_count || 0;
+  const issuesA = Number(dataA.metadata?.open_issues_count) || 0;
+  const issuesB = Number(dataB.metadata?.open_issues_count) || 0;
 
-  const daysA = dataA.pulse?.diffDays ?? 999;
-  const daysB = dataB.pulse?.diffDays ?? 999;
+  const daysA = Number.isFinite(Number(dataA.pulse?.diffDays)) ? Number(dataA.pulse.diffDays) : 999;
+  const daysB = Number.isFinite(Number(dataB.pulse?.diffDays)) ? Number(dataB.pulse.diffDays) : 999;
 
-  const depsA = dataA.depData?.prodCount ?? 0;
-  const depsB = dataB.depData?.prodCount ?? 0;
+  const depsA = Number(dataA.depData?.prodCount) || 0;
+  const depsB = Number(dataB.depData?.prodCount) || 0;
 
   return {
     starsA,
@@ -181,6 +225,10 @@ export function calculateComparisonMetrics(dataA, dataB) {
  * @param {object} metrics
  * @returns {string}
  */
+function sanitizeMdCell(val) {
+  return String(val ?? '').replace(/[\r\n|]+/g, ' ').trim();
+}
+
 export function generateComparisonMarkdown(dataA, dataB, metrics) {
   const repoA = `${dataA.owner}/${dataA.repo}`;
   const repoB = `${dataB.owner}/${dataB.repo}`;
@@ -196,11 +244,11 @@ export function generateComparisonMarkdown(dataA, dataB, metrics) {
 | **Open Issues** | ${metrics.issuesA.toLocaleString()} | ${metrics.issuesB.toLocaleString()} | ${metrics.issuesA <= metrics.issuesB ? repoA : repoB} |
 | **Last Push** | ${metrics.daysA === 0 ? 'Today' : metrics.daysA + 'd ago'} | ${metrics.daysB === 0 ? 'Today' : metrics.daysB + 'd ago'} | ${metrics.winnerVelocity === 'A' ? repoA : metrics.winnerVelocity === 'B' ? repoB : 'Tie'} |
 | **Prod Dependencies** | ${metrics.depsA} | ${metrics.depsB} | ${metrics.depsA <= metrics.depsB ? repoA : repoB} |
-| **SPDX License** | ${metrics.licenseA} | ${metrics.licenseB} | — |
+| **SPDX License** | ${sanitizeMdCell(metrics.licenseA)} | ${sanitizeMdCell(metrics.licenseB)} | — |
 
 ## Architecture & Toolchain Comparison
-- **${repoA}**: ${dataA.depData?.signatures?.framework || 'Vanilla'} with ${dataA.depData?.signatures?.bundler || 'Standard toolchain'}
-- **${repoB}**: ${dataB.depData?.signatures?.framework || 'Vanilla'} with ${dataB.depData?.signatures?.bundler || 'Standard toolchain'}
+- **${repoA}**: ${sanitizeMdCell(dataA.depData?.signatures?.framework || 'Vanilla')} with ${sanitizeMdCell(dataA.depData?.signatures?.bundler || 'Standard toolchain')}
+- **${repoB}**: ${sanitizeMdCell(dataB.depData?.signatures?.framework || 'Vanilla')} with ${sanitizeMdCell(dataB.depData?.signatures?.bundler || 'Standard toolchain')}
 
 ---
 *Airgapped comparison benchmark. Zero code execution.*`;
@@ -213,8 +261,10 @@ export function generateComparisonMarkdown(dataA, dataB, metrics) {
  */
 export function calculatePulse(metadata) {
   const pushedDate = metadata.pushed_at ? new Date(metadata.pushed_at) : null;
-  const now = new Date();
-  const diffDays = pushedDate ? Math.floor((now - pushedDate) / (1000 * 60 * 60 * 24)) : 999;
+  const hasValidDate = pushedDate !== null && !isNaN(pushedDate.getTime());
+  const diffDays = hasValidDate
+    ? Math.max(0, Math.floor((Date.now() - pushedDate.getTime()) / (1000 * 60 * 60 * 24)))
+    : 999;
 
   let status = 'nominal';
   let label = 'ACTIVE // HIGH_CADENCE';
@@ -303,7 +353,7 @@ ${featuresMd}
 - **CI / Workflows:** ${detection.hasCi ? 'Yes (.github/workflows)' : 'No'}
 - **Containerization:** ${detection.hasDocker ? 'Yes (Dockerfile/Compose)' : 'No'}
 ${envMd}${depsMd}
-## Verified Setup Guidance
+## Source-Backed Setup Guidance
 ${setupGuides
   .map(
     (g, idx) =>
@@ -358,14 +408,6 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
   // 1. Fetch metadata
   const metaRes = await getRepoMetadata(owner, repo, fetchOpts);
   if (!metaRes.ok) {
-    if (
-      !signal?.aborted &&
-      (metaRes.error?.kind === 'rate-limit' || metaRes.error?.kind === 'network') &&
-      owner.toLowerCase() === 'vitejs' &&
-      repo.toLowerCase() === 'vite'
-    ) {
-      return { ok: true, data: DEMO_SNAPSHOT };
-    }
     return {
       ok: false,
       error: metaRes.error,
@@ -373,16 +415,34 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
   }
 
   const metadata = metaRes.data;
+
+  // Enforce public-repository-only policy even when a user configures a PAT
+  if (metadata?.private === true) {
+    return {
+      ok: false,
+      error: {
+        kind: 'private-repo',
+        status: 403,
+        message:
+          'Private repositories are not supported by Repology, even when a Personal Access Token is configured. Only public GitHub repositories can be analyzed.',
+        rateLimitReset: null,
+        rateLimitRemaining: null,
+        resetTimeFormatted: null,
+      },
+    };
+  }
+
   const defaultBranch = metadata.default_branch || 'main';
   const isCacheHit = Boolean(metaRes.isCacheHit);
 
-  onProgress?.({ phase: 'details', message: 'Scanning files, README, and language composition...' });
+  onProgress?.({ phase: 'details', message: 'Scanning files, source tree, README, and languages...' });
 
-  // 2. Concurrently fetch root contents, README, and languages
-  const [contentsSettled, readmeSettled, languagesSettled] = await Promise.allSettled([
+  // 2. Concurrently fetch root contents, README, languages, and recursive tree
+  const [contentsSettled, readmeSettled, languagesSettled, treeSettled] = await Promise.allSettled([
     getRepoContents(owner, repo, defaultBranch, '', fetchOpts),
     getRepoReadme(owner, repo, defaultBranch, fetchOpts),
     getRepoLanguages(owner, repo, fetchOpts),
+    getRepoTree(owner, repo, defaultBranch, fetchOpts),
   ]);
 
   let contents = [];
@@ -410,29 +470,74 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
     languages = languagesSettled.value.data || {};
   }
 
+  let treeEntries = [];
+  let treeTruncated = false;
+  if (treeSettled.status === 'fulfilled' && treeSettled.value.ok && Array.isArray(treeSettled.value.data?.tree)) {
+    treeEntries = treeSettled.value.data.tree;
+    treeTruncated = Boolean(treeSettled.value.data.truncated);
+    if (contents.length === 0 && treeEntries.length > 0) {
+      contents = resolveChildrenFromTree(treeEntries, '');
+      contentsError = null;
+    }
+  }
+
+  const isEmptyRepo =
+    contentsError?.kind === 'empty-repo' ||
+    (metadata.size === 0 && contents.length === 0 && treeEntries.length === 0);
+
+  if (isEmptyRepo) {
+    contentsError = null;
+    readmeError = null;
+  }
+
   // 3. Run project detection
   const detection = detectProject(contents, metadata.language);
+  const workflowFiles = treeEntries
+    .filter((t) => t.type === 'blob' && /^\.github\/workflows\/.+\.ya?ml$/i.test(t.path))
+    .map((t) => t.path);
+  if (workflowFiles.length > 0) {
+    detection.hasCi = true;
+    detection.ciWorkflowFiles = workflowFiles;
+  }
 
-  // 4. If package.json is detected, fetch its content to inspect scripts
+  const hasQuotaHeadroom = (minRemaining = 4) =>
+    sessionRateLimit.remaining === null || sessionRateLimit.remaining > minRemaining;
+
+  // 4. Inspect package.json (or primary secondary manifest) when present
   let packageJsonContent = null;
-  if (detection.manifests.includes('package.json')) {
+  let extraManifests = {};
+  if (!isEmptyRepo && detection.manifests.includes('package.json')) {
     onProgress?.({ phase: 'manifest', message: 'Inspecting package.json for verified scripts...' });
     const pkgRes = await getManifestContent(owner, repo, defaultBranch, 'package.json', fetchOpts);
     if (pkgRes.ok && typeof pkgRes.data === 'string') {
       packageJsonContent = pkgRes.data;
     }
+  } else if (!isEmptyRepo && hasQuotaHeadroom(4)) {
+    const secondary = [
+      { file: 'requirements.txt', key: 'requirementsTxt' },
+      { file: 'pyproject.toml', key: 'pyprojectToml' },
+      { file: 'go.mod', key: 'goMod' },
+      { file: 'Cargo.toml', key: 'cargoToml' },
+    ].find((m) => detection.manifests.includes(m.file));
+    if (secondary) {
+      onProgress?.({ phase: 'manifest', message: `Inspecting ${secondary.file} manifest...` });
+      const secRes = await getManifestContent(owner, repo, defaultBranch, secondary.file, fetchOpts);
+      if (secRes.ok && typeof secRes.data === 'string') {
+        extraManifests[secondary.key] = secRes.data;
+      }
+    }
   }
 
   // 5. Scan for configuration templates (.env.example / .env.sample)
   let envData = { hasEnvFile: false, fileName: '', entries: [], secretCount: 0, totalCount: 0 };
-  const envCandidate = contents.find((c) => ENV_FILE_CANDIDATES.includes(c.name));
+  const envCandidate = !isEmptyRepo ? contents.find((c) => ENV_FILE_CANDIDATES.includes(c.name)) : null;
   if (envCandidate) {
     onProgress?.({ phase: 'env', message: `Decoding configuration template (${envCandidate.name})...` });
     const envRes = await getManifestContent(owner, repo, defaultBranch, envCandidate.name, fetchOpts);
     if (envRes.ok && typeof envRes.data === 'string') {
       envData = parseEnvFile(envRes.data, envCandidate.name);
     }
-  } else {
+  } else if (!isEmptyRepo) {
     const referencedKeys = extractReferencedEnvKeys(packageJsonContent, readmeText);
     if (referencedKeys.length > 0) {
       envData = {
@@ -452,31 +557,71 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
     }
   }
 
-  // 6. Scan dependencies & supply chain from package.json
-  const depData = scanDependencies(packageJsonContent);
+  // 6. Inspect primary CI workflow & entry-point source file (budget-gated)
+  let ciWorkflow = null;
+  if (!isEmptyRepo && workflowFiles.length > 0 && hasQuotaHeadroom(6)) {
+    const preferredCi = workflowFiles.find((p) => /ci|test|build/i.test(p)) || workflowFiles[0];
+    const ciRes = await getManifestContent(owner, repo, defaultBranch, preferredCi, fetchOpts);
+    if (ciRes.ok && typeof ciRes.data === 'string') {
+      ciWorkflow = { path: preferredCi, content: ciRes.data };
+    }
+  }
 
-  // 7. Generate setup guides & pulse
+  let entrySourceText = null;
+  let entrySourcePath = null;
+  if (!isEmptyRepo && hasQuotaHeadroom(8)) {
+    const entryCandidate = treeEntries.find(
+      (t) =>
+        t.type === 'blob' &&
+        (t.size === undefined || t.size <= 48000) &&
+        (/^(?:src\/)?(?:main|index|app|server|cli)\.(?:js|mjs|ts|tsx|py|go|rs)$/.test(t.path) ||
+          /^cmd\/[^/]+\/main\.go$/.test(t.path))
+    );
+    if (entryCandidate) {
+      const entryRes = await getManifestContent(owner, repo, defaultBranch, entryCandidate.path, fetchOpts);
+      if (entryRes.ok && typeof entryRes.data === 'string') {
+        entrySourceText = entryRes.data;
+        entrySourcePath = entryCandidate.path;
+      }
+    }
+  }
+
+  // 7. Scan dependencies & supply chain
+  const depData = scanDependencies(packageJsonContent, extraManifests);
+
+  // 8. Generate setup guides & pulse
   const setupGuides = generateSetupGuides({
     detection,
     packageJsonContent,
+    readmeText,
+    ciWorkflow,
+    pyprojectContent: extraManifests.pyprojectToml || null,
+    treeEntries,
     owner,
     repo,
     defaultBranch,
   });
 
-  // 8. Generate plain-English functionality explainer & codebase anatomy
+  // 9. Generate plain-English functionality explainer, codebase anatomy & source-grounded architecture
   const explainer = explainRepository({
     metadata,
     readmeText,
     contents,
     packageJsonContent,
+    treeEntries,
+    treeTruncated,
+    entrySourceText,
+    entrySourcePath,
+    ciWorkflow,
+    detection,
+    isEmptyRepo,
     owner,
     repo,
     defaultBranch,
   });
 
   const pulse = calculatePulse(metadata);
-  const isPartial = Boolean(contentsError || readmeError);
+  const isPartial = !isEmptyRepo && Boolean(contentsError || readmeError);
 
   return {
     ok: true,
@@ -487,6 +632,10 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
       defaultBranch,
       contents,
       contentsError,
+      treeEntries,
+      treeTruncated,
+      isEmptyRepo,
+      ciWorkflowPath: ciWorkflow?.path || null,
       readmeText,
       readmeError,
       detection,

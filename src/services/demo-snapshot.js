@@ -109,7 +109,7 @@ pnpm create vite
     {
       title: 'Run Script: dev',
       command: 'pnpm run dev',
-      confidence: 'Detected',
+      confidence: 'Repository-confirmed',
       evidence: 'package.json -> scripts["dev"]',
       note: 'Executes defined script: "run-p build-check-packages dev".',
       sourceUrl: 'https://github.com/vitejs/vite/blob/main/package.json',
@@ -117,7 +117,7 @@ pnpm create vite
     {
       title: 'Run Script: build',
       command: 'pnpm run build',
-      confidence: 'Detected',
+      confidence: 'Repository-confirmed',
       evidence: 'package.json -> scripts["build"]',
       note: 'Executes defined script: "run-s build-bundle".',
       sourceUrl: 'https://github.com/vitejs/vite/blob/main/package.json',
@@ -125,7 +125,7 @@ pnpm create vite
     {
       title: 'Run Script: test',
       command: 'pnpm run test',
-      confidence: 'Detected',
+      confidence: 'Repository-confirmed',
       evidence: 'package.json -> scripts["test"]',
       note: 'Executes defined script: "run-s test-unit test-e2e".',
       sourceUrl: 'https://github.com/vitejs/vite/blob/main/package.json',
@@ -135,6 +135,7 @@ pnpm create vite
     status: 'nominal',
     label: 'ACTIVE // HIGH_CADENCE',
     color: '#10B981',
+    diffDays: 0,
     relativePush: 'Today',
     licensePermissive: true,
     licenseType: 'Permissive (MIT)',
@@ -203,6 +204,53 @@ pnpm create vite
     ],
     runtimeDeps: [],
     devToolchain: ['esbuild', 'rollup', 'typescript', 'vitest'],
+    architecture: {
+      available: true,
+      treeTruncated: false,
+      limitation: 'Offline demo fixture snapshot based on vitejs/vite root structure.',
+      summary: 'Observed in demo fixture: Monorepo workspace centered under packages/, CI workflows in .github/workflows/, and playground/docs directories.',
+      entryPoints: [
+        { path: 'packages/vite', role: 'Core Vite package workspace', url: 'https://github.com/vitejs/vite/tree/main/packages/vite' },
+      ],
+      modules: [
+        {
+          area: 'Monorepo Packages',
+          badge: '[CORE]',
+          count: 4,
+          files: [
+            { path: 'packages/vite', role: 'Core bundler and dev server', url: 'https://github.com/vitejs/vite/tree/main/packages/vite' },
+            { path: 'packages/create-vite', role: 'Project scaffolding CLI', url: 'https://github.com/vitejs/vite/tree/main/packages/create-vite' },
+          ],
+        },
+        {
+          area: 'CI/CD Workflows',
+          badge: '[CI_CD]',
+          count: 2,
+          files: [
+            { path: '.github/workflows/ci.yml', role: 'CI test & build workflow', url: 'https://github.com/vitejs/vite/blob/main/.github/workflows/ci.yml' },
+            { path: '.github/workflows/release.yml', role: 'Release workflow', url: 'https://github.com/vitejs/vite/blob/main/.github/workflows/release.yml' },
+          ],
+        },
+      ],
+      flowSteps: [
+        { step: '01', label: 'Workspace Entry', detail: 'Monorepo packages organized under packages/', paths: ['packages/vite'] },
+        { step: '02', label: 'Build & Scripts', detail: 'Automation scripts and workspace tooling', paths: ['scripts/build.ts'] },
+        { step: '03', label: 'Verification & CI', detail: 'GitHub Actions workflows and Vitest playground', paths: ['.github/workflows/ci.yml', 'playground/'] },
+      ],
+      fileResponsibilities: [
+        { path: 'packages/vite', role: 'Core Vite dev server and Rollup build pipeline', url: 'https://github.com/vitejs/vite/tree/main/packages/vite' },
+        { path: 'pnpm-workspace.yaml', role: 'PNPM monorepo workspace definition', url: 'https://github.com/vitejs/vite/blob/main/pnpm-workspace.yaml' },
+        { path: 'package.json', role: 'Root workspace scripts and dev toolchain', url: 'https://github.com/vitejs/vite/blob/main/package.json' },
+        { path: '.github/workflows/ci.yml', role: 'Automated CI verification pipeline', url: 'https://github.com/vitejs/vite/blob/main/.github/workflows/ci.yml' },
+      ],
+      entryInspection: null,
+      confidenceBreakdown: {
+        directlyObservedInFiles: ['Demo fixture root entries (14 items)', 'Demo package.json scripts & env template'],
+        fromGitHubApi: ['Static snapshot of vitejs/vite metadata'],
+        inferredByRepology: ['Monorepo workspace classification', 'Layer grouping from demo paths'],
+        missingOrUnavailable: ['Live GitHub API telemetry (offline demo mode)'],
+      },
+    },
   },
   envData: {
     hasEnvFile: true,

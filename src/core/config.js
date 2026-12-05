@@ -8,9 +8,9 @@ export const APP_CONFIG = {
   brandCode: 'REPOLOGY',
   subtitle: 'RADAR_ORIENTATION',
   version: 'v0.1.0_PROD',
-  tagline: 'Every repository has a story. Understand it before you open the code.',
+  tagline: 'Understand any public GitHub repository before opening the code.',
   description:
-    'Paste any public GitHub repository to instantly explore its verified tech stack, file hierarchy, honest setup commands, and safe contribution entry points.',
+    'Paste a public GitHub repository URL or owner/repo to see what it does, how its source code is structured, how to run it, and where to make your first contribution.',
   githubUrl: 'https://github.com/parth-thepale/Repology',
   apiUrl: 'https://api.github.com',
 };

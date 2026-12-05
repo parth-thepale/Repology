@@ -4,20 +4,7 @@
  * with embedded dark-mode styling for offline architecture reviews and archiving.
  */
 
-/**
- * Escapes HTML characters to prevent XSS.
- * @param {string} str
- * @returns {string}
- */
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../core/formatters.js';
 
 /**
  * Generates self-contained HTML document.
@@ -212,7 +199,7 @@ export function generateHtmlDossier(data) {
         </div>
         <div class="meta-card">
           <span class="meta-label">STARS / FORKS</span>
-          <span class="meta-val">${metadata.stargazers_count || 0} ⭐ / ${metadata.forks_count || 0} 🍴</span>
+          <span class="meta-val">${escapeHtml(Number(metadata.stargazers_count) || 0)} ⭐ / ${escapeHtml(Number(metadata.forks_count) || 0)} 🍴</span>
         </div>
         <div class="meta-card">
           <span class="meta-label">MAINTENANCE_CADENCE</span>
@@ -242,8 +229,8 @@ export function generateHtmlDossier(data) {
     </section>
 
     <section>
-      <h2>03 // VERIFIED_SETUP_COMMANDS</h2>
-      ${setupHtml || '<p style="color: #777;">No verified setup scripts detected.</p>'}
+      <h2>03 // SETUP_GUIDANCE</h2>
+      ${setupHtml || '<p style="color: #777;">No setup guidance detected.</p>'}
     </section>
 
     ${envHtml ? `

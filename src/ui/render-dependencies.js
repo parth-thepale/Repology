@@ -4,6 +4,8 @@
  * Technology signature bento, categorized ecosystem breakdown, and searchable dependency registry.
  */
 
+import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
+
 /**
  * Render the Dependency & Supply Chain module into the provided panel container.
  * @param {HTMLElement} container
@@ -17,6 +19,7 @@ export function renderDependencies(container, { depData, owner, repo }) {
 
   const {
     hasManifest = false,
+    manifestType = 'package.json',
     totalCount = 0,
     prodCount = 0,
     devCount = 0,
@@ -34,15 +37,15 @@ export function renderDependencies(container, { depData, owner, repo }) {
   headerBar.className = 'panel-header-bar';
   headerBar.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 07_DEPENDENCY_&_SUPPLY_CHAIN_AUDIT</span>
-      <span class="badge-tag">${hasManifest ? '[MANIFEST: package.json]' : '[NO_MANIFEST_DETECTED]'}</span>
+      <span class="panel-id-label">MODULE // 04_DEPENDENCY_&_SUPPLY_CHAIN_AUDIT</span>
+      <span class="badge-tag">${hasManifest ? `[MANIFEST: ${escapeHtml(manifestType)}]` : '[NO_MANIFEST_DETECTED]'}</span>
       <span class="badge-tag badge-tag-nominal">[TOTAL_DEPS: ${totalCount}]</span>
       <span class="badge-tag">[PROD: ${prodCount}]</span>
       <span class="badge-tag">[DEV: ${devCount}]</span>
       ${peerCount > 0 ? `<span class="badge-tag">[PEER: ${peerCount}]</span>` : ''}
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-7]</span>
+      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
     </div>
   `;
   depConsole.appendChild(headerBar);
@@ -54,8 +57,11 @@ export function renderDependencies(container, { depData, owner, repo }) {
       <div class="dep-empty-icon">⚲</div>
       <div class="dep-empty-title">NO_PACKAGE_DEPENDENCIES_DISCOVERED</div>
       <p class="dep-empty-desc">
-        No standard <code>package.json</code> manifest was found or no external dependencies are declared.
-        The repository may be an ecosystem-agnostic library, binary utility, or uses standard language libraries.
+        ${
+          hasManifest
+            ? `Detected <code>${escapeHtml(manifestType)}</code>, but no external dependencies were declared or extracted.`
+            : 'No recognized package manifest (<code>package.json</code>, <code>requirements.txt</code>, <code>pyproject.toml</code>, <code>go.mod</code>, <code>Cargo.toml</code>) was found in the repository root.'
+        }
       </p>
     `;
     depConsole.appendChild(emptyState);
@@ -70,25 +76,25 @@ export function renderDependencies(container, { depData, owner, repo }) {
     <div class="dep-sig-card">
       <div class="dep-sig-label">FRAMEWORK_SIGNATURE</div>
       <div class="dep-sig-val ${signatures.framework ? 'text-primary' : 'text-muted'}">
-        ${signatures.framework || 'Vanilla / Library'}
+        ${escapeHtml(signatures.framework || 'Vanilla / Library')}
       </div>
     </div>
     <div class="dep-sig-card">
       <div class="dep-sig-label">BUILD_&_BUNDLER</div>
       <div class="dep-sig-val ${signatures.bundler ? 'text-primary' : 'text-muted'}">
-        ${signatures.bundler || 'Standard / Unbundled'}
+        ${escapeHtml(signatures.bundler || 'Standard / Unbundled')}
       </div>
     </div>
     <div class="dep-sig-card">
       <div class="dep-sig-label">TEST_HARNESS</div>
       <div class="dep-sig-val ${signatures.testRunner ? 'text-primary' : 'text-muted'}">
-        ${signatures.testRunner || 'None declared'}
+        ${escapeHtml(signatures.testRunner || 'None declared')}
       </div>
     </div>
     <div class="dep-sig-card">
       <div class="dep-sig-label">STYLING_ENGINE</div>
       <div class="dep-sig-val ${signatures.styling ? 'text-primary' : 'text-muted'}">
-        ${signatures.styling || 'Standard CSS / None'}
+        ${escapeHtml(signatures.styling || 'Standard CSS / None')}
       </div>
     </div>
   `;
@@ -107,16 +113,16 @@ export function renderDependencies(container, { depData, owner, repo }) {
     clusterCard.className = 'dep-cluster-card';
     clusterCard.innerHTML = `
       <div class="dep-cluster-header">
-        <span class="dep-cluster-title">${cat.label}</span>
-        <span class="badge-tag ${cat.badge}">[${cat.packages.length}]</span>
+        <span class="dep-cluster-title">${escapeHtml(cat.label)}</span>
+        <span class="badge-tag ${escapeHtml(cat.badge)}">[${cat.packages.length}]</span>
       </div>
       <div class="dep-cluster-tags">
         ${cat.packages
           .map(
             (p) => `
-          <a href="https://www.npmjs.com/package/${encodeURIComponent(p.name)}" target="_blank" rel="noopener noreferrer" class="dep-pkg-chip" title="${p.name}@${p.version}">
-            <span class="pkg-name">${p.name}</span>
-            <span class="pkg-ver">${p.version}</span>
+          <a href="https://www.npmjs.com/package/${String(p.name).split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener noreferrer" class="dep-pkg-chip" title="${escapeHtml(p.name)}@${escapeHtml(p.version)}">
+            <span class="pkg-name">${escapeHtml(p.name)}</span>
+            <span class="pkg-ver">${escapeHtml(p.version)}</span>
             ${p.isDev ? '<span class="pkg-scope-tag">DEV</span>' : ''}
           </a>
         `
@@ -172,22 +178,22 @@ export function renderDependencies(container, { depData, owner, repo }) {
       ${allDependencies
         .map(
           (dep) => `
-        <tr data-name="${dep.name.toLowerCase()}">
+        <tr data-name="${escapeHtml(dep.name.toLowerCase())}">
           <td class="dep-name-cell">
-            <a href="${dep.npmUrl}" target="_blank" rel="noopener noreferrer" class="dep-registry-link">
-              <code>${dep.name}</code> ↗
+            <a href="${escapeHtml(sanitizeExternalUrl(dep.npmUrl))}" target="_blank" rel="noopener noreferrer" class="dep-registry-link">
+              <code>${escapeHtml(dep.name)}</code> ↗
             </a>
           </td>
           <td class="dep-version-cell">
-            <code>${dep.version}</code>
+            <code>${escapeHtml(dep.version)}</code>
           </td>
           <td>
             <span class="badge-tag ${dep.type === 'prod' ? 'badge-tag-nominal' : 'badge-tag'}">
-              ${dep.type.toUpperCase()}_DEP
+              ${escapeHtml(String(dep.type).toUpperCase())}_DEP
             </span>
           </td>
           <td style="text-align: right;">
-            <span class="text-muted">npmjs.com</span>
+            <span class="text-muted">${escapeHtml(dep.registry || 'npmjs.com')}</span>
           </td>
         </tr>
       `

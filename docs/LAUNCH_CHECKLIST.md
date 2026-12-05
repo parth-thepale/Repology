@@ -1,67 +1,25 @@
 # Repology — Launch Checklist
 
-## Before implementation freeze
+## Code quality & security (local verified)
 
-- [ ] Confirm the exact product name is still a working name until a brand/domain/trademark check is complete.
-- [ ] Create a public GitHub repository under the intended maintainer account.
-- [ ] Confirm the repository description and README explain the project in one sentence.
-- [ ] Keep P0 scope fixed; move enhancements to issues.
+- [x] `npm install` and `npm test` run cleanly (`17` test files, `123` tests passing as of latest build).
+- [x] `npm run build` succeeds cleanly.
+- [x] URL parser, `githubFetch` origin/traversal guards, `escapeHtml`, `sanitizeExternalUrl`, and `DOMPurify` README sanitization tested against XSS/SSRF payloads.
+- [x] Token-isolated in-memory caching, anonymous-only `localStorage` caching, and ETag `304` revalidation implemented and tested.
+- [x] Private repositories (`metadata.private === true`) rejected even with PAT configured.
+- [x] Hardcoded `vitejs/vite` demo interception removed; demo mode is explicit (`?demo=1`).
+- [x] Zero setup command auto-execution; setup cards use honest `Repository-confirmed` / `Suggested` / `Not verified` labels.
+- [x] `npm audit` reports 0 production vulnerabilities (3 dev-only advisories remain in `vitest` 3.x / `tinypool` / `@vitest/mocker`).
 
-## Code quality
+## Pre-launch governance & branding (maintainer action required)
 
-- [ ] Fresh install succeeds with `npm install`.
-- [ ] `npm run build` succeeds.
-- [ ] URL parser and detection logic have tests or documented manual coverage.
-- [ ] No mock data appears in production results.
-- [ ] All P0 error states work.
-- [ ] No setup command is auto-executed.
-- [ ] README Markdown is sanitized or shown as escaped text.
-- [ ] No token, secret, database, or unnecessary analytics is included.
+- [ ] Resolve the brand collision with [repology.org](https://repology.org/) / [github.com/repology](https://github.com/repology) (rename recommended before public launch; see [BRAND_NAME_REVIEW.md](BRAND_NAME_REVIEW.md)).
+- [ ] Enable GitHub Private Vulnerability Reporting / Security Advisories and publish security contact details.
+- [ ] Review uncommitted working tree changes and commit intentionally when ready.
 
-## UX and accessibility
+## Live browser & Vercel deployment smoke checks (post-deploy action required)
 
-- [ ] 360 px mobile, tablet, and desktop views checked.
-- [ ] No horizontal overflow or overlapping elements.
-- [ ] Visible labels and focus states are present.
-- [ ] Loading, no-README, no-manifest, not-found, rate-limit, and network states are clear.
-- [ ] Copy buttons confirm success/failure.
-- [ ] Motion respects reduced-motion preferences.
-
-## Open-source readiness
-
-- [ ] Choose and add the final license. MIT is the suggested default, not a substitute for confirming ownership/intent.
-- [ ] README has install/use/limitations and accurate screenshots.
-- [ ] Add CONTRIBUTING guide, bug/feature issue templates, and pull request template.
-- [ ] Add a short Code of Conduct only if the maintainer is ready to enforce it; link to the selected standard.
-- [ ] Confirm source links, maintainer links, and deployment URL are real.
-- [ ] Add initial `0.1.0` release notes and known limitations.
-
-## Deployment
-
-- [ ] Vercel project points to the correct repository/branch.
-- [ ] Build command and output directory are correct for Vite.
-- [ ] No environment secret is required for v1.
-- [ ] Open deployed site in a private session.
-- [ ] Test a valid JS/TS repo and another language.
-- [ ] Test invalid input and a repository error path.
-- [ ] Verify refresh/deep links do not produce an unexpected 404.
-- [ ] Save the deployment URL and a rollback reference.
-
-## Launch post content checklist
-
-The launch announcement should say:
-
-- The user problem in one sentence.
-- What Repology does today (only features actually shipped).
-- A link to the live tool and repository.
-- That v0.1 supports public GitHub repositories only.
-- That commands are guidance and the tool does not run source code.
-- One clear ask: try a repository and open an issue for a reproducible bug or helpful feature idea.
-
-Avoid claiming “supports every repo”, “fully accurate setup”, or guaranteed speed. Be direct that this is an early MVP.
-
-## Final go/no-go
-
-**GO** if the deployed core workflow works, important error states are safe and clear, no critical security issue is known, and repository documentation matches reality.
-
-**NO-GO** if raw README HTML can execute, the app can fetch arbitrary submitted hosts, secrets are shipped, the primary flow is broken, or deployment status has not been verified.
+- [ ] Verify deployed Vercel URL (`vercel.json` headers & SPA rewrites) in a clean incognito browser session.
+- [ ] Test `360px`, `390px`, tablet (`768px`), and desktop (`1280px+`) viewports against the live bundle for overflow, focus visibility, and keyboard navigation.
+- [ ] Test a JS/TS repository (`vitejs/vite`), a non-JS repository (`fastapi/fastapi`), an invalid URL, a 404 repository, and rate-limit / offline error states against live `api.github.com`.
+- [ ] Verify deep links (`/?target=owner/repo#architecture`, `/?demo=1`) and browser Back/Forward navigation on Vercel without 404s.

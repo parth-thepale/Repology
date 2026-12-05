@@ -1,44 +1,34 @@
 # Repology — Decision Log
 
-## D-001: Static browser app for v1
+## D-001: Static browser app (Vite + vanilla JS)
 
-**Decision:** Use Vite + vanilla JavaScript + CSS and call the public GitHub REST API from the browser.  
-**Reason:** Fast to build and deploy, no server or database to maintain, minimal operational cost.  
-**Trade-off:** Unauthenticated API rate limits are shared by originating IP and cannot be bypassed safely without a separate server-side design.
+**Decision:** Keep Repology as a static SPA calling `https://api.github.com` directly from the browser with no backend server, database, or OAuth proxy.  
+**Reason:** Minimal attack surface, zero infrastructure cost, fast deployment on Vercel, and straightforward open-source auditing.  
+**Trade-off:** Unauthenticated requests share GitHub's 60/hr per-IP limit; mitigated via ETag (`If-None-Match`) revalidation, anonymous `localStorage` caching, lazy loading of issues/trees/README, and an optional user-provided `sessionStorage` PAT.
 
-## D-002: No AI-generated summary in v1
+## D-002: Deterministic, source-grounded analysis (no AI API)
 
-**Decision:** Build overview from actual repository metadata, README content, file names, and manifests.  
-**Reason:** Faster release, no paid API or secret, clear evidence trail, fewer hallucination/security concerns.  
-**Trade-off:** The first version will not explain arbitrary source code semantically.
+**Decision:** Build repository explanations, architecture layers, setup guides, dependency audits, and `.env` decoding deterministically from GitHub REST responses, git trees, manifests, CI workflows, and README markdown.  
+**Reason:** Zero paid APIs, full evidence trail, and honest uncertainty reporting.  
+**Trade-off:** Cannot perform deep semantic AST reasoning across arbitrary multi-file codebases.
 
-## D-003: Public repositories only
+## D-003: Public repositories only (even with optional PAT)
 
-**Decision:** Do not support private repositories or GitHub login in the MVP.  
-**Reason:** Avoid OAuth/token management and the larger security surface for an overnight release.  
-**Trade-off:** Some users' repositories are unsupported; state this prominently.
+**Decision:** Enforce public-repository-only analysis (`metadata.private === true` is rejected even when a PAT is configured).  
+**Reason:** Prevents accidental exposure of private source/metadata in browser state or shared screens while still allowing optional PATs solely to increase public API rate-limit quota.  
+**Trade-off:** Private repositories cannot be explored without an explicit future architecture and security review.
 
-## D-004: Evidence-labelled setup guidance
+## D-004: 4-tier setup confidence & zero execution
 
-**Decision:** Distinguish detected files/scripts from suggested commands and unverified steps.  
-**Reason:** Setup commands differ by repository; false confidence harms user trust.  
-**Trade-off:** Some repositories will receive no command other than a README link.
+**Decision:** Classify setup guidance into `Verified` (execution-validated; never claimed by static browser inspection), `Repository-confirmed` (config/scripts/CI-backed), `Suggested` (structure-inferred), and `Not verified` (insufficient evidence or README-only).  
+**Reason:** Prevents misleading newcomers with untested README commands or guessed scripts.
 
-## D-005: Do not execute repository code
+## D-005: Explicit demo mode only (`?demo=1`)
 
-**Decision:** Never install dependencies, run scripts, build, clone to a backend, or claim a command has been tested.  
-**Reason:** Execution introduces significant security and infrastructure scope.  
-**Trade-off:** Repology cannot prove the suggested command works.
+**Decision:** Never intercept live repository queries (such as `vitejs/vite`) with static demo fixtures; serve `DEMO_SNAPSHOT` only when demo mode is explicitly requested (`?demo=1`, landing link, command palette, or explicit fallback button on error).  
+**Reason:** Preserves strict data honesty so users never mistake fixture data for live repository state.
 
-## D-006: README safety is a release gate
+## D-006: Repology is a working name with a known brand collision
 
-**Decision:** Use sanitized Markdown rendering or escaped text.  
-**Reason:** Repository README content is untrusted external input.  
-**Trade-off:** Plain-text fallback is less visually rich but acceptable for v0.1.
-
-## D-007: Repology is the selected working label, but naming conflict blocks public branding
-
-**Decision:** Use “Repology” only as the working label requested for this documentation and development planning. Do not treat it as a cleared public brand.  
-**Evidence:** An established package-version tracking service uses the same name and operates at https://repology.org/ with its source organization at https://github.com/repology.  
-**Reason:** Keeping docs consistent is useful, but the exact name can cause user confusion, search/discovery problems, and potential legal/brand risk.  
-**Required action before public launch:** Select a distinct name or obtain qualified brand/legal advice. Check GitHub namespace availability, relevant trademark registers, domain availability, and social/package namespaces. This note is not legal advice.
+**Decision:** Document the conflict with the established Repology package-version tracker (`https://repology.org/`, `https://github.com/repology`) and avoid claiming public brand clearance.  
+**Required action before public launch:** Select a distinct product name or obtain qualified brand/legal advice.

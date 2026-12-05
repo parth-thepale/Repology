@@ -4,7 +4,7 @@
  * extension filter chips, entry node indicators, and lazy child directory expansion.
  */
 
-import { formatFileSize, getFileIconInfo } from '../core/formatters.js';
+import { formatFileSize, getFileIconInfo, escapeHtml, encodePathSegments } from '../core/formatters.js';
 import { getRepoContents } from '../services/repository-service.js';
 
 /**
@@ -16,7 +16,8 @@ import { getRepoContents } from '../services/repository-service.js';
  * @param {number} [level=0]
  * @returns {HTMLElement}
  */
-function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
+function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {}) {
+  const { demoMode = false, treeEntries = [], treeTruncated = false, signal } = options;
   const row = document.createElement('div');
   row.className = 'file-row-item';
   row.style.paddingLeft = `${level * 1.25 + 1}rem`;
@@ -50,7 +51,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
 
   const basePath = entry.path || entry.name;
   const githubType = entry.type === 'dir' ? 'tree' : 'blob';
-  link.href = `https://github.com/${owner}/${repo}/${githubType}/${defaultBranch}/${basePath}`;
+  link.href = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${githubType}/${encodePathSegments(defaultBranch)}/${encodePathSegments(basePath)}`;
   leftGroup.appendChild(link);
 
   const isEntryPoint = [
@@ -100,6 +101,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
     childrenContainer.style.display = 'none';
 
     let isLoaded = false;
+    let isLoading = false;
     let isExpanded = false;
 
     expandToggle.addEventListener('click', async (e) => {
@@ -111,7 +113,9 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
       if (isExpanded) {
         childrenContainer.style.display = 'block';
 
-        if (!isLoaded) {
+        if (!isLoaded && !isLoading) {
+          isLoading = true;
+          childrenContainer.innerHTML = '';
           const loadingRow = document.createElement('div');
           loadingRow.className = 'file-row-item';
           loadingRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
@@ -119,11 +123,17 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
             '<span class="text-muted" style="color: #666; font-size: 11px;">[FETCHING_CHILD_NODES...]</span>';
           childrenContainer.appendChild(loadingRow);
 
-          const res = await getRepoContents(owner, repo, defaultBranch, basePath);
+          const res = await getRepoContents(owner, repo, defaultBranch, basePath, {
+            demoMode,
+            treeEntries,
+            treeTruncated,
+            ...(signal ? { signal } : {}),
+          });
           childrenContainer.innerHTML = '';
-          isLoaded = true;
+          isLoading = false;
 
           if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+            isLoaded = true;
             const sortedChildren = [...res.data].sort((a, b) => {
               if (a.type === 'dir' && b.type !== 'dir') return -1;
               if (a.type !== 'dir' && b.type === 'dir') return 1;
@@ -132,10 +142,11 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
 
             sortedChildren.forEach((child) => {
               childrenContainer.appendChild(
-                createFileRow(child, owner, repo, defaultBranch, level + 1)
+                createFileRow(child, owner, repo, defaultBranch, level + 1, options)
               );
             });
           } else if (res.ok && Array.isArray(res.data) && res.data.length === 0) {
+            isLoaded = true;
             const emptyRow = document.createElement('div');
             emptyRow.className = 'file-row-item';
             emptyRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
@@ -147,7 +158,17 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
             errRow.className = 'file-row-item';
             errRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
             errRow.innerHTML =
-              '<span class="text-muted" style="color: #EF4444; font-size: 11px;">[ERR_FETCHING_CHILDREN]</span>';
+              '<span class="text-muted" style="color: #EF4444; font-size: 11px;">[ERR_FETCHING_CHILDREN — COLLAPSE & EXPAND OR RETRY]</span>';
+            const retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'btn btn-secondary btn-sm';
+            retryBtn.textContent = '[RETRY]';
+            retryBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              isExpanded = false;
+              expandToggle.click();
+            });
+            errRow.appendChild(retryBtn);
             childrenContainer.appendChild(errRow);
           }
         }
@@ -157,6 +178,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
     });
 
     const wrapper = document.createElement('div');
+    wrapper.className = 'file-folder-wrapper';
     wrapper.appendChild(row);
     wrapper.appendChild(childrenContainer);
     return wrapper;
@@ -174,7 +196,10 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0) {
  * @param {string} [params.defaultBranch='main']
  * @param {import('../services/github-api.js').ApiError | null} [params.error]
  */
-export function renderFiles(container, { entries = [], owner, repo, defaultBranch = 'main', error = null }) {
+export function renderFiles(
+  container,
+  { entries = [], owner, repo, defaultBranch = 'main', error = null, demoMode = false, treeEntries = [], treeTruncated = false, isEmptyRepo = false, signal }
+) {
   container.innerHTML = '';
 
   const panel = document.createElement('div');
@@ -188,12 +213,13 @@ export function renderFiles(container, { entries = [], owner, repo, defaultBranc
   header.className = 'panel-header-bar';
   header.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 02_ROOT_DIRECTORY_TREE</span>
+      <span class="panel-id-label">MODULE // 06_FILE_EXPLORER</span>
       <span class="badge-tag">[DIRS: ${dirCount}]</span>
       <span class="badge-tag">[FILES: ${fileCount}]</span>
+      ${treeTruncated ? '<span class="badge-tag badge-tag-warning">[TREE_TRUNCATED]</span>' : ''}
     </div>
     <div class="panel-header-right">
-      <a href="https://github.com/${owner}/${repo}/tree/${defaultBranch}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+      <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${encodePathSegments(defaultBranch)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
         RAW_TREE ↗
       </a>
     </div>
@@ -258,16 +284,25 @@ export function renderFiles(container, { entries = [], owner, repo, defaultBranc
 
   searchInput.addEventListener('input', (e) => {
     const term = e.target.value.toLowerCase().trim();
-    const rows = rowsContainer.querySelectorAll('.file-row-item');
+    const rootChildren = Array.from(rowsContainer.children);
     let visible = 0;
-    rows.forEach((r) => {
-      const name = r.dataset.name || '';
-      if (!term || name.includes(term)) {
-        r.style.display = 'flex';
-        visible++;
-      } else {
-        r.style.display = 'none';
+    rootChildren.forEach((node) => {
+      const row = node.classList.contains('file-folder-wrapper')
+        ? node.querySelector(':scope > .file-row-item')
+        : node;
+      if (!row) return;
+      const name = row.dataset.name || '';
+      const matches = !term || name.includes(term);
+      row.style.display = matches ? 'flex' : 'none';
+      if (node.classList.contains('file-folder-wrapper')) {
+        const sub = node.querySelector(':scope > .folder-children-stack');
+        if (sub) {
+          const toggle = row.querySelector('.folder-tree-toggle');
+          const expanded = toggle?.getAttribute('aria-expanded') === 'true';
+          sub.style.display = matches && expanded ? 'block' : 'none';
+        }
       }
+      if (matches) visible++;
     });
     countDisplay.textContent = `${visible} / ${entries.length} NODES`;
   });
@@ -284,15 +319,19 @@ export function renderFiles(container, { entries = [], owner, repo, defaultBranc
     errorBox.className = 'radar-telemetry-error';
     errorBox.innerHTML = `
       <div class="error-headline">[ERR_FETCH_TREE]</div>
-      <div class="error-log-stream">${error.message || 'Could not load root directory entries from GitHub.'}</div>
+      <div class="error-log-stream">${escapeHtml(error.message || 'Could not load root directory entries from GitHub.')}</div>
     `;
     panel.appendChild(errorBox);
   } else if (entries.length === 0) {
     const emptyBox = document.createElement('div');
     emptyBox.className = 'radar-telemetry-error';
     emptyBox.innerHTML = `
-      <div class="error-headline">[ROOT_DIRECTORY_EMPTY]</div>
-      <p style="color: #737373; font-size: 13px;">No files returned from GitHub API for this repository root.</p>
+      <div class="error-headline">${isEmptyRepo ? '[EMPTY_REPOSITORY]' : '[ROOT_DIRECTORY_EMPTY]'}</div>
+      <p style="color: #737373; font-size: 13px;">${
+        isEmptyRepo
+          ? 'This repository has no commits or files yet.'
+          : 'No files returned from GitHub API for this repository root.'
+      }</p>
     `;
     panel.appendChild(emptyBox);
   } else {
@@ -304,7 +343,14 @@ export function renderFiles(container, { entries = [], owner, repo, defaultBranc
     });
 
     sorted.forEach((entry) => {
-      rowsContainer.appendChild(createFileRow(entry, owner, repo, defaultBranch, 0));
+      rowsContainer.appendChild(
+        createFileRow(entry, owner, repo, defaultBranch, 0, {
+          demoMode,
+          treeEntries,
+          treeTruncated,
+          signal,
+        })
+      );
     });
 
     panel.appendChild(rowsContainer);

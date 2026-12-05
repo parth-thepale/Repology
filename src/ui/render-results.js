@@ -4,10 +4,19 @@
  * report exports ([COPY_MARKDOWN], [EXPORT_JSON]), and hardware switchboard tabs.
  */
 
-import { formatCompactNumber, formatNullable, formatDate, escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
+import {
+  formatCompactNumber,
+  formatNullable,
+  formatDate,
+  escapeHtml,
+  sanitizeExternalUrl,
+  encodePathSegments,
+  safeCssColor,
+} from '../core/formatters.js';
 import { generateMarkdownReport, generateJsonReport } from '../services/repository-service.js';
 import { generateHtmlDossier } from '../services/dossier-generator.js';
 import { explainRepository } from '../core/repo-explainer.js';
+import { renderArchitecture } from './render-architecture.js';
 import { renderFiles } from './render-files.js';
 import { renderSetup } from './render-setup.js';
 import { renderContribute } from './render-contribute.js';
@@ -52,7 +61,7 @@ function getLanguageShares(languages = {}) {
  * @param {Object} params.data - Output from analyzeRepository
  * @param {() => void} params.onChangeRepo
  */
-export function renderResults(container, { data, onChangeRepo, onCompare }) {
+export function renderResults(container, { data, onChangeRepo, onCompare, signal }) {
   container.innerHTML = '';
 
   const {
@@ -81,6 +90,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     isPartial,
     isCacheHit,
     isDemo,
+    isEmptyRepo = false,
+    treeEntries = [],
+    treeTruncated = false,
     envData = data.envData || { hasEnvFile: false, entries: [] },
     depData = data.depData || { hasManifest: false, totalCount: 0 },
   } = data;
@@ -170,8 +182,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     const a = document.createElement('a');
     a.href = url;
     a.download = `repology-${owner}-${repo}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   // Share link trigger
@@ -183,7 +197,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   shareBtn.title = 'Copy direct shareable URL';
   shareBtn.addEventListener('click', async () => {
     try {
-      const shareUrl = `${window.location.origin}/?target=${owner}/${repo}`;
+      const shareUrl = `${window.location.origin}/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
       await navigator.clipboard.writeText(shareUrl);
       shareBtn.textContent = '[URL_COPIED ✓]';
       setTimeout(() => {
@@ -203,7 +217,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
 
   const ghLink = document.createElement('a');
   ghLink.className = 'btn btn-secondary btn-sm';
-  ghLink.href = metadata.html_url || `https://github.com/${owner}/${repo}`;
+  ghLink.href = sanitizeExternalUrl(
+    metadata.html_url,
+    `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+  );
   ghLink.target = '_blank';
   ghLink.rel = 'noopener noreferrer';
   ghLink.textContent = 'GH_SOURCE ↗';
@@ -222,8 +239,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     const a = document.createElement('a');
     a.href = url;
     a.download = `repology-dossier-${owner}-${repo}.html`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   // README Badge Snippet Button
@@ -234,7 +253,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   badgeBtn.textContent = '[README_BADGE]';
   badgeBtn.title = 'Copy dynamic Repology badge markdown for your repository README';
   badgeBtn.addEventListener('click', async () => {
-    const badgeSnippet = `[![Repology Radar](https://img.shields.io/badge/REPOLOGY-RADAR_ORIENTED-000000?style=for-the-badge&logo=radar)](https://repology.vercel.app/?target=${owner}/${repo})`;
+    const badgeSnippet = `[![Repology Radar](https://img.shields.io/badge/REPOLOGY-RADAR_ORIENTED-000000?style=for-the-badge&logo=radar)](https://repology.vercel.app/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)})`;
     try {
       await navigator.clipboard.writeText(badgeSnippet);
       badgeBtn.textContent = '[BADGE_COPIED ✓]';
@@ -290,15 +309,20 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   const licenseName = metadata.license?.spdx_id || metadata.license?.name || null;
   const lastUpdated = formatDate(metadata.pushed_at || metadata.updated_at);
 
+  const safeOwner = encodeURIComponent(owner);
+  const safeRepo = encodeURIComponent(repo);
+  const safeRepoSlug = `${safeOwner}/${safeRepo}`;
+  const cadenceWord = escapeHtml((pulse?.label || 'ACTIVE').split(' ')[0]);
+
   teleStrip.innerHTML = `
-    ${lang ? `<div class="tele-node"><span class="tele-key">LANG:</span><span class="tele-val">${lang}</span></div>` : ''}
-    <div class="tele-node"><span class="tele-key">STARS:</span><span class="tele-val">${stars}</span></div>
-    <div class="tele-node"><span class="tele-key">FORKS:</span><span class="tele-val">${forks}</span></div>
-    <div class="tele-node"><span class="tele-key">ISSUES:</span><span class="tele-val">${issues}</span></div>
-    <div class="tele-node"><span class="tele-key">BRANCH:</span><span class="tele-val"><code>${defaultBranch}</code></span></div>
-    <div class="tele-node"><span class="tele-key">LICENSE:</span><span class="tele-val">${formatNullable(licenseName)}</span></div>
-    <div class="tele-node"><span class="tele-key">CADENCE:</span><span class="tele-val" style="color: ${pulse?.color || '#10B981'};">${pulse?.label?.split(' ')[0] || 'ACTIVE'}</span></div>
-    <div class="tele-node"><span class="tele-key">LAST_PUSH:</span><span class="tele-val">${lastUpdated}</span></div>
+    ${lang ? `<div class="tele-node"><span class="tele-key">LANG:</span><span class="tele-val">${escapeHtml(lang)}</span></div>` : ''}
+    <div class="tele-node"><span class="tele-key">STARS:</span><span class="tele-val">${escapeHtml(stars)}</span></div>
+    <div class="tele-node"><span class="tele-key">FORKS:</span><span class="tele-val">${escapeHtml(forks)}</span></div>
+    <div class="tele-node"><span class="tele-key">ISSUES_&_PRS:</span><span class="tele-val">${escapeHtml(issues)}</span></div>
+    <div class="tele-node"><span class="tele-key">BRANCH:</span><span class="tele-val"><code>${escapeHtml(defaultBranch)}</code></span></div>
+    <div class="tele-node"><span class="tele-key">LICENSE:</span><span class="tele-val">${escapeHtml(formatNullable(licenseName))}</span></div>
+    <div class="tele-node"><span class="tele-key">CADENCE:</span><span class="tele-val" style="color: ${safeCssColor(pulse?.color)};">${cadenceWord}</span></div>
+    <div class="tele-node"><span class="tele-key">LAST_PUSH:</span><span class="tele-val">${escapeHtml(lastUpdated)}</span></div>
   `;
   flightDeck.appendChild(teleStrip);
 
@@ -310,11 +334,11 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   launchGroup.className = 'launchpad-actions';
   launchGroup.innerHTML = `
     <span class="launchpad-label">QUICK_LAUNCH:</span>
-    <a href="https://codespaces.new/${owner}/${repo}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch instant cloud environment in GitHub Codespaces">CODESPACES ↗</a>
-    <a href="https://gitpod.io/#https://github.com/${owner}/${repo}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch instant container in Gitpod">GITPOD ↗</a>
-    <a href="https://stackblitz.com/github/${owner}/${repo}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch web sandbox in StackBlitz">STACKBLITZ ↗</a>
-    <a href="https://github.dev/${owner}/${repo}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in GitHub.dev Web Editor">GITHUB.DEV ↗</a>
-    <a href="vscode://vscode.git/clone?url=https://github.com/${owner}/${repo}.git" class="launch-chip" title="Clone directly into local VS Code">VS_CODE ↗</a>
+    <a href="https://codespaces.new/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch instant cloud environment in GitHub Codespaces">CODESPACES ↗</a>
+    <a href="https://gitpod.io/#https://github.com/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch instant container in Gitpod">GITPOD ↗</a>
+    <a href="https://stackblitz.com/github/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch web sandbox in StackBlitz">STACKBLITZ ↗</a>
+    <a href="https://github.dev/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in GitHub.dev Web Editor">GITHUB.DEV ↗</a>
+    <a href="vscode://vscode.git/clone?url=https://github.com/${safeRepoSlug}.git" class="launch-chip" title="Clone directly into local VS Code">VS_CODE ↗</a>
   `;
 
   const cloneGroup = document.createElement('div');
@@ -333,7 +357,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       <button type="button" class="clone-proto-btn" data-proto="cli">GH_CLI</button>
     </div>
     <div class="clone-input-wrap">
-      <code class="clone-cmd-text" id="clone-cmd-display">${cloneCommands.https}</code>
+      <code class="clone-cmd-text" id="clone-cmd-display">${escapeHtml(cloneCommands.https)}</code>
       <button type="button" class="btn-copy-clone" id="btn-copy-clone-cmd" title="Copy git clone command to clipboard">[COPY]</button>
     </div>
   `;
@@ -373,21 +397,24 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   const switchboard = document.createElement('nav');
   switchboard.className = 'switchboard-nav';
   switchboard.setAttribute('role', 'tablist');
+  switchboard.setAttribute('aria-label', 'Repository telemetry modules');
 
   const envCount = envData.totalCount || 0;
   const depCount = depData.totalCount || 0;
 
   const tabs = [
-    { id: 'overview', label: '01 // OVERVIEW_&_EXPLAINER', badge: '[EXPLAINED]' },
-    { id: 'files', label: '02 // ROOT_TREE', badge: `[${contents.length}]` },
-    { id: 'setup', label: '03 // SETUP_SIGNALS', badge: `[${setupGuides.length}]` },
-    { id: 'readme', label: '04 // README_TERMINAL', badge: readmeText ? '[OK]' : '[NONE]' },
-    { id: 'contribute', label: '05 // CONTRIBUTE_VECTORS', badge: '' },
-    { id: 'env', label: '06 // ENV_&_CONFIG', badge: `[${envCount}]` },
-    { id: 'deps', label: '07 // DEPENDENCIES', badge: `[${depCount}]` },
+    { id: 'overview', label: '01 // OVERVIEW', badge: '[ROADMAP]' },
+    { id: 'architecture', label: '02 // ARCHITECTURE', badge: explainer.architecture?.available ? `[${explainer.architecture.modules?.length || 0}]` : '[LTD]' },
+    { id: 'setup', label: '03 // SETUP', badge: `[${setupGuides.length}]` },
+    { id: 'deps', label: '04 // DEPENDENCIES', badge: `[${depCount}]` },
+    { id: 'env', label: '05 // ENVIRONMENT', badge: `[${envCount}]` },
+    { id: 'files', label: '06 // FILE_EXPLORER', badge: `[${contents.length}]` },
+    { id: 'contribute', label: '07 // CONTRIBUTE', badge: '' },
+    { id: 'readme', label: '08 // README', badge: readmeText ? '[OK]' : '[NONE]' },
   ];
 
   const panels = {};
+  const tabButtons = [];
 
   tabs.forEach((tab, index) => {
     const btn = document.createElement('button');
@@ -396,16 +423,19 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
     btn.id = `tab-${tab.id}`;
     btn.className = `switch-tab ${index === 0 ? 'active' : ''}`;
     btn.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+    btn.setAttribute('tabindex', index === 0 ? '0' : '-1');
     btn.setAttribute('aria-controls', `panel-${tab.id}`);
     btn.innerHTML = `<span>${tab.label}</span> <span class="tab-badge">${tab.badge}</span>`;
 
     btn.addEventListener('click', () => {
-      switchboard.querySelectorAll('.switch-tab').forEach((b) => {
+      tabButtons.forEach((b) => {
         b.classList.remove('active');
         b.setAttribute('aria-selected', 'false');
+        b.setAttribute('tabindex', '-1');
       });
       btn.classList.add('active');
       btn.setAttribute('aria-selected', 'true');
+      btn.setAttribute('tabindex', '0');
 
       Object.keys(panels).forEach((pId) => {
         panels[pId].style.display = pId === tab.id ? 'block' : 'none';
@@ -413,13 +443,30 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       if (tab.id === 'readme' && typeof ensureReadmeMounted === 'function') {
         ensureReadmeMounted();
       }
+      if (tab.id === 'contribute' && typeof contributeController?.ensureIssuesLoaded === 'function') {
+        contributeController.ensureIssuesLoaded();
+      }
       if (window.location.hash !== `#${tab.id}`) {
         try {
-          window.history.replaceState(null, '', `#${tab.id}`);
+          window.history.replaceState(window.history.state ?? null, '', `#${tab.id}`);
         } catch (_) {}
       }
     });
 
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        let nextIdx = index;
+        if (e.key === 'ArrowRight') nextIdx = (index + 1) % tabButtons.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (index - 1 + tabButtons.length) % tabButtons.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+        tabButtons[nextIdx].focus();
+        tabButtons[nextIdx].click();
+      }
+    });
+
+    tabButtons.push(btn);
     switchboard.appendChild(btn);
   });
 
@@ -429,7 +476,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   const panelsContainer = document.createElement('div');
   panelsContainer.className = 'panels-container';
 
-  // --- Panel 1: Overview Matrix with Functionality Explainer & Architecture ---
+  // --- Panel 1: Overview Matrix with Your First Contribution Path & Architecture ---
   const overviewPanel = document.createElement('div');
   overviewPanel.id = 'panel-overview';
   overviewPanel.role = 'tabpanel';
@@ -440,15 +487,22 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   ovHeader.className = 'panel-header-bar';
   ovHeader.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 01_OVERVIEW_&_EXPLAINER</span>
-      <span class="badge-tag" style="color: ${pulse?.color || '#10B981'};">[CADENCE: ${pulse?.label || 'ACTIVE'}]</span>
-      <span class="badge-tag">${explainer.projectType?.badge || '[TYPE: GENERAL_REPOSITORY]'}</span>
+      <span class="panel-id-label">MODULE // 01_OVERVIEW_&_CONTRIBUTION_PATH</span>
+      <span class="badge-tag" style="color: ${safeCssColor(pulse?.color)};">[CADENCE: ${escapeHtml(pulse?.label || 'ACTIVE')}]</span>
+      <span class="badge-tag">${escapeHtml(explainer.projectType?.badge || '[TYPE: GENERAL_REPOSITORY]')}</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-7]</span>
+      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
     </div>
   `;
   overviewPanel.appendChild(ovHeader);
+
+  if (isEmptyRepo) {
+    renderPartialAlert(
+      overviewPanel,
+      '[EMPTY_REPOSITORY] This repository has no commits or files yet. Metadata is shown; file tree, setup, and README are empty.'
+    );
+  }
 
   // 1. Executive Functionality Explainer Hero Card
   const explainerCard = document.createElement('div');
@@ -461,7 +515,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       <span class="explainer-section-label">SYSTEM_MISSION // PLAIN_ENGLISH_EXPLANATION</span>
       <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>SOURCE_GROUNDED</span>
     </div>
-    <span class="badge-tag badge-tag-info">${explainer.projectType?.label || 'Software Repository'}</span>
+    <span class="badge-tag badge-tag-info">${escapeHtml(explainer.projectType?.label || 'Software Repository')}</span>
   `;
   explainerCard.appendChild(headlineRow);
 
@@ -496,6 +550,122 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   }
   overviewPanel.appendChild(explainerCard);
 
+  // 1b. Prominent Newcomer Roadmap: Your First Contribution Path
+  const roadmapSection = document.createElement('section');
+  roadmapSection.className = 'roadmap-section';
+  roadmapSection.setAttribute('aria-label', 'Your First Contribution Path');
+
+  const safeEntryUrl = sanitizeExternalUrl(
+    explainer.entryPoint?.url || metadata.html_url || `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+  );
+  const topSetupGuide =
+    setupGuides.find((g) => g.command && g.confidence === 'Repository-confirmed') ||
+    setupGuides.find((g) => g.command && g.confidence === 'Suggested') ||
+    setupGuides[0] ||
+    null;
+  const issuesDisabled = metadata?.has_issues === false;
+  const ghRepoBase = `https://github.com/${safeOwner}/${safeRepo}`;
+  const contribHref = detection.contributingFile
+    ? `${ghRepoBase}/blob/${encodePathSegments(defaultBranch || 'main')}/${encodePathSegments(detection.contributingFile)}`
+    : `${ghRepoBase}#readme`;
+
+  roadmapSection.innerHTML = `
+    <div class="roadmap-header-row">
+      <h2 class="roadmap-title">Your First Contribution Path</h2>
+      <span class="badge-tag badge-tag-nominal">[3_STEP_NEWCOMER_GUIDE]</span>
+    </div>
+    <div class="roadmap-steps-grid">
+      <article class="roadmap-step-card">
+        <div class="roadmap-step-eyebrow">
+          <span>STEP 01 // UNDERSTAND THE PROJECT</span>
+          <span class="badge-tag">${escapeHtml(explainer.projectType?.label || 'Codebase')}</span>
+        </div>
+        <p class="roadmap-step-desc">
+          Start reading at <code>${escapeHtml(explainer.entryPoint?.path || 'README.md')}</code>.
+          ${escapeHtml(explainer.architecture?.summary || explainer.entryPoint?.reason || '')}
+        </p>
+        <div class="roadmap-step-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-arch">VIEW_ARCHITECTURE →</button>
+          <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">OPEN_ENTRY ↗</a>
+        </div>
+      </article>
+
+      <article class="roadmap-step-card">
+        <div class="roadmap-step-eyebrow">
+          <span>STEP 02 // SET UP & RUN</span>
+          <span class="badge-tag ${
+            topSetupGuide?.confidence === 'Repository-confirmed' || topSetupGuide?.confidence === 'Verified'
+              ? 'badge-tag-nominal'
+              : topSetupGuide?.confidence === 'Suggested'
+              ? 'badge-tag-info'
+              : 'badge-tag-warning'
+          }">[${escapeHtml((topSetupGuide?.confidence || 'Not verified').toUpperCase().replace(/\s+/g, '_'))}]</span>
+        </div>
+        <p class="roadmap-step-desc">
+          ${
+            topSetupGuide?.command
+              ? `Primary command: <code>${escapeHtml(topSetupGuide.command)}</code> (${escapeHtml(topSetupGuide.evidence || 'manifest')}).`
+              : escapeHtml(topSetupGuide?.note || 'No verified setup command detected. Consult the repository README before running commands.')
+          }
+        </p>
+        <div class="roadmap-step-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-setup">ALL_SETUP_STEPS →</button>
+          ${
+            topSetupGuide?.sourceUrl
+              ? `<a href="${escapeHtml(sanitizeExternalUrl(topSetupGuide.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">SOURCE_FILE ↗</a>`
+              : ''
+          }
+        </div>
+      </article>
+
+      <article class="roadmap-step-card">
+        <div class="roadmap-step-eyebrow">
+          <span>STEP 03 // FIRST CONTRIBUTION</span>
+          <span class="badge-tag">${issuesDisabled ? '[ISSUES_DISABLED]' : `${escapeHtml(issues)} OPEN_ISSUES_&_PRS`}</span>
+        </div>
+        <p class="roadmap-step-desc" id="roadmap-step3-status">
+          ${
+            issuesDisabled
+              ? 'GitHub Issues are disabled on this repository. Check open Pull Requests or upstream contribution guidelines.'
+              : detection.contributingFile
+              ? `Contribution rules found in <code>${escapeHtml(detection.contributingFile)}</code>. Scan live "good first issue" tickets below or inspect open issues on GitHub.`
+              : 'No dedicated CONTRIBUTING file detected in root. Scan live beginner-friendly issues below or check README.'
+          }
+        </p>
+        <div id="roadmap-beginner-issues" class="roadmap-issues-box"></div>
+        <div class="roadmap-step-actions">
+          ${
+            !issuesDisabled
+              ? `<button type="button" class="btn btn-primary btn-sm" id="roadmap-btn-scan-issues">FIND_BEGINNER_ISSUES</button>`
+              : ''
+          }
+          <a href="${escapeHtml(contribHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${
+    detection.contributingFile ? `READ_${escapeHtml(detection.contributingFile.toUpperCase())} ↗` : 'CHECK_README ↗'
+  }</a>
+          ${
+            !issuesDisabled
+              ? `<a href="${escapeHtml(ghRepoBase)}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">GOOD_FIRST_ISSUE ↗</a>`
+              : ''
+          }
+        </div>
+      </article>
+    </div>
+  `;
+  overviewPanel.appendChild(roadmapSection);
+
+  roadmapSection.querySelector('#roadmap-btn-arch')?.addEventListener('click', () => {
+    switchboard.querySelector('#tab-architecture')?.click();
+  });
+  roadmapSection.querySelector('#roadmap-btn-setup')?.addEventListener('click', () => {
+    switchboard.querySelector('#tab-setup')?.click();
+  });
+  roadmapSection.querySelector('#roadmap-btn-scan-issues')?.addEventListener('click', () => {
+    const statusBox = roadmapSection.querySelector('#roadmap-step3-status');
+    if (statusBox) statusBox.textContent = 'Scanning GitHub for open "good first issue" tickets...';
+    contributeController?.ensureIssuesLoaded?.();
+  });
+
   // 2. Codebase Anatomy & Navigation Blueprint
   const anatomyBento = document.createElement('div');
   anatomyBento.className = 'anatomy-bento-grid';
@@ -503,10 +673,6 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   // Left Cell: Where to start reading code
   const entryBlock = document.createElement('div');
   entryBlock.className = 'anatomy-block';
-  const safeEntryUrl = sanitizeExternalUrl(
-    explainer.entryPoint?.url || metadata.html_url || `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-    `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
-  );
   entryBlock.innerHTML = `
     <div class="anatomy-block-title">
       <span>WHERE_TO_START_READING</span>
@@ -530,25 +696,27 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   let dirRowsHtml = '';
   if (explainer.directoryAnatomy && explainer.directoryAnatomy.length > 0) {
     dirRowsHtml = `
-      <table class="directory-anatomy-table">
-        <tbody>
-          ${explainer.directoryAnatomy
-            .map(
-              (d) => `
-            <tr>
-              <td class="dir-cell-name">
-                <a href="${escapeHtml(sanitizeExternalUrl(d.url))}" target="_blank" rel="noopener noreferrer">📁 ${escapeHtml(d.name)}/</a>
-              </td>
-              <td class="dir-cell-badge">
-                <span class="badge-tag">${escapeHtml(d.badge)}</span>
-              </td>
-              <td class="dir-cell-purpose">${escapeHtml(d.purpose)}</td>
-            </tr>
-          `
-            )
-            .join('')}
-        </tbody>
-      </table>
+      <div class="directory-anatomy-table-wrap">
+        <table class="directory-anatomy-table">
+          <tbody>
+            ${explainer.directoryAnatomy
+              .map(
+                (d) => `
+              <tr>
+                <td class="dir-cell-name">
+                  <a href="${escapeHtml(sanitizeExternalUrl(d.url))}" target="_blank" rel="noopener noreferrer">📁 ${escapeHtml(d.name)}/</a>
+                </td>
+                <td class="dir-cell-badge">
+                  <span class="badge-tag">${escapeHtml(d.badge)}</span>
+                </td>
+                <td class="dir-cell-purpose">${escapeHtml(d.purpose)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
     `;
   } else {
     dirRowsHtml = '<p style="color: var(--text-muted); font-size: 11px;">Flat root structure. No top-level directories detected.</p>';
@@ -610,15 +778,15 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   if (langShares.length > 0) {
     langBarHtml = `
       <div style="margin-bottom: 1.25rem;">
-        <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; margin-bottom: 0.35rem; color: var(--text-muted);">
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem; font-family: var(--font-mono); font-size: 11px; margin-bottom: 0.35rem; color: var(--text-muted);">
           <span>COMPOSITION_SPECTRUM:</span>
-          <span>${langShares.map((s) => `${s.name} ${s.percent}%`).join(' • ')}</span>
+          <span>${langShares.map((s) => `${escapeHtml(s.name)} ${s.percent}%`).join(' • ')}</span>
         </div>
         <div style="display: flex; height: 6px; background-color: #111; overflow: hidden; border: 1px solid var(--border-subtle);">
           ${langShares
             .map(
               (s) =>
-                `<div style="width: ${s.percent}%; background-color: ${s.color};" title="${s.name}: ${s.percent}%"></div>`
+                `<div style="width: ${s.percent}%; background-color: ${safeCssColor(s.color, '#888888')};" title="${escapeHtml(s.name)}: ${s.percent}%"></div>`
             )
             .join('')}
         </div>
@@ -632,31 +800,31 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       <tbody>
         <tr>
           <td class="td-label">PRIMARY_LANGUAGE:</td>
-          <td class="td-val">${formatNullable(metadata.language)}</td>
+          <td class="td-val">${escapeHtml(formatNullable(metadata.language))}</td>
         </tr>
         <tr>
           <td class="td-label">DETECTED_ECOSYSTEMS:</td>
-          <td class="td-val">${detection.ecosystems.length > 0 ? detection.ecosystems.join(', ') : 'NONE_RECOGNIZED'}</td>
+          <td class="td-val">${detection.ecosystems.length > 0 ? escapeHtml(detection.ecosystems.join(', ')) : 'NONE_RECOGNIZED'}</td>
         </tr>
         <tr>
           <td class="td-label">DETECTED_MANIFESTS:</td>
-          <td class="td-val">${detection.manifests.length > 0 ? detection.manifests.join(', ') : 'NONE_RECOGNIZED'}</td>
+          <td class="td-val">${detection.manifests.length > 0 ? escapeHtml(detection.manifests.join(', ')) : 'NONE_RECOGNIZED'}</td>
         </tr>
         <tr>
           <td class="td-label">PACKAGE_MANAGER:</td>
-          <td class="td-val">${detection.packageManager || (detection.hasConflictingLockfiles ? 'CONFLICTING_LOCKFILES' : 'NONE_DETECTED')}</td>
+          <td class="td-val">${escapeHtml(detection.packageManager || (detection.hasConflictingLockfiles ? 'CONFLICTING_LOCKFILES' : 'NONE_DETECTED'))}</td>
         </tr>
         <tr>
           <td class="td-label">MAINTENANCE_CADENCE:</td>
-          <td class="td-val" style="color: ${pulse?.color || '#10B981'};">${pulse?.label || 'ACTIVE'} (Pushed: ${pulse?.relativePush || 'Recent'})</td>
+          <td class="td-val" style="color: ${safeCssColor(pulse?.color)};">${escapeHtml(pulse?.label || 'ACTIVE')} (Pushed: ${escapeHtml(pulse?.relativePush || 'Recent')})</td>
         </tr>
         <tr>
           <td class="td-label">LICENSE_COMPLIANCE:</td>
-          <td class="td-val">${pulse?.licenseType || formatNullable(licenseName)}</td>
+          <td class="td-val">${escapeHtml(pulse?.licenseType || formatNullable(licenseName))}</td>
         </tr>
         <tr>
           <td class="td-label">CI_PIPELINES:</td>
-          <td class="td-val">${detection.hasCi ? 'YES (.github/workflows)' : 'NONE'}</td>
+          <td class="td-val">${detection.hasCi ? 'YES (Workflows/CI config)' : 'NONE'}</td>
         </tr>
         <tr>
           <td class="td-label">CONTAINERIZATION:</td>
@@ -672,50 +840,58 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   triggersBlock.className = 'matrix-block';
   triggersBlock.innerHTML = `
     <div class="inspection-trigger-list">
+      <button type="button" class="inspection-trigger-btn" id="shortcut-architecture">
+        <div class="trigger-left">
+          <span class="trigger-title">02 // SOURCE_ARCHITECTURE <span class="keycap">2</span></span>
+          <span class="trigger-desc">Entry points, module layers, flow & file responsibilities</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
+
       <button type="button" class="inspection-trigger-btn" id="shortcut-setup">
         <div class="trigger-left">
           <span class="trigger-title">03 // SETUP_SIGNALS <span class="keycap">3</span></span>
-          <span class="trigger-desc">${setupGuides.length} verified manifest commands & confidence tiers</span>
-        </div>
-        <span class="trigger-arrow">→</span>
-      </button>
-
-      <button type="button" class="inspection-trigger-btn" id="shortcut-files">
-        <div class="trigger-left">
-          <span class="trigger-title">02 // ROOT_DIRECTORY_TREE <span class="keycap">2</span></span>
-          <span class="trigger-desc">${contents.length} top-level entries with on-demand folder expansion</span>
-        </div>
-        <span class="trigger-arrow">→</span>
-      </button>
-
-      <button type="button" class="inspection-trigger-btn" id="shortcut-readme">
-        <div class="trigger-left">
-          <span class="trigger-title">04 // README_TERMINAL <span class="keycap">4</span></span>
-          <span class="trigger-desc">Sanitized markdown preview with table of contents & raw toggle</span>
-        </div>
-        <span class="trigger-arrow">→</span>
-      </button>
-
-      <button type="button" class="inspection-trigger-btn" id="shortcut-contribute">
-        <div class="trigger-left">
-          <span class="trigger-title">05 // CONTRIBUTE_VECTORS <span class="keycap">5</span></span>
-          <span class="trigger-desc">Issues, PRs, and detected contributing guidelines</span>
-        </div>
-        <span class="trigger-arrow">→</span>
-      </button>
-
-      <button type="button" class="inspection-trigger-btn" id="shortcut-env">
-        <div class="trigger-left">
-          <span class="trigger-title">06 // ENV_&_CONFIG <span class="keycap">6</span></span>
-          <span class="trigger-desc">${envCount} environment parameters & secrets detection</span>
+          <span class="trigger-desc">${setupGuides.length} source-backed setup commands & confidence tiers</span>
         </div>
         <span class="trigger-arrow">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-deps">
         <div class="trigger-left">
-          <span class="trigger-title">07 // DEPENDENCIES <span class="keycap">7</span></span>
+          <span class="trigger-title">04 // DEPENDENCIES <span class="keycap">4</span></span>
           <span class="trigger-desc">${depCount} manifest packages & toolchain signatures</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
+
+      <button type="button" class="inspection-trigger-btn" id="shortcut-env">
+        <div class="trigger-left">
+          <span class="trigger-title">05 // ENV_&_CONFIG <span class="keycap">5</span></span>
+          <span class="trigger-desc">${envCount} environment parameters & secrets detection</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
+
+      <button type="button" class="inspection-trigger-btn" id="shortcut-files">
+        <div class="trigger-left">
+          <span class="trigger-title">06 // FILE_EXPLORER <span class="keycap">6</span></span>
+          <span class="trigger-desc">${contents.length} top-level entries with folder expansion</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
+
+      <button type="button" class="inspection-trigger-btn" id="shortcut-contribute">
+        <div class="trigger-left">
+          <span class="trigger-title">07 // CONTRIBUTION_OPPORTUNITIES <span class="keycap">7</span></span>
+          <span class="trigger-desc">Beginner issues, PRs, and contributing guidelines</span>
+        </div>
+        <span class="trigger-arrow">→</span>
+      </button>
+
+      <button type="button" class="inspection-trigger-btn" id="shortcut-readme">
+        <div class="trigger-left">
+          <span class="trigger-title">08 // README_TERMINAL <span class="keycap">8</span></span>
+          <span class="trigger-desc">Sanitized markdown preview with table of contents & raw toggle</span>
         </div>
         <span class="trigger-arrow">→</span>
       </button>
@@ -724,6 +900,39 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   overviewGrid.appendChild(triggersBlock);
 
   overviewPanel.appendChild(overviewGrid);
+
+  // Analysis Confidence & Transparency Disclosure (Priority 3D)
+  const conf = explainer.architecture?.confidenceBreakdown;
+  if (conf) {
+    const confDetails = document.createElement('details');
+    confDetails.className = 'confidence-disclosure';
+    confDetails.innerHTML = `
+      <summary class="confidence-summary">
+        <span>ANALYSIS_CONFIDENCE // OBSERVED_FACTS VS INFERENCES</span>
+        <span class="badge-tag">[EXPAND_EVIDENCE_SCOPE]</span>
+      </summary>
+      <div class="confidence-grid">
+        <div class="confidence-col">
+          <div class="deps-label">OBSERVED_IN_FILES</div>
+          <ul>${(conf.directlyObservedInFiles || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
+        </div>
+        <div class="confidence-col">
+          <div class="deps-label">FROM_GITHUB_API</div>
+          <ul>${(conf.fromGitHubApi || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
+        </div>
+        <div class="confidence-col">
+          <div class="deps-label">INFERRED_BY_REPOLOGY</div>
+          <ul>${(conf.inferredByRepology || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
+        </div>
+        <div class="confidence-col">
+          <div class="deps-label">MISSING_OR_UNAVAILABLE</div>
+          <ul>${(conf.missingOrUnavailable || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None identified</li>'}</ul>
+        </div>
+      </div>
+    `;
+    overviewPanel.appendChild(confDetails);
+  }
+
   panelsContainer.appendChild(overviewPanel);
   panels['overview'] = overviewPanel;
 
@@ -733,28 +942,28 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
       switchboard.querySelector(`#${tabId}`)?.click();
     });
   };
+  wireShortcut('shortcut-architecture', 'tab-architecture');
   wireShortcut('shortcut-setup', 'tab-setup');
-  wireShortcut('shortcut-files', 'tab-files');
-  wireShortcut('shortcut-readme', 'tab-readme');
-  wireShortcut('shortcut-contribute', 'tab-contribute');
-  wireShortcut('shortcut-env', 'tab-env');
   wireShortcut('shortcut-deps', 'tab-deps');
+  wireShortcut('shortcut-env', 'tab-env');
+  wireShortcut('shortcut-files', 'tab-files');
+  wireShortcut('shortcut-contribute', 'tab-contribute');
+  wireShortcut('shortcut-readme', 'tab-readme');
 
-  // --- Panel 2: Files Matrix ---
-  const filesPanel = document.createElement('div');
-  filesPanel.id = 'panel-files';
-  filesPanel.role = 'tabpanel';
-  filesPanel.setAttribute('aria-labelledby', 'tab-files');
-  filesPanel.style.display = 'none';
-  renderFiles(filesPanel, {
-    entries: contents,
+  // --- Panel 2: Architecture Overview ---
+  const architecturePanel = document.createElement('div');
+  architecturePanel.id = 'panel-architecture';
+  architecturePanel.role = 'tabpanel';
+  architecturePanel.setAttribute('aria-labelledby', 'tab-architecture');
+  architecturePanel.style.display = 'none';
+  renderArchitecture(architecturePanel, {
+    architecture: explainer.architecture,
     owner,
     repo,
     defaultBranch,
-    error: contentsError,
   });
-  panelsContainer.appendChild(filesPanel);
-  panels['files'] = filesPanel;
+  panelsContainer.appendChild(architecturePanel);
+  panels['architecture'] = architecturePanel;
 
   // --- Panel 3: Setup Signals ---
   const setupPanel = document.createElement('div');
@@ -770,7 +979,102 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   panelsContainer.appendChild(setupPanel);
   panels['setup'] = setupPanel;
 
-  // --- Panel 4: README Terminal (lazy-loaded to keep marked/DOMPurify out of initial bundle) ---
+  // --- Panel 4: Dependency & Supply Chain Audit ---
+  const depsPanel = document.createElement('div');
+  depsPanel.id = 'panel-deps';
+  depsPanel.role = 'tabpanel';
+  depsPanel.setAttribute('aria-labelledby', 'tab-deps');
+  depsPanel.style.display = 'none';
+  renderDependencies(depsPanel, {
+    depData,
+    owner,
+    repo,
+  });
+  panelsContainer.appendChild(depsPanel);
+  panels['deps'] = depsPanel;
+
+  // --- Panel 5: Environment & Configuration Radar ---
+  const envPanel = document.createElement('div');
+  envPanel.id = 'panel-env';
+  envPanel.role = 'tabpanel';
+  envPanel.setAttribute('aria-labelledby', 'tab-env');
+  envPanel.style.display = 'none';
+  renderEnv(envPanel, {
+    envData,
+    owner,
+    repo,
+  });
+  panelsContainer.appendChild(envPanel);
+  panels['env'] = envPanel;
+
+  // --- Panel 6: File Explorer ---
+  const filesPanel = document.createElement('div');
+  filesPanel.id = 'panel-files';
+  filesPanel.role = 'tabpanel';
+  filesPanel.setAttribute('aria-labelledby', 'tab-files');
+  filesPanel.style.display = 'none';
+  renderFiles(filesPanel, {
+    entries: contents,
+    owner,
+    repo,
+    defaultBranch,
+    error: contentsError,
+    demoMode: Boolean(isDemo),
+    treeEntries,
+    treeTruncated,
+    isEmptyRepo,
+    signal,
+  });
+  panelsContainer.appendChild(filesPanel);
+  panels['files'] = filesPanel;
+
+  // --- Panel 7: Contribute Matrix ---
+  const contributePanel = document.createElement('div');
+  contributePanel.id = 'panel-contribute';
+  contributePanel.role = 'tabpanel';
+  contributePanel.setAttribute('aria-labelledby', 'tab-contribute');
+  contributePanel.style.display = 'none';
+  const contributeController = renderContribute(contributePanel, {
+    owner,
+    repo,
+    metadata,
+    detection,
+    defaultBranch,
+    lazyIssues: true,
+    demoMode: Boolean(isDemo),
+    signal,
+    onIssuesLoaded: ({ ok, issues: loadedIssues, error: issuesErr, disabled }) => {
+      const box = roadmapSection.querySelector('#roadmap-beginner-issues');
+      const statusBox = roadmapSection.querySelector('#roadmap-step3-status');
+      const scanBtn = roadmapSection.querySelector('#roadmap-btn-scan-issues');
+      if (scanBtn) scanBtn.style.display = 'none';
+      if (!box) return;
+      if (disabled) {
+        if (statusBox) statusBox.textContent = 'GitHub Issues are disabled on this repository.';
+        return;
+      }
+      if (!ok) {
+        if (statusBox) statusBox.textContent = `Could not fetch beginner issues: ${issuesErr?.message || 'API unavailable'}`;
+        return;
+      }
+      if (Array.isArray(loadedIssues) && loadedIssues.length > 0) {
+        if (statusBox) statusBox.textContent = `Found ${loadedIssues.length} open issue(s) labeled "good first issue":`;
+        box.innerHTML = loadedIssues
+          .slice(0, 3)
+          .map((item) => {
+            const safeUrl = escapeHtml(sanitizeExternalUrl(item.html_url, `${ghRepoBase}/issues`));
+            return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="roadmap-issue-chip">#${escapeHtml(item.number)} ${escapeHtml(item.title)} ↗</a>`;
+          })
+          .join('');
+      } else {
+        if (statusBox) statusBox.textContent = 'No open issues labeled "good first issue" were found. Browse all open issues on GitHub.';
+      }
+    },
+  });
+  panelsContainer.appendChild(contributePanel);
+  panels['contribute'] = contributePanel;
+
+  // --- Panel 8: README Terminal (lazy-loaded to keep marked/DOMPurify out of initial bundle) ---
   const readmePanel = document.createElement('div');
   readmePanel.id = 'panel-readme';
   readmePanel.role = 'tabpanel';
@@ -805,55 +1109,11 @@ export function renderResults(container, { data, onChangeRepo, onCompare }) {
   panelsContainer.appendChild(readmePanel);
   panels['readme'] = readmePanel;
 
-  // --- Panel 5: Contribute Matrix ---
-  const contributePanel = document.createElement('div');
-  contributePanel.id = 'panel-contribute';
-  contributePanel.role = 'tabpanel';
-  contributePanel.setAttribute('aria-labelledby', 'tab-contribute');
-  contributePanel.style.display = 'none';
-  renderContribute(contributePanel, {
-    owner,
-    repo,
-    metadata,
-    detection,
-    defaultBranch,
-  });
-  panelsContainer.appendChild(contributePanel);
-  panels['contribute'] = contributePanel;
-
-  // --- Panel 6: Environment & Configuration Radar ---
-  const envPanel = document.createElement('div');
-  envPanel.id = 'panel-env';
-  envPanel.role = 'tabpanel';
-  envPanel.setAttribute('aria-labelledby', 'tab-env');
-  envPanel.style.display = 'none';
-  renderEnv(envPanel, {
-    envData,
-    owner,
-    repo,
-  });
-  panelsContainer.appendChild(envPanel);
-  panels['env'] = envPanel;
-
-  // --- Panel 7: Dependency & Supply Chain Audit ---
-  const depsPanel = document.createElement('div');
-  depsPanel.id = 'panel-deps';
-  depsPanel.role = 'tabpanel';
-  depsPanel.setAttribute('aria-labelledby', 'tab-deps');
-  depsPanel.style.display = 'none';
-  renderDependencies(depsPanel, {
-    depData,
-    owner,
-    repo,
-  });
-  panelsContainer.appendChild(depsPanel);
-  panels['deps'] = depsPanel;
-
   resultsConsole.appendChild(panelsContainer);
   container.appendChild(resultsConsole);
 
-  // Deep-link anchor initialization: #env, #setup, #files, etc.
-  const initialHash = (window.location.hash || '').replace(/^#/, '').replace(/^tab-/, '');
+  // Deep-link anchor initialization: #architecture, #env, #setup, #files, etc.
+  const initialHash = (window.location.hash || '').replace(/^#\/?/, '').replace(/^tab-/, '');
   if (initialHash && tabs.some((t) => t.id === initialHash)) {
     const targetTabBtn = switchboard.querySelector(`#tab-${initialHash}`);
     if (targetTabBtn) {

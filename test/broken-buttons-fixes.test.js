@@ -80,13 +80,13 @@ describe('Broken Buttons & Link Executions Fixes', () => {
     expect(tabDeps.classList.contains('active')).toBe(true);
   });
 
-  it('provides offline directory contents and issues in demo mode without network calls', async () => {
-    const packagesRes = await getRepoContents('vitejs', 'vite', 'main', 'packages');
+  it('provides offline directory contents and issues in explicit demo mode without network calls', async () => {
+    const packagesRes = await getRepoContents('vitejs', 'vite', 'main', 'packages', { demoMode: true });
     expect(packagesRes.ok).toBe(true);
     expect(Array.isArray(packagesRes.data)).toBe(true);
     expect(packagesRes.data.some((item) => item.name === 'vite')).toBe(true);
 
-    const issuesRes = await getRepoIssues('vitejs', 'vite', { label: 'good first issue' });
+    const issuesRes = await getRepoIssues('vitejs', 'vite', { label: 'good first issue', demoMode: true });
     expect(issuesRes.ok).toBe(true);
     expect(Array.isArray(issuesRes.data)).toBe(true);
     expect(issuesRes.data.length).toBeGreaterThan(0);

@@ -5,7 +5,7 @@
  */
 
 import { calculateComparisonMetrics, generateComparisonMarkdown } from '../services/repository-service.js';
-import { formatCompactNumber } from '../core/formatters.js';
+import { formatCompactNumber, escapeHtml, safeCssColor } from '../core/formatters.js';
 
 /**
  * Renders the side-by-side comparison console.
@@ -40,11 +40,11 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
     <div class="coords-breadcrumbs">
       <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>RADAR_DOGFIGHT</span>
       <span class="badge-tag">[DUAL_TELEMETRY_BENCHMARK]</span>
-      <h2 class="coords-repo" style="font-size: 1.1rem;">
-        <span style="color: #FFFFFF;">${repoA}</span>
+      <h1 class="coords-repo" style="font-size: 1.1rem;">
+        <span style="color: #FFFFFF;">${escapeHtml(repoA)}</span>
         <span style="color: #F59E0B; margin: 0 0.5rem;">VS</span>
-        <span style="color: #FFFFFF;">${repoB}</span>
-      </h2>
+        <span style="color: #FFFFFF;">${escapeHtml(repoB)}</span>
+      </h1>
     </div>
   `;
   deckTop.appendChild(titleGroup);
@@ -148,8 +148,8 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
     <thead>
       <tr>
         <th style="width: 25%;">BENCHMARK_SIGNAL</th>
-        <th style="width: 35%; color: #FFFFFF;">${repoA}</th>
-        <th style="width: 35%; color: #FFFFFF;">${repoB}</th>
+        <th style="width: 35%; color: #FFFFFF;">${escapeHtml(repoA)}</th>
+        <th style="width: 35%; color: #FFFFFF;">${escapeHtml(repoB)}</th>
         <th style="width: 15%; text-align: right;">ADVANTAGE</th>
       </tr>
     </thead>
@@ -159,7 +159,7 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
         <td><code>${metrics.starsA.toLocaleString()} ★</code></td>
         <td><code>${metrics.starsB.toLocaleString()} ★</code></td>
         <td style="text-align: right;">
-          <span class="badge-tag ${metrics.starDelta !== 0 ? 'badge-tag-nominal' : ''}">${starAdvantageText}</span>
+          <span class="badge-tag ${metrics.starDelta !== 0 ? 'badge-tag-nominal' : ''}">${escapeHtml(starAdvantageText)}</span>
         </td>
       </tr>
       <tr>
@@ -167,7 +167,7 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
         <td><code>${metrics.forksA.toLocaleString()} 🍴</code></td>
         <td><code>${metrics.forksB.toLocaleString()} 🍴</code></td>
         <td style="text-align: right;">
-          <span class="badge-tag">${metrics.forksA >= metrics.forksB ? dataA.repo : dataB.repo}</span>
+          <span class="badge-tag">${escapeHtml(metrics.forksA >= metrics.forksB ? dataA.repo : dataB.repo)}</span>
         </td>
       </tr>
       <tr>
@@ -175,16 +175,16 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
         <td><code>${metrics.issuesA.toLocaleString()}</code></td>
         <td><code>${metrics.issuesB.toLocaleString()}</code></td>
         <td style="text-align: right;">
-          <span class="badge-tag badge-tag-info">${issuesAdvantage}</span>
+          <span class="badge-tag badge-tag-info">${escapeHtml(issuesAdvantage)}</span>
         </td>
       </tr>
       <tr>
         <td><strong>LAST_PUSH_VELOCITY</strong></td>
-        <td><code>${metrics.daysA === 0 ? 'Today' : `${metrics.daysA}d ago`}</code> <span class="badge-tag" style="color: ${dataA.pulse?.color}; font-size: 10px;">[${metrics.cadenceA}]</span></td>
-        <td><code>${metrics.daysB === 0 ? 'Today' : `${metrics.daysB}d ago`}</code> <span class="badge-tag" style="color: ${dataB.pulse?.color}; font-size: 10px;">[${metrics.cadenceB}]</span></td>
+        <td><code>${metrics.daysA === 0 ? 'Today' : `${metrics.daysA}d ago`}</code> <span class="badge-tag" style="color: ${safeCssColor(dataA.pulse?.color)}; font-size: 10px;">[${escapeHtml(metrics.cadenceA)}]</span></td>
+        <td><code>${metrics.daysB === 0 ? 'Today' : `${metrics.daysB}d ago`}</code> <span class="badge-tag" style="color: ${safeCssColor(dataB.pulse?.color)}; font-size: 10px;">[${escapeHtml(metrics.cadenceB)}]</span></td>
         <td style="text-align: right;">
           <span class="badge-tag ${metrics.winnerVelocity !== 'TIE' ? 'badge-tag-nominal' : ''}">
-            ${metrics.winnerVelocity === 'A' ? dataA.repo : metrics.winnerVelocity === 'B' ? dataB.repo : 'Identical'}
+            ${escapeHtml(metrics.winnerVelocity === 'A' ? dataA.repo : metrics.winnerVelocity === 'B' ? dataB.repo : 'Identical')}
           </span>
         </td>
       </tr>
@@ -193,37 +193,37 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
         <td><code>${metrics.depsA} packages</code></td>
         <td><code>${metrics.depsB} packages</code></td>
         <td style="text-align: right;">
-          <span class="badge-tag">${metrics.depsA <= metrics.depsB ? `${dataA.repo} (Leaner)` : `${dataB.repo} (Leaner)`}</span>
+          <span class="badge-tag">${escapeHtml(metrics.depsA <= metrics.depsB ? `${dataA.repo} (Leaner)` : `${dataB.repo} (Leaner)`)}</span>
         </td>
       </tr>
       <tr>
         <td><strong>SPDX_LICENSE</strong></td>
-        <td><code>${metrics.licenseA}</code></td>
-        <td><code>${metrics.licenseB}</code></td>
+        <td><code>${escapeHtml(metrics.licenseA)}</code></td>
+        <td><code>${escapeHtml(metrics.licenseB)}</code></td>
         <td style="text-align: right;"><span class="badge-tag">License</span></td>
       </tr>
       <tr>
         <td><strong>FRAMEWORK_SIGNATURE</strong></td>
-        <td><code>${dataA.depData?.signatures?.framework || 'Vanilla'}</code></td>
-        <td><code>${dataB.depData?.signatures?.framework || 'Vanilla'}</code></td>
+        <td><code>${escapeHtml(dataA.depData?.signatures?.framework || 'Vanilla')}</code></td>
+        <td><code>${escapeHtml(dataB.depData?.signatures?.framework || 'Vanilla')}</code></td>
         <td style="text-align: right;"><span class="badge-tag">Architecture</span></td>
       </tr>
       <tr>
         <td><strong>BUILD_TOOLCHAIN</strong></td>
-        <td><code>${dataA.depData?.signatures?.bundler || 'Standard'}</code></td>
-        <td><code>${dataB.depData?.signatures?.bundler || 'Standard'}</code></td>
+        <td><code>${escapeHtml(dataA.depData?.signatures?.bundler || 'Standard')}</code></td>
+        <td><code>${escapeHtml(dataB.depData?.signatures?.bundler || 'Standard')}</code></td>
         <td style="text-align: right;"><span class="badge-tag">Tooling</span></td>
       </tr>
       <tr>
         <td><strong>TEST_HARNESS</strong></td>
-        <td><code>${dataA.depData?.signatures?.testRunner || 'None declared'}</code></td>
-        <td><code>${dataB.depData?.signatures?.testRunner || 'None declared'}</code></td>
+        <td><code>${escapeHtml(dataA.depData?.signatures?.testRunner || 'None declared')}</code></td>
+        <td><code>${escapeHtml(dataB.depData?.signatures?.testRunner || 'None declared')}</code></td>
         <td style="text-align: right;"><span class="badge-tag">QA</span></td>
       </tr>
       <tr>
         <td><strong>PRIMARY_RUN_SCRIPT</strong></td>
-        <td><code>${dataA.setupGuides?.[0]?.command || 'None'}</code></td>
-        <td><code>${dataB.setupGuides?.[0]?.command || 'None'}</code></td>
+        <td><code>${escapeHtml(dataA.setupGuides?.[0]?.command || 'None')}</code></td>
+        <td><code>${escapeHtml(dataB.setupGuides?.[0]?.command || 'None')}</code></td>
         <td style="text-align: right;"><span class="badge-tag">Setup</span></td>
       </tr>
     </tbody>
@@ -233,8 +233,7 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
 
   // 3. Drill-down Action Bento
   const bentoGrid = document.createElement('div');
-  bentoGrid.className = 'hairline-grid-4';
-  bentoGrid.style.gridTemplateColumns = 'repeat(2, 1fr)';
+  bentoGrid.className = 'hairline-grid-4 compare-bento-grid';
   bentoGrid.style.marginTop = '1rem';
 
   const cardA = document.createElement('div');
@@ -244,10 +243,10 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
       <span>DRILLDOWN // 01</span>
       <span class="badge-tag badge-tag-nominal">ACTIVE_NODE</span>
     </div>
-    <h3 class="bento-title">${repoA}</h3>
-    <p class="bento-desc">${dataA.explainer?.overviewExplanation || dataA.metadata?.description || 'Repository overview'}</p>
+    <h2 class="bento-title">${escapeHtml(repoA)}</h2>
+    <p class="bento-desc">${escapeHtml(dataA.explainer?.overviewExplanation || dataA.metadata?.description || 'Repository overview')}</p>
     <button type="button" class="btn btn-primary btn-sm" id="btn-inspect-a" style="margin-top: 1rem;">
-      INSPECT ${dataA.repo.toUpperCase()} EXCLUSIVELY →
+      INSPECT ${escapeHtml(dataA.repo.toUpperCase())} EXCLUSIVELY →
     </button>
   `;
   cardA.querySelector('#btn-inspect-a')?.addEventListener('click', () => {
@@ -261,10 +260,10 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
       <span>DRILLDOWN // 02</span>
       <span class="badge-tag badge-tag-nominal">ACTIVE_NODE</span>
     </div>
-    <h3 class="bento-title">${repoB}</h3>
-    <p class="bento-desc">${dataB.explainer?.overviewExplanation || dataB.metadata?.description || 'Repository overview'}</p>
+    <h2 class="bento-title">${escapeHtml(repoB)}</h2>
+    <p class="bento-desc">${escapeHtml(dataB.explainer?.overviewExplanation || dataB.metadata?.description || 'Repository overview')}</p>
     <button type="button" class="btn btn-primary btn-sm" id="btn-inspect-b" style="margin-top: 1rem;">
-      INSPECT ${dataB.repo.toUpperCase()} EXCLUSIVELY →
+      INSPECT ${escapeHtml(dataB.repo.toUpperCase())} EXCLUSIVELY →
     </button>
   `;
   cardB.querySelector('#btn-inspect-b')?.addEventListener('click', () => {

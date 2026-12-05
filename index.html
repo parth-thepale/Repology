@@ -93,21 +93,13 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23222' stroke-width='1.5'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%23333' stroke-width='1'/%3E%3Cline x1='16' y1='2' x2='16' y2='30' stroke='%23222' stroke-width='1'/%3E%3Cline x1='2' y1='16' x2='30' y2='16' stroke='%23222' stroke-width='1'/%3E%3Crect x='15' y='15' width='2' height='2' fill='%2310B981'/%3E%3C/svg%3E"
     />
 
-    <!-- Precision Typography: Geist & JetBrains Mono (non-render-blocking) -->
+    <!-- Precision Typography: Geist & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
     />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
 
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/global.css" />
@@ -153,7 +145,7 @@
             </button>
 
             <!-- Hotkeys Quick Buttons -->
-            <div class="header-hotkeys-hint" title="Global shortcuts: / or CMD+K for command palette, 1-7 for tabs, ESC to reset">
+            <div class="header-hotkeys-hint" title="Global shortcuts: / or CMD+K for command palette, 1-8 for tabs, ESC to reset">
               <button type="button" class="keycap keycap-btn" id="header-btn-search" title="Focus search bar (/)">/ SEARCH</button>
               <button type="button" class="keycap keycap-btn" id="header-btn-palette" title="Open Command Palette (Cmd+K)">⌘K PALETTE</button>
               <button type="button" class="keycap keycap-btn" id="header-btn-esc" title="Reset / Home (ESC)">ESC</button>
@@ -176,75 +168,34 @@
       <main id="app" class="main-content" role="main" aria-live="polite">
         <div class="landing-console">
           <div class="section-blueprint-bar">
-            <span class="blueprint-eyebrow">00 // REPOSITORY_ORIENTATION_RADAR</span>
-            <span class="blueprint-coords">[SYS_GRID: 1440px / 1px_HAIRLINE]</span>
+            <span class="blueprint-eyebrow">00 // PUBLIC_GITHUB_ORIENTATION</span>
+            <span class="blueprint-coords">[PUBLIC_REPOS_ONLY • READ_ONLY]</span>
           </div>
           <section class="hero-block">
             <div class="hero-header-meta">
-              <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>ACTIVE_RECON</span>
-              <span class="badge-tag">[NO_AUTH_REQUIRED]</span>
-              <span class="badge-tag">[READ_ONLY_REST]</span>
+              <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>PUBLIC_REPOS_ONLY</span>
+              <span class="badge-tag">[NO_SIGN_IN]</span>
+              <span class="badge-tag">[ZERO_CODE_EXECUTION]</span>
             </div>
-            <h1 class="hero-headline">Every repository has a story. Understand it before you open the code.</h1>
+            <h1 class="hero-headline">Understand any public GitHub repository before opening the code.</h1>
             <p class="hero-subline">
-              Paste any public GitHub repository to instantly explore its verified tech stack, file hierarchy, honest setup commands, and safe contribution entry points.
+              Paste a public GitHub repository URL or owner/repo to see what it does, how its source code is structured, how to run it, and where to make your first contribution.
             </p>
             <div class="radar-input-panel">
-              <div class="input-prefix-box">
-                <label for="repo-url-input" class="sr-only">GitHub repository URL or owner/repo</label>
-                <span class="prompt-prefix">gh://github.com/</span>
-                <input
-                  type="text"
-                  id="repo-url-input"
-                  class="radar-input"
-                  placeholder="owner/repo (e.g. vitejs/vite or full URL)"
-                />
+              <div class="radar-input-group">
+                <div class="input-prefix-box">
+                  <label for="repo-url-input" class="sr-only">Public GitHub repository URL or owner/repo</label>
+                  <span class="prompt-prefix">gh://github.com/</span>
+                  <input
+                    type="text"
+                    id="repo-url-input"
+                    class="radar-input"
+                    placeholder="owner/repo or https://github.com/owner/repo"
+                  />
+                </div>
+                <a href="/?target=vitejs/vite" class="btn btn-secondary">TRY_EXAMPLE: vitejs/vite</a>
               </div>
-              <nav class="presets-row" aria-label="Iconic Repository Telemetry Presets">
-                <span class="presets-label">ICONIC_TARGET_PRESETS:</span>
-                <a href="/?target=vitejs/vite" class="preset-chip" title="Explore Vite repository">[LOAD: vitejs/vite]</a>
-                <a href="/?target=vercel/next.js" class="preset-chip" title="Explore Next.js repository">[LOAD: vercel/next.js]</a>
-                <a href="/?target=facebook/react" class="preset-chip" title="Explore React repository">[LOAD: facebook/react]</a>
-                <a href="/?target=torvalds/linux" class="preset-chip" title="Explore Linux kernel repository">[LOAD: torvalds/linux]</a>
-                <a href="/?target=fastapi/fastapi" class="preset-chip" title="Explore FastAPI repository">[LOAD: fastapi/fastapi]</a>
-              </nav>
             </div>
-          </section>
-
-          <!-- Prerendered Semantic Blueprint Architecture Grid -->
-          <section class="hairline-grid-4" aria-label="Core Radar Capabilities">
-            <article class="bento-cell bento-cell-primary">
-              <div class="bento-eyebrow">
-                <span>01 // TECH_STACK</span>
-                <span class="badge-led"></span>
-              </div>
-              <h2 class="bento-title">Language & Manifest Detection</h2>
-              <p class="bento-desc">Discovers package managers and build tools from root files (npm, pnpm, cargo, pip, go) rather than guessing from descriptions.</p>
-            </article>
-            <article class="bento-cell">
-              <div class="bento-eyebrow">
-                <span>02 // ROOT_TREE</span>
-                <span class="badge-led"></span>
-              </div>
-              <h2 class="bento-title">Navigable File Architecture</h2>
-              <p class="bento-desc">Instant visual map of repository layout. Expand folders on demand with direct links to GitHub source lines.</p>
-            </article>
-            <article class="bento-cell">
-              <div class="bento-eyebrow">
-                <span>03 // SETUP_SIGNALS</span>
-                <span class="badge-led"></span>
-              </div>
-              <h2 class="bento-title">Honest Setup & Run Commands</h2>
-              <p class="bento-desc">Reads actual package.json scripts and lockfiles. Clearly labels commands as Detected, Suggested, or Not verified.</p>
-            </article>
-            <article class="bento-cell">
-              <div class="bento-eyebrow">
-                <span>04 // ENTRY_POINTS</span>
-                <span class="badge-led"></span>
-              </div>
-              <h2 class="bento-title">Contribution Opportunities</h2>
-              <p class="bento-desc">Jump directly to open issues, beginner-friendly "good first issue" tags, pull requests, and contributing rules.</p>
-            </article>
           </section>
         </div>
       </main>
@@ -253,7 +204,7 @@
       <dialog id="token-dialog" class="technical-modal" closedby="any" aria-labelledby="dialog-title">
         <div class="modal-box">
           <div class="modal-header">
-            <span class="panel-id-label" id="dialog-title">CONFIG // EPHEMERAL_GITHUB_TOKEN</span>
+            <span class="panel-id-label" id="dialog-title">CONFIG // SESSION_GITHUB_TOKEN</span>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-close-dialog">[CLOSE ✕]</button>
           </div>
           <div class="modal-body">
@@ -261,7 +212,7 @@
               By default, Repology requires zero authentication (limited to GitHub's <strong>60 unauthenticated requests/hr per IP</strong>).
             </p>
             <p class="modal-desc">
-              Power users can drop an ephemeral GitHub Personal Access Token (PAT) below to instantly elevate your limit to <strong>5,000 requests/hr</strong>.
+              Optionally provide a <strong>public-read-only</strong> Personal Access Token (PAT) to raise GitHub's quota to <strong>5,000 requests/hr</strong>. Private repositories remain blocked by policy.
             </p>
             <div class="token-input-wrapper">
               <label for="input-pat-token" class="form-label" style="font-family: var(--font-mono); font-size: 11px;">
@@ -277,8 +228,8 @@
               />
             </div>
             <div class="token-security-callout">
-              <span class="badge-tag badge-tag-nominal">[AIRGAP_GUARANTEE]</span>
-              <span>This token is held strictly in temporary browser memory (<code>sessionStorage</code>). It is never sent to any server other than directly to <code>api.github.com</code>.</span>
+              <span class="badge-tag badge-tag-warning">[STORAGE_NOTE]</span>
+              <span>Stored in browser <code>sessionStorage</code> for this tab session and sent only to <code>https://api.github.com</code>. Because any same-origin script or browser extension can read <code>sessionStorage</code>, use a minimal public-only PAT with zero private scopes and clear it when finished. Authenticated API responses are never saved to <code>localStorage</code>.</span>
             </div>
           </div>
           <div class="modal-footer">
@@ -294,13 +245,13 @@
           <div class="footer-left">
             <span class="footer-mono-label">SYS // REPOLOGY_CONTROL_PLANE</span>
             <span class="footer-text">
-              Zero code execution. Read-only GitHub REST telemetry. Client-side DOMPurify sanitizer.
+              Public repositories only. Zero code execution. Read-only GitHub REST API. Client-side DOMPurify sanitizer.
             </span>
           </div>
           <div class="footer-right">
-            <span class="footer-tag">[KEYBINDS: / SEARCH • 1-7 TABS • ESC RESET]</span>
-            <span class="footer-tag">[LOCAL_CACHE: 30M_TTL]</span>
-            <span class="footer-tag">[UNIX_EPOCH_SYNC]</span>
+            <span class="footer-tag">[KEYBINDS: / SEARCH • 1-8 TABS • ESC RESET]</span>
+            <span class="footer-tag">[PUBLIC_CACHE: 30M_TTL]</span>
+            <span class="footer-tag">[ETAG_REVALIDATION]</span>
           </div>
         </div>
       </footer>

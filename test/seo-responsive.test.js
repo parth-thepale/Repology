@@ -71,7 +71,7 @@ describe('SEO & Responsive Metadata Verification', () => {
     expect(html).toContain('https://repology.vercel.app/og-image.svg');
     expect(html).toContain('canonical');
     expect(html).toContain('maximum-scale=5.0');
-    expect(html).toContain('<h2 class="bento-title">');
+    expect(html).toContain('<h1 class="hero-headline">');
     expect(html).not.toContain('<h3 class="bento-title">');
   });
 

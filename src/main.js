@@ -10,7 +10,8 @@ export function saveRecentRepo(fullName) {
 
 export function getRecentRepos() {
   try {
-    return JSON.parse(localStorage.getItem('repology_recent_repos') || '[]');
+    const parsed = JSON.parse(localStorage.getItem('repology_recent_repos') || '[]');
+    return Array.isArray(parsed) ? parsed.filter((r) => typeof r === 'string' && r.includes('/')) : [];
   } catch {
     return [];
   }
@@ -29,7 +30,6 @@ import { parseRepoUrl } from './core/parse-repo-url.js';
 import { analyzeRepository } from './services/repository-service.js';
 import {
   sessionRateLimit,
-  formatResetTime,
   formatResetCountdown,
   probeInitialRateLimit,
   setEphemeralToken,
@@ -47,7 +47,9 @@ const getAppContainer = () => document.getElementById('app');
 
 let currentRequestId = 0;
 let lastSearchedRepo = '';
+let activeComparePair = null;
 let activeAbortController = null;
+let activeView = { kind: 'landing', target: '' };
 
 function cancelActiveRequests() {
   if (activeAbortController) {
@@ -66,10 +68,15 @@ function updateHeaderTelemetry() {
 
   if (tokenBadgeEl) {
     const hasToken = Boolean(getEphemeralToken());
-    const nextText = hasToken ? '[TOKEN_5K]' : '[NO_TOKEN]';
-    if (tokenBadgeEl.textContent !== nextText) {
+    const nextText = !hasToken
+      ? '[NO_TOKEN]'
+      : sessionRateLimit.tokenError
+      ? '[TOKEN_ERR_401]'
+      : '[TOKEN_5K]';
+    const nextColor = !hasToken ? '' : sessionRateLimit.tokenError ? '#EF4444' : '#10B981';
+    if (tokenBadgeEl.textContent !== nextText || tokenBadgeEl.style.color !== nextColor) {
       tokenBadgeEl.textContent = nextText;
-      tokenBadgeEl.style.color = hasToken ? '#10B981' : '';
+      tokenBadgeEl.style.color = nextColor;
     }
   }
 
@@ -102,42 +109,63 @@ function updateHeaderTelemetry() {
  * Supports both ?target=owner/repo and ?repo=owner/repo
  * @returns {string}
  */
-function getRepoFromUrl() {
+function getRouteFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  const target = params.get('target') || params.get('repo');
-  if (target) return target.trim();
-
-  const hash = window.location.hash.replace(/^#\/?/, '').trim();
-  const KNOWN_TABS = ['overview', 'files', 'setup', 'readme', 'contribute', 'env', 'deps'];
-  if (hash && hash.includes('/') && !KNOWN_TABS.includes(hash.toLowerCase())) {
-    return hash;
+  if (params.get('demo') === '1') {
+    return { target: '', vs: '', demo: true };
+  }
+  const targetParam = (params.get('target') || params.get('repo') || '').trim();
+  const vsParam = (params.get('vs') || '').trim();
+  if (targetParam) {
+    return { target: targetParam, vs: vsParam, demo: false };
   }
 
-  return '';
+  const hash = window.location.hash.replace(/^#\/?/, '').trim();
+  const KNOWN_TABS = ['overview', 'architecture', 'setup', 'deps', 'env', 'files', 'contribute', 'readme'];
+  if (hash && hash.includes('/') && !KNOWN_TABS.includes(hash.toLowerCase())) {
+    return { target: hash, vs: '', demo: false };
+  }
+
+  return { target: '', vs: '', demo: false };
 }
 
 /**
  * Update browser URL query string without page reload.
- * @param {string} repoFullName
  */
 function syncUrlWithComparison(repoA, repoB) {
   const currentUrl = new URL(window.location.href);
   currentUrl.searchParams.set('target', repoA);
   currentUrl.searchParams.set('vs', repoB);
+  currentUrl.searchParams.delete('repo');
+  currentUrl.searchParams.delete('demo');
   currentUrl.hash = '';
   window.history.pushState({ target: repoA, vs: repoB }, '', currentUrl.toString());
 }
 
-function syncUrlWithRepo(repoFullName) {
+function syncUrlWithDemo() {
+  const currentUrl = new URL(window.location.href);
+  currentUrl.searchParams.delete('target');
+  currentUrl.searchParams.delete('repo');
+  currentUrl.searchParams.delete('vs');
+  currentUrl.searchParams.set('demo', '1');
+  currentUrl.hash = '';
+  window.history.pushState({ demo: true }, '', currentUrl.toString());
+}
+
+function syncUrlWithRepo(repoFullName, { preserveHash = false } = {}) {
   const currentUrl = new URL(window.location.href);
   if (repoFullName) {
     currentUrl.searchParams.set('target', repoFullName);
     currentUrl.searchParams.delete('repo');
-    currentUrl.hash = '';
+    currentUrl.searchParams.delete('vs');
+    currentUrl.searchParams.delete('demo');
+    if (!preserveHash) currentUrl.hash = '';
     window.history.pushState({ target: repoFullName }, '', currentUrl.toString());
-  } else {
+  } else if (currentUrl.search || currentUrl.hash) {
     currentUrl.searchParams.delete('target');
     currentUrl.searchParams.delete('repo');
+    currentUrl.searchParams.delete('vs');
+    currentUrl.searchParams.delete('demo');
     currentUrl.hash = '';
     window.history.pushState({}, '', currentUrl.pathname);
   }
@@ -192,10 +220,14 @@ export function updateSeoMeta({ title, description, canonicalUrl, ogTitle, ogDes
  * Transition to Landing view.
  * @param {string} [initialError='']
  */
-export function showLanding(initialError = '') {
+export function showLanding(initialError = '', { pushHistory = true } = {}) {
   cancelActiveRequests();
   currentRequestId++;
-  syncUrlWithRepo('');
+  activeComparePair = null;
+  activeView = { kind: 'landing', target: '' };
+  if (pushHistory) {
+    syncUrlWithRepo('');
+  }
   updateSeoMeta({
     title: 'REPOLOGY // REPOSITORY_ORIENTATION_CONTROL_PLANE',
     description:
@@ -225,14 +257,19 @@ export function showLanding(initialError = '') {
 /**
  * Loads the 0ms pre-cached offline demo snapshot.
  */
-export function handleLoadDemo() {
+export function handleLoadDemo({ pushHistory = true } = {}) {
+  cancelActiveRequests();
   currentRequestId++;
+  activeComparePair = null;
   lastSearchedRepo = `${DEMO_SNAPSHOT.owner}/${DEMO_SNAPSHOT.repo}`;
-  syncUrlWithRepo(lastSearchedRepo);
+  activeView = { kind: 'demo', target: lastSearchedRepo };
+  if (pushHistory) {
+    syncUrlWithDemo();
+  }
   updateSeoMeta({
-    title: `${lastSearchedRepo.toUpperCase()} // DEMO_TELEMETRY // REPOLOGY`,
-    description: `Explore ${lastSearchedRepo} on Repology: Next generation frontend tooling. Verified tech stack, package manager, and honest setup commands.`,
-    canonicalUrl: `https://repology.vercel.app/?target=${lastSearchedRepo}`,
+    title: `${lastSearchedRepo.toUpperCase()} // OFFLINE_DEMO // REPOLOGY`,
+    description: `Offline demo fixture for ${lastSearchedRepo} on Repology.`,
+    canonicalUrl: 'https://repology.vercel.app/?demo=1',
   });
 
   const appContainer = getAppContainer();
@@ -255,23 +292,27 @@ export function handleLoadDemo() {
  * @param {string} rawInputA
  * @param {string} rawInputB
  */
-export async function handleCompare(rawInputA, rawInputB) {
+export async function handleCompare(rawInputA, rawInputB, { pushHistory = true } = {}) {
   const parsedA = parseRepoUrl(rawInputA);
   const parsedB = parseRepoUrl(rawInputB);
 
   if (!parsedA.ok) {
-    showLanding(parsedA.error);
+    showLanding(parsedA.error, { pushHistory });
     return;
   }
   if (!parsedB.ok) {
-    showLanding(parsedB.error);
+    showLanding(parsedB.error, { pushHistory });
     return;
   }
 
   const nameA = parsedA.data.fullName;
   const nameB = parsedB.data.fullName;
   lastSearchedRepo = nameA;
-  syncUrlWithComparison(nameA, nameB);
+  activeComparePair = { a: nameA, b: nameB };
+  activeView = { kind: 'compare', target: `${nameA}:${nameB}` };
+  if (pushHistory) {
+    syncUrlWithComparison(nameA, nameB);
+  }
 
   updateSeoMeta({
     title: `${nameA.toUpperCase()} VS ${nameB.toUpperCase()} // RADAR_DOGFIGHT`,
@@ -300,16 +341,18 @@ export async function handleCompare(rawInputA, rawInputB) {
   if (!resA.ok) {
     renderErrorState(appContainer, {
       error: resA.error,
-      onRetry: () => handleCompare(nameA, nameB),
+      onRetry: () => handleCompare(nameA, nameB, { pushHistory: false }),
       onReset: () => showLanding(),
+      onLoadDemo: () => handleLoadDemo(),
     });
     return;
   }
   if (!resB.ok) {
     renderErrorState(appContainer, {
       error: resB.error,
-      onRetry: () => handleCompare(nameA, nameB),
+      onRetry: () => handleCompare(nameA, nameB, { pushHistory: false }),
       onReset: () => showLanding(),
+      onLoadDemo: () => handleLoadDemo(),
     });
     return;
   }
@@ -326,17 +369,20 @@ export async function handleCompare(rawInputA, rawInputB) {
   });
 }
 
-export async function handleExplore(rawInput) {
+export async function handleExplore(rawInput, { pushHistory = true } = {}) {
   // 1. Client-side validation before network request (FR-02)
   const parsed = parseRepoUrl(rawInput);
   if (!parsed.ok) {
-    showLanding(parsed.error);
+    showLanding(parsed.error, { pushHistory });
     return;
   }
 
   const { owner, repo, fullName } = parsed.data;
   lastSearchedRepo = fullName;
-  syncUrlWithRepo(fullName);
+  activeComparePair = null;
+  if (pushHistory) {
+    syncUrlWithRepo(fullName);
+  }
 
   // Update initial page title & meta for loading phase
   updateSeoMeta({
@@ -382,10 +428,12 @@ export async function handleExplore(rawInput) {
 
   // 4. Render results or error
   if (!result.ok) {
+    activeView = { kind: 'error', target: fullName };
     renderErrorState(appContainer, {
       error: result.error,
-      onRetry: () => handleExplore(fullName),
+      onRetry: () => handleExplore(fullName, { pushHistory: false }),
       onReset: () => showLanding(),
+      onLoadDemo: () => handleLoadDemo(),
     });
     return;
   }
@@ -405,11 +453,13 @@ export async function handleExplore(rawInput) {
   });
 
   saveRecentRepo(fullName);
+  activeView = { kind: 'repo', target: fullName };
 
   renderResults(appContainer, {
     data: result.data,
     onChangeRepo: () => showLanding(),
     onCompare: (current, vsTarget) => handleCompare(current, vsTarget),
+    signal: abortController.signal,
   });
 }
 
@@ -426,11 +476,22 @@ function setupTokenDialog() {
 
   if (!dialog || !triggerBtn) return;
 
+  let tokenErrorEl = dialog.querySelector('#token-dialog-error');
+  if (!tokenErrorEl) {
+    tokenErrorEl = document.createElement('div');
+    tokenErrorEl.id = 'token-dialog-error';
+    tokenErrorEl.className = 'radar-error';
+    tokenErrorEl.setAttribute('aria-live', 'polite');
+    dialog.querySelector('.modal-body')?.appendChild(tokenErrorEl);
+  }
+
   triggerBtn.addEventListener('click', () => {
     if (tokenInput) {
       tokenInput.value = getEphemeralToken() || '';
     }
-    dialog.showModal();
+    tokenErrorEl.textContent = '';
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
   });
 
   const closeDialog = () => {
@@ -459,10 +520,24 @@ function setupTokenDialog() {
 
   const saveToken = async () => {
     if (tokenInput) {
-      setEphemeralToken(tokenInput.value);
-      closeDialog();
-      await probeInitialRateLimit();
+      const rawVal = tokenInput.value.trim();
+      setEphemeralToken(rawVal);
+      if (rawVal && !getEphemeralToken()) {
+        tokenErrorEl.textContent = '[ERR] Token contains invalid whitespace or control characters.';
+        return;
+      }
+      tokenErrorEl.textContent = '';
+      const probe = await probeInitialRateLimit();
       updateHeaderTelemetry();
+      if (probe.status === 401) {
+        tokenErrorEl.textContent = '[ERR_401] GitHub rejected this token. Check or clear it.';
+        return;
+      }
+      if (!probe.ok && rawVal) {
+        tokenErrorEl.textContent = `[WARN] Token saved in sessionStorage, but quota verification failed (${probe.status ? `HTTP ${probe.status}` : 'network error'}).`;
+        return;
+      }
+      closeDialog();
     }
   };
 
@@ -478,7 +553,8 @@ function setupTokenDialog() {
   clearBtn?.addEventListener('click', async () => {
     clearEphemeralToken();
     if (tokenInput) tokenInput.value = '';
-    dialog.close();
+    tokenErrorEl.textContent = '';
+    closeDialog();
     await probeInitialRateLimit();
     updateHeaderTelemetry();
   });
@@ -504,9 +580,7 @@ function init() {
         const envTab = document.getElementById('tab-env');
         if (envTab) {
           envTab.click();
-          setTimeout(() => {
-            document.getElementById('btn-generate-env')?.click();
-          }, 60);
+          document.getElementById('btn-generate-env')?.click();
         }
       } else if (actionId === 'action-compare') {
         const current = lastSearchedRepo || 'vitejs/vite';
@@ -521,6 +595,8 @@ function init() {
         document.getElementById('btn-export-dossier')?.click();
       } else if (actionId === 'action-badge') {
         document.getElementById('btn-readme-badge')?.click();
+      } else if (actionId === 'action-demo') {
+        handleLoadDemo();
       }
     },
     onExplore: (repo) => {
@@ -568,11 +644,14 @@ function init() {
   // - '1'-'5' to switch tabs in results
   window.addEventListener('keydown', (e) => {
     const dialog = document.getElementById('token-dialog');
-    const isModalOpen = dialog && dialog.open;
+    const paletteDialog = document.getElementById('command-palette-dialog');
+    const isModalOpen = Boolean(dialog?.open);
+    const isPaletteOpen = Boolean(paletteDialog?.open);
+    const isInputFocused =
+      document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA';
 
     if (e.key === 'Escape') {
-      const paletteDialog = document.getElementById('command-palette-dialog');
-      if (paletteDialog && paletteDialog.open) {
+      if (isPaletteOpen) {
         palette.close();
       } else if (isModalOpen) {
         if (typeof dialog.close === 'function') dialog.close();
@@ -590,9 +669,12 @@ function init() {
       palette.open();
     } else if (
       e.key === '/' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
       !isModalOpen &&
-      document.activeElement?.tagName !== 'INPUT' &&
-      document.activeElement?.tagName !== 'TEXTAREA'
+      !isPaletteOpen &&
+      !isInputFocused
     ) {
       e.preventDefault();
       const input = document.getElementById('repo-url-input');
@@ -600,22 +682,26 @@ function init() {
         input.focus();
         input.select();
       } else {
-        showLanding();
+        palette.open();
       }
     } else if (
-      ['1', '2', '3', '4', '5', '6', '7'].includes(e.key) &&
+      ['1', '2', '3', '4', '5', '6', '7', '8'].includes(e.key) &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
       !isModalOpen &&
-      document.activeElement?.tagName !== 'INPUT' &&
-      document.activeElement?.tagName !== 'TEXTAREA'
+      !isPaletteOpen &&
+      !isInputFocused
     ) {
       const tabMap = {
         '1': 'tab-overview',
-        '2': 'tab-files',
+        '2': 'tab-architecture',
         '3': 'tab-setup',
-        '4': 'tab-readme',
-        '5': 'tab-contribute',
-        '6': 'tab-env',
-        '7': 'tab-deps',
+        '4': 'tab-deps',
+        '5': 'tab-env',
+        '6': 'tab-files',
+        '7': 'tab-contribute',
+        '8': 'tab-readme',
       };
       const tabBtn = document.getElementById(tabMap[e.key]);
       if (tabBtn) {
@@ -624,24 +710,36 @@ function init() {
     }
   });
 
-  // Handle browser back/forward navigation
+  // Handle browser back/forward navigation without corrupting history
   window.addEventListener('popstate', () => {
-    const repoFromUrl = getRepoFromUrl();
-    if (!repoFromUrl) {
-      showLanding();
+    const { target, vs, demo } = getRouteFromUrl();
+    if (demo) {
+      handleLoadDemo({ pushHistory: false });
+      return;
+    }
+    if (!target) {
+      showLanding('', { pushHistory: false });
       return;
     }
 
-    if (repoFromUrl !== lastSearchedRepo) {
-      handleExplore(repoFromUrl);
+    if (vs) {
+      handleCompare(target, vs, { pushHistory: false });
+      return;
+    }
+
+    if (
+      activeView.kind !== 'repo' ||
+      target !== activeView.target ||
+      activeComparePair !== null ||
+      !document.getElementById('tab-overview')
+    ) {
+      handleExplore(target, { pushHistory: false });
     } else {
-      // Same repository: switch to the requested tab without reloading
-      const tabHash = (window.location.hash || '').replace(/^#\/?/, '').replace(/^tab-/, '');
-      if (tabHash) {
-        const tabBtn = document.getElementById(`tab-${tabHash}`);
-        if (tabBtn && !tabBtn.classList.contains('active')) {
-          tabBtn.click();
-        }
+      // Same repository currently mounted: switch to the requested tab without reloading
+      const tabHash = (window.location.hash || '').replace(/^#\/?/, '').replace(/^tab-/, '') || 'overview';
+      const tabBtn = document.getElementById(`tab-${tabHash}`);
+      if (tabBtn && !tabBtn.classList.contains('active')) {
+        tabBtn.click();
       }
     }
   });
@@ -654,17 +752,17 @@ function init() {
     .then(() => updateHeaderTelemetry())
     .catch(() => {});
 
-  // Check for initial repository or dual comparison in URL
-  const urlParams = new URLSearchParams(window.location.search);
-  const targetRepo = urlParams.get('target') || urlParams.get('repo');
-  const vsRepo = urlParams.get('vs');
+  // Check for initial demo, repository, or dual comparison in URL (preserving deep-link tab hash)
+  const { target: targetRepo, vs: vsRepo, demo: isDemoRoute } = getRouteFromUrl();
 
-  if (targetRepo && vsRepo) {
-    handleCompare(targetRepo, vsRepo);
+  if (isDemoRoute) {
+    handleLoadDemo({ pushHistory: false });
+  } else if (targetRepo && vsRepo) {
+    handleCompare(targetRepo, vsRepo, { pushHistory: false });
   } else if (targetRepo) {
-    handleExplore(targetRepo);
+    handleExplore(targetRepo, { pushHistory: false });
   } else {
-    showLanding();
+    showLanding('', { pushHistory: false });
   }
 }
 

@@ -156,15 +156,50 @@ export function escapeHtml(value) {
 
 /**
  * Validates that an external URL uses http(s) before embedding into href/src attributes.
+ * Rejects control characters, embedded credentials, and non-HTTP(S) schemes.
  * @param {unknown} rawUrl
  * @param {string} [fallback='#']
  * @returns {string}
  */
 export function sanitizeExternalUrl(rawUrl, fallback = '#') {
   if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+  if (/[\x00-\x1f\x7f]/.test(rawUrl)) return fallback;
   const trimmed = rawUrl.trim();
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+      return fallback;
+    }
+    return parsed.toString();
+  } catch {
+    return fallback;
   }
-  return fallback;
+}
+
+/**
+ * Validates that a CSS color value is a strict hex color before embedding into inline styles.
+ * @param {unknown} color
+ * @param {string} [fallback='#10B981']
+ * @returns {string}
+ */
+export function safeCssColor(color, fallback = '#10B981') {
+  if (typeof color !== 'string') return fallback;
+  const trimmed = color.trim();
+  return /^#[0-9a-f]{3,8}$/i.test(trimmed) ? trimmed : fallback;
+}
+
+/**
+ * URI-encodes each path segment while preserving `/` separators and stripping traversal segments.
+ * @param {string} path
+ * @returns {string}
+ */
+export function encodePathSegments(path = '') {
+  return String(path)
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter((seg) => seg && seg !== '.' && seg !== '..')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
 }

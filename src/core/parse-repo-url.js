@@ -18,9 +18,9 @@
 
 const GITHUB_HOSTS = new Set(['github.com', 'www.github.com']);
 
-// GitHub usernames/orgs: alphanumeric + single hyphens, cannot begin/end with hyphen.
-// Repositories: alphanumeric, hyphens, underscores, dots.
-const OWNER_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?$/;
+// GitHub usernames/orgs: alphanumeric, hyphens, underscores (no dots to prevent domain-spoof shorthands).
+// Repositories: alphanumeric, hyphens, underscores, dots (excluding "." and "..").
+const OWNER_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?$/;
 const REPO_REGEX = /^[a-zA-Z0-9_.-]+$/;
 
 /**
@@ -47,10 +47,18 @@ export function parseRepoUrl(input) {
   let repo = '';
 
   // Check if it's an SSH URL e.g. git@github.com:owner/repo.git
-  if (trimmed.startsWith('git@github.com:')) {
-    const pathPart = trimmed.slice('git@github.com:'.length);
+  const sshMatch = trimmed.match(/^git@([^:]+):(.*)$/i);
+  if (sshMatch) {
+    const sshHost = sshMatch[1].toLowerCase();
+    if (!GITHUB_HOSTS.has(sshHost)) {
+      return {
+        ok: false,
+        error: 'Only public repositories on github.com are supported in this version.',
+      };
+    }
+    const pathPart = sshMatch[2].replace(/[?#].*$/, '');
     const segments = pathPart.split('/').map((s) => s.trim()).filter(Boolean);
-    if (segments.length >= 2) {
+    if (segments.length === 2) {
       owner = segments[0];
       repo = segments[1];
     }
@@ -59,6 +67,20 @@ export function parseRepoUrl(input) {
     try {
       const url = new URL(trimmed.startsWith('//') ? `https:${trimmed}` : trimmed);
       const host = url.hostname.toLowerCase();
+
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return {
+          ok: false,
+          error: 'Only HTTP/HTTPS GitHub URLs or owner/repo shorthand are supported.',
+        };
+      }
+
+      if (url.username || url.password) {
+        return {
+          ok: false,
+          error: 'URLs with embedded credentials are not supported.',
+        };
+      }
 
       if (!GITHUB_HOSTS.has(host)) {
         return {
@@ -84,34 +106,33 @@ export function parseRepoUrl(input) {
         error: 'Enter a valid URL or owner/repo format, such as vitejs/vite.',
       };
     }
-  } else if (trimmed.includes('/') && !trimmed.startsWith('/') && !trimmed.endsWith('/')) {
-    // Candidate for owner/repo or github.com/owner/repo
-    const withoutDomain = trimmed.replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '');
-    const segments = withoutDomain.split('/').map((s) => s.trim()).filter(Boolean);
-
-    if (segments.length >= 2) {
-      owner = segments[0];
-      repo = segments[1];
-    }
   } else if (trimmed.includes('/')) {
-    // Might have trailing slashes
+    // Candidate for owner/repo or github.com/owner/repo (with optional trailing slashes)
     const cleaned = trimmed.replace(/\/+$/, '');
-    const withoutDomain = cleaned.replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '');
-    const segments = withoutDomain.split('/').map((s) => s.trim()).filter(Boolean);
+    const githubPrefixMatch = cleaned.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/(.+)$/i);
+    const segments = (githubPrefixMatch ? githubPrefixMatch[1] : cleaned)
+      .split('/')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-    if (segments.length >= 2) {
+    if (!githubPrefixMatch && segments[0]?.includes('.')) {
+      return {
+        ok: false,
+        error: 'Only public repositories on github.com are supported in this version.',
+      };
+    }
+
+    if (githubPrefixMatch ? segments.length >= 2 : segments.length === 2) {
       owner = segments[0];
       repo = segments[1];
     }
   }
 
-  // Strip trailing .git suffix from repo if present
+  // Strip trailing query/hash characters before .git suffix
+  repo = repo.replace(/[?#].*$/, '');
   if (repo.endsWith('.git')) {
     repo = repo.slice(0, -4);
   }
-
-  // Clean any trailing query/hash characters if entered directly
-  repo = repo.replace(/[?#].*$/, '');
 
   if (!owner || !repo) {
     return {
@@ -120,8 +141,15 @@ export function parseRepoUrl(input) {
     };
   }
 
-  // Validate owner and repo format
-  if (!OWNER_REGEX.test(owner) || !REPO_REGEX.test(repo)) {
+  // Validate owner and repo format and reject path-traversal segments
+  if (
+    owner === '.' ||
+    owner === '..' ||
+    repo === '.' ||
+    repo === '..' ||
+    !OWNER_REGEX.test(owner) ||
+    !REPO_REGEX.test(repo)
+  ) {
     return {
       ok: false,
       error: 'Repository path contains invalid characters. Expected format: owner/repo.',

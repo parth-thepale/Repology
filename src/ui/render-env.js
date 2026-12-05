@@ -5,6 +5,7 @@
  */
 
 import { generateEnvLocalBoilerplate } from '../core/env-decoder.js';
+import { escapeHtml } from '../core/formatters.js';
 
 /**
  * Render the Environment & Secrets Radar into the provided panel container.
@@ -35,12 +36,12 @@ export function renderEnv(container, { envData, owner, repo }) {
   headerBar.innerHTML = `
     <div class="panel-header-left">
       <span class="panel-id-label">MODULE // 06_CONFIG_&_ENVIRONMENT_RADAR</span>
-      <span class="badge-tag">${hasEnvFile ? `[SOURCE: ${fileName}]` : isInferred ? '[SOURCE: INFERRED_FROM_CODE]' : '[NO_CONFIG_FILE]'}</span>
+      <span class="badge-tag">${hasEnvFile ? `[SOURCE: ${escapeHtml(fileName)}]` : isInferred ? '[SOURCE: INFERRED_FROM_CODE]' : '[NO_CONFIG_FILE]'}</span>
       <span class="badge-tag badge-tag-nominal">[VARIABLES: ${totalCount}]</span>
       ${secretCount > 0 ? `<span class="badge-tag badge-tag-critical"><span class="badge-led"></span>${secretCount}_SECRETS_REQUIRED</span>` : ''}
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-7]</span>
+      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
     </div>
   `;
   envConsole.appendChild(headerBar);
@@ -58,8 +59,10 @@ export function renderEnv(container, { envData, owner, repo }) {
     </div>
     <p class="env-action-desc">
       ${hasEnvFile
-        ? `Parsed directly from <code>${fileName}</code>. Generate a zero-friction <code>.env.local</code> configuration file with pre-populated placeholders for your workspace.`
-        : 'No <code>.env.example</code> detected in the root tree. The variables below were scanned from script references and manifests.'}
+        ? `Parsed directly from <code>${escapeHtml(fileName)}</code>. Generate a zero-friction <code>.env.local</code> configuration file with pre-populated placeholders for your workspace.`
+        : entries.length > 0
+        ? 'No <code>.env.example</code> detected in the root tree. The variables below were scanned from script references and manifests.'
+        : 'No <code>.env.example</code> or referenced runtime environment keys were detected in the root manifests or README.'}
     </p>
   `;
   actionCard.appendChild(actionInfo);
@@ -136,26 +139,26 @@ export function renderEnv(container, { envData, owner, repo }) {
       <tbody>
         ${entries
           .map((entry, idx) => {
-            const isSecret = entry.type.isSecret;
+            const isSecret = Boolean(entry.type?.isSecret);
             const displayVal = isSecret && entry.value
               ? '••••••••••••'
               : entry.value
-              ? entry.value
+              ? escapeHtml(entry.value)
               : '<span class="text-muted">&lt;unset&gt;</span>';
 
             return `
               <tr>
                 <td class="env-key-cell">
-                  <code>${entry.key}</code>
+                  <code>${escapeHtml(entry.key)}</code>
                 </td>
                 <td>
-                  <span class="badge-tag ${entry.type.badgeClass}">${entry.type.label}</span>
+                  <span class="badge-tag ${escapeHtml(entry.type?.badgeClass || 'badge-tag')}">${escapeHtml(entry.type?.label || 'CONFIG_STRING')}</span>
                 </td>
                 <td class="env-val-cell">
                   <code>${displayVal}</code>
                 </td>
                 <td class="env-notes-cell">
-                  ${entry.comment || (isSecret ? 'Required authentication secret' : 'Configuration parameter')}
+                  ${escapeHtml(entry.comment || (isSecret ? 'Required authentication secret' : 'Configuration parameter'))}
                 </td>
                 <td style="text-align: right;">
                   <button type="button" class="btn-copy-entry btn btn-secondary btn-sm" data-index="${idx}">

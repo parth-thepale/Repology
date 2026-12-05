@@ -33,12 +33,19 @@ export function renderSetup(container, { guides = [], owner, repo }) {
   `;
   panel.appendChild(header);
 
-  // Safety Callout Strip
+  // Safety Callout & Confidence Legend Strip
   const safetyStrip = document.createElement('div');
   safetyStrip.className = 'safety-strip';
+  safetyStrip.style.flexWrap = 'wrap';
   safetyStrip.innerHTML = `
     <span class="badge-tag badge-tag-nominal">[POLICY]</span>
-    <span>Commands derived strictly from root manifests and lockfiles. Repology never executes, installs, or builds code.</span>
+    <span>Commands derived strictly from repository manifests, lockfiles, and CI workflows. Repology never executes code.</span>
+    <span style="width: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.25rem; font-size: 10px;">
+      <span class="badge-tag badge-tag-nominal">[VERIFIED] Execution-validated</span>
+      <span class="badge-tag badge-tag-nominal">[REPOSITORY-CONFIRMED] Config / script / CI-backed</span>
+      <span class="badge-tag badge-tag-info">[SUGGESTED] Structure-inferred</span>
+      <span class="badge-tag badge-tag-warning">[NOT_VERIFIED] Insufficient evidence / README-only</span>
+    </span>
   `;
   panel.appendChild(safetyStrip);
 
@@ -53,7 +60,7 @@ export function renderSetup(container, { guides = [], owner, repo }) {
     const blockHeader = document.createElement('div');
     blockHeader.className = 'setup-block-header';
 
-    const titleEl = document.createElement('h4');
+    const titleEl = document.createElement('h2');
     titleEl.className = 'setup-block-title';
     titleEl.textContent = guide.title;
     blockHeader.appendChild(titleEl);
@@ -61,6 +68,8 @@ export function renderSetup(container, { guides = [], owner, repo }) {
     // Confidence badge in technical bracketed format
     const confTag = document.createElement('span');
     const confClass =
+      guide.confidence === 'Verified' ||
+      guide.confidence === 'Repository-confirmed' ||
       guide.confidence === 'Detected'
         ? 'badge-tag-nominal'
         : guide.confidence === 'Suggested'
@@ -68,7 +77,7 @@ export function renderSetup(container, { guides = [], owner, repo }) {
         : 'badge-tag-warning';
 
     confTag.className = `badge-tag ${confClass}`;
-    confTag.innerHTML = `<span class="badge-led"></span>[${guide.confidence.toUpperCase().replace(/\s+/g, '_')}]`;
+    confTag.innerHTML = `<span class="badge-led"></span>[${escapeHtml(guide.confidence.toUpperCase().replace(/\s+/g, '_'))}]`;
     blockHeader.appendChild(confTag);
 
     block.appendChild(blockHeader);

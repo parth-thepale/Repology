@@ -33,7 +33,7 @@ export function inferEnvType(key, value = '') {
     upperKey.includes('SECRET') ||
     upperKey.includes('TOKEN') ||
     upperKey.includes('PASSWORD') ||
-    upperKey.includes('PASS') ||
+    /(?:^|_)PASS(?:CODE|PHRASE)?(?:$|_)/.test(upperKey) ||
     upperKey.includes('PRIVATE_KEY') ||
     upperKey.includes('API_KEY') ||
     upperKey.includes('AUTH_KEY') ||
@@ -176,25 +176,40 @@ export function parseEnvFile(rawContent, fileName = '.env.example') {
     }
 
     // Match KEY=VALUE or export KEY=VALUE
-    const match = line.match(/^(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*(.*)$/);
+    const match = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
     if (match) {
       const key = match[1];
+      // Quote-aware parsing: preserve '#' inside '...' or "..."
       let value = match[2].trim();
-
-      // Inline comment detection (e.g. KEY=VAL # comment)
       let inlineComment = '';
-      const inlineCommentIdx = value.indexOf('#');
-      if (inlineCommentIdx !== -1) {
-        inlineComment = value.slice(inlineCommentIdx + 1).trim();
-        value = value.slice(0, inlineCommentIdx).trim();
-      }
+      const firstChar = value[0];
 
-      // Strip surrounding quotes
-      if (
-        (value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))
-      ) {
-        value = value.slice(1, -1);
+      if (firstChar === '"' || firstChar === "'") {
+        let closingIdx = -1;
+        for (let j = 1; j < value.length; j++) {
+          if (value[j] === firstChar && value[j - 1] !== '\\') {
+            closingIdx = j;
+            break;
+          }
+        }
+        if (closingIdx !== -1) {
+          const trailing = value.slice(closingIdx + 1).trim();
+          if (trailing.startsWith('#')) {
+            inlineComment = trailing.slice(1).trim();
+          }
+          value = value.slice(1, closingIdx);
+          if (firstChar === '"') {
+            value = value.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+          }
+        } else {
+          value = value.slice(1);
+        }
+      } else {
+        const inlineCommentIdx = value.indexOf('#');
+        if (inlineCommentIdx !== -1) {
+          inlineComment = value.slice(inlineCommentIdx + 1).trim();
+          value = value.slice(0, inlineCommentIdx).trim();
+        }
       }
 
       const type = inferEnvType(key, value);
@@ -240,7 +255,7 @@ export function extractReferencedEnvKeys(packageJsonContent = '', readmeText = '
     /\$([A-Z0-9_]{3,})/g,
   ];
 
-  const corpus = `${packageJsonContent}\n${readmeText}`;
+  const corpus = `${packageJsonContent || ''}\n${readmeText || ''}`;
 
   for (const re of regexes) {
     let match;
@@ -275,8 +290,9 @@ export function generateEnvLocalBoilerplate(entries = [], repoFullName = '') {
   ].filter(Boolean).join('\n');
 
   const lines = entries.map((e) => {
-    const commentPart = e.comment ? `# ${e.comment}\n` : '';
-    let val = e.value || '';
+    const safeComment = e.comment ? String(e.comment).replace(/[\r\n]+/g, ' ').trim() : '';
+    const commentPart = safeComment ? `# ${safeComment}\n` : '';
+    let val = e.value ? String(e.value).replace(/[\r\n]+/g, ' ') : '';
     if (!val && e.type?.isSecret) {
       val = 'your_secret_key_here';
     } else if (!val && e.type?.typeId === 'url') {

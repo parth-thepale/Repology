@@ -2,191 +2,86 @@
 
 ## 1. Architecture decision
 
-Ship a static single-page application using **Vite + vanilla JavaScript modules + CSS**. The browser calls GitHub's public REST API directly. No server, database, account, AI service, worker, or repository execution is needed for v1.
-
-This minimizes the surface area, deployment time, operational cost, and secrets handling. It also means API requests are unauthenticated and subject to GitHub's rate limits for the user's network IP.
+Repology ships as a static single-page application using **Vite + vanilla JavaScript ES modules + CSS**. The browser communicates directly with GitHub's REST API (`https://api.github.com`) with zero backend server, database, AI API, or code execution environment.
 
 ## 2. System context
 
 ```mermaid
 flowchart LR
-  U[User browser] --> UI[Repology UI]
-  UI --> VAL[URL parser and validator]
-  VAL --> API[GitHub REST API client]
-  API --> G[api.github.com]
+  U[User browser] --> UI[Repology UI Modules]
+  UI --> VAL[parseRepoUrl Validator]
+  VAL --> SVC[Repository Service Orchestrator]
+  SVC --> API[GitHub REST Client + Cache/ETag]
+  API --> G[https://api.github.com]
   G --> API
-  API --> DET[Metadata and setup detection]
-  DET --> UI
-  UI --> GH[GitHub repository pages]
+  API --> ANALYZERS[Detect / Setup / Explainer / Env / Deps]
+  ANALYZERS --> UI
 ```
 
-## 3. Recommended source layout
+## 3. Source layout
 
 ```text
+index.html                         # App shell, SEO JSON-LD, PAT dialog, header telemetry
+vercel.json                        # CSP headers and SPA rewrite rules
 src/
-  main.js                    # App entry and top-level event wiring
+  main.js                          # Routing (?target, ?vs, ?demo=1, #tab), history, PAT dialog, shortcuts
   styles/
-    tokens.css               # CSS variables and theme tokens
-    global.css               # Reset, typography, focus, layout
-    components.css           # Cards, buttons, pills, tabs, states
+    tokens.css                     # Monochrome dark design tokens
+    global.css                     # Reset, structural rails, header, footer
+    components.css                 # Landing, roadmap, architecture, switchboard, tables, modals
   core/
-    parse-repo-url.js        # Pure owner/repo parser and validator
-    detect-project.js        # File-name and manifest signal detection
-    setup-guides.js          # Evidence-labelled setup suggestions
-    formatters.js            # Counts, dates, nullable field handling
+    config.js                      # Centralized brand/config constants
+    parse-repo-url.js              # Pure GitHub URL/shorthand parser & host/scheme validator
+    detect-project.js              # Manifest, lockfile, Docker, CI, doc file detection
+    setup-guides.js                # 4-tier setup commands cross-checked with CI/lockfiles/README
+    repo-explainer.js              # Plain-English mission, contribution path, source architecture & confidence
+    env-decoder.js                 # Quote-aware .env parser, type inference, .env.local generator
+    dependency-scanner.js          # package.json, requirements.txt, pyproject.toml, go.mod, Cargo.toml parser
+    formatters.js                  # escapeHtml, sanitizeExternalUrl, safeCssColor, encodePathSegments
   services/
-    github-api.js            # Fetch wrapper, errors, in-memory cache
-    repository-service.js    # Orchestrates minimal repository requests
+    github-api.js                  # Origin-locked fetch, token-isolated cache, localStorage anon cache, ETag/304, errors
+    repository-service.js          # Analysis orchestrator, private-repo guard, report/comparison generators
+    dossier-generator.js           # Standalone offline HTML dossier export
+    demo-snapshot.js               # Explicit offline demo fixtures (demo mode only)
   ui/
-    render-landing.js
-    render-results.js
-    render-readme.js         # Sanitized Markdown or escaped text
-    render-files.js
-    render-setup.js
-    render-contribute.js
-    render-states.js
-  test/
-    parse-repo-url.test.js
-    detect-project.test.js
-    setup-guides.test.js
-index.html
+    render-landing.js              # Focused initial screen (1 input, 1 example, public-only note)
+    render-results.js              # Telemetry deck, Contribution Path, 8-tab developer journey
+    render-architecture.js         # Source-code-grounded architecture layers, flow & file responsibilities
+    render-setup.js                # Confidence-tiered setup cards & cross-check metadata
+    render-dependencies.js         # Technology signatures, categories & searchable registry
+    render-env.js                  # Environment variable matrix & .env.local copy actions
+    render-files.js                # Filterable file explorer with tree-backed & lazy folder expansion
+    render-contribute.js           # Contributor scorecard, lazy good-first-issue stream & PR checklist
+    render-readme.js               # Lazy-loaded marked + DOMPurify README terminal & TOC
+    render-compare.js              # Side-by-side repository comparison console
+    render-palette.js              # Cmd+K command palette
+    render-states.js               # Actionable error, empty, private-repo, rate-limit, and loading states
+test/                              # Vitest unit, security, UI, and regression suites (jsdom)
 ```
 
-Do not over-abstract a small MVP. These names are a suggested organization; consolidate files if splitting them slows delivery, but keep URL parsing and detection logic testable and separate from DOM rendering.
+## 4. Data flow & GitHub API requests
 
-## 4. Data flow
+1. Validate user input in `parseRepoUrl()` before any network call:
+   - Accepts `owner/repo`, `http(s)://github.com/owner/repo(.git)` (with `/tree/...` or `/blob/...` normalized to repo root), and `git@github.com:owner/repo.git`.
+   - Rejects embedded credentials (`user:pass@`), non-HTTP(S) schemes (`ftp:`, `javascript:`, etc.), non-`github.com` hosts, path traversal (`..`), and missing segments.
+2. Fetch `GET /repos/{owner}/{repo}`.
+   - If `metadata.private === true`, abort immediately with `private-repo` error and do not cache or inspect contents.
+3. Concurrently fetch:
+   - `GET /repos/{owner}/{repo}/contents?ref={default_branch}`
+   - `GET /repos/{owner}/{repo}/readme?ref={default_branch}` (raw text)
+   - `GET /repos/{owner}/{repo}/languages`
+   - `GET /repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1` (used for source architecture and 0-API folder expansion when `!truncated`)
+4. Detect empty repositories (`404` with `"This repository is empty."` or `size === 0` with no entries).
+5. Selectively inspect high-signal files (`package.json` or primary secondary manifest, `.env*` template, up to 1 CI workflow YAML, and up to 1 small entry source file when rate-limit headroom allows).
+6. Lazily load `/repos/{owner}/{repo}/issues?labels=good+first+issue` only when the user opens `07 // CONTRIBUTE` or clicks `FIND_BEGINNER_ISSUES`.
 
-1. Normalize the user input into `{ owner, repo }`.
-2. Reject invalid hosts, paths, empty segments, whitespace-only input, URL fragments, and unsupported routes before network access.
-3. Call `GET /repos/{owner}/{repo}`.
-4. If metadata is available, call `GET /repos/{owner}/{repo}/readme` and `GET /repos/{owner}/{repo}/contents?ref={default_branch}` in a controlled sequence.
-5. Render metadata immediately when possible, then fill README and file sections independently. If a non-critical request fails, retain the sections that succeeded.
-6. Only when the Setup panel is opened, fetch the exact manifest files that were detected in the root listing, such as `package.json` or `requirements.txt`.
-7. Derive setup suggestions from manifest contents and visible signals. Link all source files on GitHub.
-8. The user follows a link to GitHub or copies a suggested command; Repology never executes it.
+## 5. Rate-limit, caching, and demo mode behavior
 
-## 5. GitHub API requests
-
-Use `Accept: application/vnd.github+json` and a documented API version header supported by the implementation. Confirm the current recommended API version during implementation from GitHub's official docs.
-
-| Purpose | Endpoint | When |
-|---|---|---|
-| Repository metadata | `GET /repos/{owner}/{repo}` | Every valid analysis |
-| README | `GET /repos/{owner}/{repo}/readme` | Initial overview; independent fallback |
-| Root listing | `GET /repos/{owner}/{repo}/contents?ref={default_branch}` | Initial overview |
-| Manifest detail | `GET /repos/{owner}/{repo}/contents/{path}?ref={default_branch}` | On-demand when Setup opens |
-| Expanded directory | `GET /repos/{owner}/{repo}/contents/{path}?ref={default_branch}` | P1 only, when a folder expands |
-
-Avoid the GitHub search API in the MVP. It has separate rate-limit behavior and is unnecessary to orient the user in a known repository. Link directly to `https://github.com/{owner}/{repo}/issues`, `/pulls`, and detected files instead of querying them.
-
-### Rate-limit behavior
-
-GitHub documents a primary unauthenticated REST limit of 60 requests per hour per originating IP. A school, campus, office, or mobile carrier network may share the same public IP across many users, so the product can be rate-limited even if one user has made few requests.
-
-- Make only the calls needed for the current view.
-- Cache successful GET responses in memory for the current tab/session.
-- Deduplicate requests to the same endpoint while a request is already in flight.
-- Avoid polling and automatic repeated retries.
-- On HTTP 403/429, inspect `x-ratelimit-remaining`, `x-ratelimit-reset`, and `retry-after` when present; do not retry in a tight loop.
-- Explain that the limit is temporary and is imposed by GitHub, not a user-input error.
-- Do not hide the failure or show fabricated cached-looking results as current data. If showing an in-memory cached result after a refresh fails, label it as cached.
-
-## 6. API client contract
-
-`github-api.js` should export a single typed-by-convention wrapper around `fetch`:
-
-- Inputs: endpoint path from internal builders only; optional request options.
-- Outputs: parsed JSON or raw text for README, plus response metadata needed to show rate-limit state.
-- Errors: normalized objects with `kind` (`not-found`, `rate-limit`, `network`, `forbidden`, `invalid-response`, `unknown`), status, and retry guidance if available.
-- Safety: construct API URLs from validated owner/repo/path segments; never pass arbitrary user URLs to `fetch`.
-- Caching: map of normalized request URL to in-flight promise/result with bounded size for the session. A simple 20-entry FIFO cache is enough; do not build a caching framework.
-- Cancellation: abort stale requests when the user switches to a different repository, if this can be added without complicating the MVP.
-
-## 7. URL parsing rules
-
-Accept:
-
-- `owner/repo`
-- `https://github.com/owner/repo`
-- `https://github.com/owner/repo/`
-- `https://github.com/owner/repo.git`
-
-Reject:
-
-- Any non-GitHub hostname, including look-alike hosts such as `github.com.example.org`.
-- Missing owner or repository.
-- GitHub profile URLs with only one path segment.
-- Arbitrary query/fragment strings if they create ambiguity.
-- Extra route segments unless the implementation deliberately strips a recognized `/tree/{branch}` or `/blob/{branch}/...` path and explains that it will analyze the repository root. Simplest MVP behavior: reject or clearly normalize those paths rather than silently misinterpret them.
-
-The URL parser must be a pure function with unit tests and must not make network requests.
-
-## 8. Project detection
-
-### Initial signals from root filenames
-
-| Signal | Files | What the UI may say |
-|---|---|---|
-| Node / JavaScript / TypeScript | `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, `tsconfig.json` | “Node ecosystem files detected”; identify lockfile/package manager if unambiguous |
-| Python | `pyproject.toml`, `requirements.txt`, `Pipfile`, `poetry.lock`, `uv.lock` | “Python packaging files detected”; identify exact manifest(s) |
-| Go | `go.mod`, `go.sum` | “Go module detected” |
-| Rust | `Cargo.toml`, `Cargo.lock` | “Rust manifest detected” |
-| Java / JVM | `pom.xml`, `build.gradle`, `build.gradle.kts`, `gradlew` | “JVM build files detected” |
-| .NET | `*.sln`, `*.csproj`, `global.json` | “.NET project files detected” |
-| Containers | `Dockerfile`, `compose.yaml`, `docker-compose.yml` | “Container configuration detected” |
-| Documentation | `README*`, `CONTRIBUTING*`, `docs/` | Link to docs/contribution guide when present |
-
-The repository metadata's `language` field is the **primary language reported by GitHub**, not a complete list or guaranteed framework identification. Label it accordingly.
-
-## 9. README rendering and output safety
-
-Option A (best visual result): render Markdown with a maintained Markdown parser such as `marked`, then sanitize the HTML with `DOMPurify` before inserting into the DOM. Do not allow arbitrary embedded scripts, unsafe URLs, forms, iframes, or event handlers. Test a malicious fixture.
-
-Option B (best for the tightest launch): show escaped plain text/preformatted README excerpt and link to the canonical README on GitHub. This is safer and simpler, but less polished.
-
-Do not insert raw README HTML into `innerHTML`. For repository names, descriptions, paths, issues, and manifest values, prefer `textContent` and DOM creation APIs. External links should use HTTPS URLs assembled from validated hostnames and `target="_blank" rel="noopener noreferrer"` when opening a new tab.
-
-## 10. Setup guide contract
-
-Each setup card should contain:
-
-- **Signal found:** exact root file/manifest.
-- **Command:** only if a documented or detected command is available.
-- **Evidence label:** Detected / Suggested / Not verified.
-- **Source link:** link to the file or README section on GitHub.
-- **Caveat:** Repology does not install dependencies or run the command.
-
-For `package.json`, parse only the JSON content and list scripts actually present. Do not assume a `dev`, `start`, or `test` script exists. If multiple lockfiles disagree, state that ambiguity instead of selecting a package manager silently.
-
-## 11. State model
-
-Top-level states:
-
-- `idle`
-- `validating`
-- `loading-metadata`
-- `loading-details`
-- `success`
-- `partial-success`
-- `not-found-or-private`
-- `rate-limited`
-- `network-error`
-- `invalid-input`
-
-The UI should not freeze while waiting. Each result section may also have its own `loading`, `loaded`, `missing`, or `failed` state. Keep the number of states small and visible.
-
-## 12. Deployment
-
-- Build command: `npm run build`.
-- Static output: Vite's `dist/` directory.
-- Vercel should detect the Vite project; verify the build command and output directory from the dashboard or project settings.
-- Do not add environment variables for the public unauthenticated REST API.
-- Test the exact production URL in a private/incognito session and on mobile before sharing it.
-- Keep a rollback option: the previous deploy remains available in the hosting dashboard; do not delete a working deploy until the new one passes smoke tests.
-
-## 13. References
-
-- Repository content and README endpoint: https://docs.github.com/en/rest/repos/contents
-- REST API rate limits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
-- REST API best practices: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
-- Vite on Vercel: https://vercel.com/docs/frameworks/frontend/vite
+- **Unauthenticated default:** 60 requests/hour per IP (`x-ratelimit-*` headers tracked in `sessionRateLimit` and `/rate_limit` probed on boot).
+- **Optional session PAT:** Stored in `sessionStorage` (`repology_ephemeral_pat`), elevating GitHub quota to 5,000/hr.
+- **Token-aware cache isolation:**
+  - In-memory `responseCache` (40 entries, 30m TTL) keys every entry by an internal non-reversible auth scope (`anon` vs `auth_<id>`). Changing or clearing a PAT purges all authenticated memory cache entries.
+  - Persistent `localStorage` (`repology_cache_v2_*`, `<= 120 KB` per entry, max 40 entries) is used **only** for unauthenticated public JSON responses (`!token && !data.private`).
+  - Expired cache entries retaining an `ETag` send `If-None-Match` and handle `304 Not Modified` to refresh TTL with **0 rate-limit cost**.
+- **Request cancellation:** Switching targets aborts prior `AbortController` signals and increments `currentRequestId`.
+- **Explicit Demo Mode:** Static fixture data (`DEMO_SNAPSHOT`, `DEMO_DIRECTORY_CONTENTS`, `DEMO_ISSUES`) is served **only** when explicitly requested (`?demo=1` or explicit demo trigger), never by intercepting live `vitejs/vite` requests.

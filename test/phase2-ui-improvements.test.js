@@ -16,7 +16,7 @@ describe('Phase 2 UI Improvements & Dossier Generator', () => {
     expect(html).toContain('vitejs/vite');
     expect(html).toContain('01 // FUNCTIONALITY_OVERVIEW');
     expect(html).toContain('02 // CODEBASE_ANATOMY & WHERE_TO_START');
-    expect(html).toContain('03 // VERIFIED_SETUP_COMMANDS');
+    expect(html).toContain('03 // SETUP_GUIDANCE');
     expect(html).toContain('04 // ENVIRONMENT_&_CONFIGURATION_PARAMETERS');
     expect(html).toContain('05 // DEPENDENCY_MANIFEST_SNAPSHOT');
   });

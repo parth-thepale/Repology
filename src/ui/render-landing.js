@@ -1,8 +1,7 @@
 /**
  * INDUSTRIAL MODERNIST LANDING CONSOLE
- * High-density blueprint with clear human value proposition:
- * "Every repository has a story. Understand it before you open the code."
- * Supports one-click iconic presets and instant 0ms offline demo mode.
+ * Focused initial screen: concise one-sentence purpose, one primary repository input,
+ * one example repository button, and clear public-only / read-only disclosure.
  */
 
 import { APP_CONFIG } from '../core/config.js';
@@ -14,6 +13,7 @@ import { APP_CONFIG } from '../core/config.js';
  * @param {() => void} [options.onLoadDemo]
  * @param {string} [options.initialValue='']
  * @param {string} [options.initialError='']
+ * @param {string[]} [options.recentRepos=[]]
  */
 export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = '', initialError = '', recentRepos = [] }) {
   container.innerHTML = '';
@@ -25,22 +25,21 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   const blueprintBar = document.createElement('div');
   blueprintBar.className = 'section-blueprint-bar';
   blueprintBar.innerHTML = `
-    <span class="blueprint-eyebrow">00 // REPOSITORY_ORIENTATION_RADAR</span>
-    <span class="blueprint-coords">[SYS_GRID: 1440px / 1px_HAIRLINE]</span>
+    <span class="blueprint-eyebrow">00 // PUBLIC_GITHUB_ORIENTATION</span>
+    <span class="blueprint-coords">[PUBLIC_REPOS_ONLY • READ_ONLY]</span>
   `;
   consoleWrapper.appendChild(blueprintBar);
 
-  // Hero Section
+  // Focused Hero Section
   const heroBlock = document.createElement('section');
   heroBlock.className = 'hero-block';
 
   const metaRow = document.createElement('div');
   metaRow.className = 'hero-header-meta';
   metaRow.innerHTML = `
-    <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>ACTIVE_RECON</span>
-    <span class="badge-tag">[NO_AUTH_REQUIRED]</span>
-    <span class="badge-tag">[READ_ONLY_REST]</span>
-    <span class="badge-tag">[HOTKEY: / FOCUS_PROMPT]</span>
+    <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>PUBLIC_REPOS_ONLY</span>
+    <span class="badge-tag">[NO_SIGN_IN]</span>
+    <span class="badge-tag">[ZERO_CODE_EXECUTION]</span>
   `;
   heroBlock.appendChild(metaRow);
 
@@ -54,7 +53,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   subline.textContent = APP_CONFIG.description;
   heroBlock.appendChild(subline);
 
-  // Radar Input Panel with Corner Brackets
+  // Radar Input Panel
   const radarPanel = document.createElement('div');
   radarPanel.className = 'radar-input-panel';
 
@@ -83,11 +82,11 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   input.name = 'repoUrl';
   input.type = 'text';
   input.className = 'radar-input';
-  input.placeholder = 'owner/repo (e.g. vitejs/vite or full URL)';
+  input.placeholder = 'owner/repo or https://github.com/owner/repo';
   input.value = initialValue;
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.setAttribute('aria-label', 'GitHub Repository URL or owner/repo shorthand');
+  input.setAttribute('aria-label', 'Public GitHub Repository URL or owner/repo shorthand');
 
   const keycapHint = document.createElement('span');
   keycapHint.className = 'input-keycap-hint';
@@ -112,7 +111,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   const inputLabel = document.createElement('label');
   inputLabel.htmlFor = 'repo-url-input';
   inputLabel.className = 'sr-only';
-  inputLabel.textContent = 'GitHub repository URL or owner/repo';
+  inputLabel.textContent = 'Public GitHub repository URL or owner/repo';
 
   prefixBox.appendChild(inputLabel);
   prefixBox.appendChild(promptPrefix);
@@ -122,21 +121,25 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
 
   const submitBtn = document.createElement('button');
   submitBtn.type = 'submit';
+  submitBtn.id = 'btn-explore-repo';
   submitBtn.className = 'btn btn-primary';
   submitBtn.textContent = 'EXPLORE_REPO';
 
+  const exampleBtn = document.createElement('button');
+  exampleBtn.type = 'button';
+  exampleBtn.id = 'btn-example-repo';
+  exampleBtn.className = 'btn btn-secondary';
+  exampleBtn.textContent = 'TRY_EXAMPLE: vitejs/vite';
+  exampleBtn.title = 'Run a live GitHub API analysis on vitejs/vite';
+  exampleBtn.addEventListener('click', () => {
+    input.value = 'vitejs/vite';
+    errorEl.textContent = '';
+    onSubmit('vitejs/vite');
+  });
+
   inputGroup.appendChild(prefixBox);
   inputGroup.appendChild(submitBtn);
-
-  if (onLoadDemo) {
-    const demoBtn = document.createElement('button');
-    demoBtn.type = 'button';
-    demoBtn.className = 'btn btn-secondary';
-    demoBtn.title = 'Load pre-cached telemetry snapshot immediately with 0 API cost';
-    demoBtn.innerHTML = '[LOAD_DEMO // 0ms]';
-    demoBtn.addEventListener('click', onLoadDemo);
-    inputGroup.appendChild(demoBtn);
-  }
+  inputGroup.appendChild(exampleBtn);
 
   const errorEl = document.createElement('div');
   errorEl.className = 'radar-error';
@@ -145,65 +148,41 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
     errorEl.textContent = `[ERR] ${initialError}`;
   }
 
-  const helperNote = document.createElement('div');
-  helperNote.style.fontFamily = 'var(--font-mono)';
-  helperNote.style.fontSize = '11px';
-  helperNote.style.color = 'var(--text-muted)';
-  helperNote.style.marginTop = '0.35rem';
-  helperNote.innerHTML = 'Supports <code>owner/repo</code>, canonical URL, and <code>.git</code> • Public repositories only • Zero code execution';
+  const helperRow = document.createElement('div');
+  helperRow.className = 'landing-helper-row';
+  helperRow.innerHTML =
+    '<span>Supports public GitHub repositories only (<code>owner/repo</code>, HTTPS URL, <code>.git</code>) • Read-only • Zero code execution.</span>';
+
+  if (onLoadDemo) {
+    const demoLink = document.createElement('button');
+    demoLink.type = 'button';
+    demoLink.id = 'btn-offline-demo';
+    demoLink.className = 'landing-inline-demo-btn';
+    demoLink.textContent = 'Offline demo snapshot';
+    demoLink.title = 'Load pre-cached static demo fixture without calling GitHub API';
+    demoLink.addEventListener('click', onLoadDemo);
+    helperRow.appendChild(demoLink);
+  }
 
   form.appendChild(inputGroup);
   form.appendChild(errorEl);
-  form.appendChild(helperNote);
+  form.appendChild(helperRow);
   radarPanel.appendChild(form);
-
-  // Quick-Select Iconic Target Presets
-  const presetsRow = document.createElement('div');
-  presetsRow.className = 'presets-row';
-
-  const presetLabel = document.createElement('span');
-  presetLabel.className = 'presets-label';
-  presetLabel.textContent = 'ICONIC_TARGET_PRESETS:';
-  presetsRow.appendChild(presetLabel);
-
-  const presets = [
-    { label: '[LOAD: vitejs/vite]', repo: 'vitejs/vite' },
-    { label: '[LOAD: vercel/next.js]', repo: 'vercel/next.js' },
-    { label: '[LOAD: facebook/react]', repo: 'facebook/react' },
-    { label: '[LOAD: torvalds/linux]', repo: 'torvalds/linux' },
-    { label: '[LOAD: fastapi/fastapi]', repo: 'fastapi/fastapi' },
-  ];
-
-  presets.forEach((p) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'preset-chip';
-    chip.textContent = p.label;
-    chip.addEventListener('click', () => {
-      input.value = p.repo;
-      errorEl.textContent = '';
-      onSubmit(p.repo);
-    });
-    presetsRow.appendChild(chip);
-  });
-
-  radarPanel.appendChild(presetsRow);
 
   if (recentRepos && recentRepos.length > 0) {
     const recentRow = document.createElement('div');
     recentRow.className = 'presets-row recent-targets-row';
-    recentRow.style.marginTop = '0.4rem';
 
     const recentLabel = document.createElement('span');
     recentLabel.className = 'presets-label';
-    recentLabel.textContent = 'RECENT_INSPECTIONS:';
+    recentLabel.textContent = 'RECENT:';
     recentRow.appendChild(recentLabel);
 
     recentRepos.slice(0, 4).forEach((r) => {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'preset-chip';
-      chip.textContent = `[${r}]`;
+      chip.textContent = r;
       chip.title = `Re-inspect ${r}`;
       chip.addEventListener('click', () => {
         input.value = r;
@@ -215,51 +194,9 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
 
     radarPanel.appendChild(recentRow);
   }
+
   heroBlock.appendChild(radarPanel);
   consoleWrapper.appendChild(heroBlock);
-
-  // Hairline Bento Grid - High-clarity value propositions
-  const bentoGrid = document.createElement('section');
-  bentoGrid.className = 'hairline-grid-4';
-
-  const specs = [
-    {
-      idx: '01 // TECH_STACK',
-      title: 'Language & Manifest Detection',
-      desc: 'Discovers package managers and build tools from root files (npm, cargo, pip, go) rather than guessing from descriptions.',
-    },
-    {
-      idx: '02 // ROOT_TREE',
-      title: 'Navigable File Architecture',
-      desc: 'Instant visual map of repository layout. Expand folders on demand with direct links to GitHub source lines.',
-    },
-    {
-      idx: '03 // SETUP_SIGNALS',
-      title: 'Honest Setup & Run Commands',
-      desc: 'Reads actual package.json scripts and lockfiles. Clearly labels commands as Detected, Suggested, or Not verified.',
-    },
-    {
-      idx: '04 // ENTRY_POINTS',
-      title: 'Contribution Opportunities',
-      desc: 'Jump directly to open issues, beginner-friendly "good first issue" tags, pull requests, and contributing rules.',
-    },
-  ];
-
-  specs.forEach((s, index) => {
-    const cell = document.createElement('article');
-    cell.className = index === 0 ? 'bento-cell bento-cell-primary' : 'bento-cell';
-    cell.innerHTML = `
-      <div class="bento-eyebrow">
-        <span>${s.idx}</span>
-        <span class="badge-led"></span>
-      </div>
-      <h2 class="bento-title">${s.title}</h2>
-      <p class="bento-desc">${s.desc}</p>
-    `;
-    bentoGrid.appendChild(cell);
-  });
-
-  consoleWrapper.appendChild(bentoGrid);
 
   // Form submit handler
   form.addEventListener('submit', (e) => {

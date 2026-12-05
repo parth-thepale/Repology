@@ -106,6 +106,7 @@ export function detectProject(entries = [], primaryLanguage = null) {
   // Check Node lockfiles and detect conflicts
   const nodeLockfiles = [];
   if (fileNames.has('package-lock.json')) nodeLockfiles.push('package-lock.json');
+  else if (fileNames.has('npm-shrinkwrap.json')) nodeLockfiles.push('npm-shrinkwrap.json');
   if (fileNames.has('yarn.lock')) nodeLockfiles.push('yarn.lock');
   if (fileNames.has('pnpm-lock.yaml')) nodeLockfiles.push('pnpm-lock.yaml');
   if (fileNames.has('bun.lockb') || fileNames.has('bun.lock')) {
@@ -149,23 +150,40 @@ export function detectProject(entries = [], primaryLanguage = null) {
     if (!contributingFile && (lower === 'contributing.md' || lower === 'contributing' || lower.startsWith('contributing.'))) {
       contributingFile = actual;
     }
-    if (!licenseFile && (lower === 'license' || lower === 'license.md' || lower === 'licence' || lower.startsWith('license.'))) {
+    if (
+      !licenseFile &&
+      (lower === 'license' || lower === 'licence' || lower.startsWith('license.') || lower.startsWith('licence.'))
+    ) {
       licenseFile = actual;
     }
   }
 
-  const hasDocker =
-    fileNames.has('Dockerfile') ||
-    fileNames.has('Containerfile') ||
-    fileNames.has('compose.yaml') ||
-    fileNames.has('compose.yml') ||
-    fileNames.has('docker-compose.yml') ||
-    fileNames.has('docker-compose.yaml');
+  let hasDocker = false;
+  let dockerFiles = [];
+  for (const [lower, actual] of lowerFileNames.entries()) {
+    if (
+      lower === 'dockerfile' ||
+      lower.startsWith('dockerfile.') ||
+      lower === 'containerfile' ||
+      lower.startsWith('containerfile.') ||
+      lower === 'compose.yaml' ||
+      lower === 'compose.yml' ||
+      lower === 'docker-compose.yml' ||
+      lower === 'docker-compose.yaml' ||
+      /^docker-compose\.[a-z0-9_-]+\.ya?ml$/.test(lower)
+    ) {
+      hasDocker = true;
+      dockerFiles.push(actual);
+    }
+  }
 
   const hasCi =
     fileNames.has('.github') ||
     fileNames.has('.gitlab-ci.yml') ||
     fileNames.has('.circleci') ||
+    fileNames.has('.travis.yml') ||
+    fileNames.has('azure-pipelines.yml') ||
+    fileNames.has('bitbucket-pipelines.yml') ||
     fileNames.has('Jenkinsfile');
 
   // Sort root files: directories first (alphabetical), then files (alphabetical)
@@ -186,6 +204,7 @@ export function detectProject(entries = [], primaryLanguage = null) {
     contributingFile,
     licenseFile,
     hasDocker,
+    dockerFiles,
     hasCi,
     rootFiles: sortedEntries,
   };

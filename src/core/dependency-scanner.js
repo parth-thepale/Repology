@@ -112,77 +112,180 @@ const CATEGORY_MAP = {
 };
 
 /**
- * Scan raw package.json content and return categorized dependencies and metrics.
- * @param {string|object} packageJsonInput
- * @returns {{
- *   hasManifest: boolean,
- *   manifestType: string,
- *   totalCount: number,
- *   prodCount: number,
- *   devCount: number,
- *   peerCount: number,
- *   signatures: {
- *     framework: string|null,
- *     bundler: string|null,
- *     testRunner: string|null,
- *     styling: string|null,
- *   },
- *   categories: Record<string, { label: string, badge: string, packages: Array<{ name: string, version: string, isDev: boolean }> }>,
- *   allDependencies: Array<{ name: string, version: string, type: 'prod'|'dev'|'peer', npmUrl: string }>
- * }}
+ * Parses requirements.txt, go.mod, Cargo.toml, or pyproject.toml dependencies deterministically.
+ * @param {{ requirementsTxt?: string|null, pyprojectToml?: string|null, goMod?: string|null, cargoToml?: string|null }} [extra]
  */
-export function scanDependencies(packageJsonInput) {
-  if (!packageJsonInput) {
-    return {
-      hasManifest: false,
-      manifestType: 'none',
-      totalCount: 0,
-      prodCount: 0,
-      devCount: 0,
-      peerCount: 0,
-      signatures: { framework: null, bundler: null, testRunner: null, styling: null },
-      categories: {},
-      allDependencies: [],
-    };
+export function scanAdditionalManifests(extra = {}) {
+  const deps = [];
+  let manifestType = null;
+
+  if (typeof extra.requirementsTxt === 'string' && extra.requirementsTxt.trim()) {
+    manifestType = 'requirements.txt';
+    for (const rawLine of extra.requirementsTxt.split(/\r?\n/)) {
+      const line = rawLine.split('#')[0].trim();
+      if (!line || line.startsWith('-')) continue;
+      const m = line.match(/^([A-Za-z0-9_.-]+(?:\[[^\]]+\])?)\s*(?:([=<>!~]=?.*))?$/);
+      if (m) {
+        deps.push({
+          name: m[1],
+          version: (m[2] || '*').trim(),
+          type: 'prod',
+          registry: 'pypi.org',
+          npmUrl: `https://pypi.org/project/${encodeURIComponent(m[1].replace(/\[.*\]$/, ''))}/`,
+        });
+      }
+    }
+  } else if (typeof extra.goMod === 'string' && extra.goMod.trim()) {
+    manifestType = 'go.mod';
+    let inRequireBlock = false;
+    for (const rawLine of extra.goMod.split(/\r?\n/)) {
+      const line = rawLine.split('//')[0].trim();
+      if (!line) continue;
+      if (/^require\s*\($/.test(line)) {
+        inRequireBlock = true;
+        continue;
+      }
+      if (inRequireBlock && line === ')') {
+        inRequireBlock = false;
+        continue;
+      }
+      const reqLine = inRequireBlock ? line : line.startsWith('require ') ? line.slice(8).trim() : '';
+      if (!reqLine) continue;
+      const parts = reqLine.split(/\s+/);
+      if (parts.length >= 2) {
+        deps.push({
+          name: parts[0],
+          version: parts[1],
+          type: rawLine.includes('// indirect') ? 'dev' : 'prod',
+          registry: 'pkg.go.dev',
+          npmUrl: `https://pkg.go.dev/${parts[0].split('/').map(encodeURIComponent).join('/')}`,
+        });
+      }
+    }
+  } else if (typeof extra.cargoToml === 'string' && extra.cargoToml.trim()) {
+    manifestType = 'Cargo.toml';
+    let section = '';
+    for (const rawLine of extra.cargoToml.split(/\r?\n/)) {
+      const line = rawLine.split('#')[0].trim();
+      if (!line) continue;
+      const secMatch = line.match(/^\[([^\]]+)\]$/);
+      if (secMatch) {
+        section = secMatch[1].trim();
+        continue;
+      }
+      if (section === 'dependencies' || section === 'dev-dependencies') {
+        const kv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.+)$/);
+        if (kv) {
+          const name = kv[1];
+          const val = kv[2].replace(/^["']|["']$/g, '').trim();
+          const verMatch = val.match(/version\s*=\s*["']([^"']+)["']/);
+          deps.push({
+            name,
+            version: verMatch ? verMatch[1] : val.startsWith('{') ? 'workspace/table' : val,
+            type: section === 'dev-dependencies' ? 'dev' : 'prod',
+            registry: 'crates.io',
+            npmUrl: `https://crates.io/crates/${encodeURIComponent(name)}`,
+          });
+        }
+      }
+    }
+  } else if (typeof extra.pyprojectToml === 'string' && extra.pyprojectToml.trim()) {
+    manifestType = 'pyproject.toml';
+    const depBlockMatch = extra.pyprojectToml.match(/dependencies\s*=\s*\[([\s\S]*?)\]/);
+    if (depBlockMatch) {
+      for (const item of depBlockMatch[1].matchAll(/["']([^"']+)["']/g)) {
+        const spec = item[1].trim();
+        const m = spec.match(/^([A-Za-z0-9_.-]+(?:\[[^\]]+\])?)\s*(.*)$/);
+        if (m) {
+          deps.push({
+            name: m[1],
+            version: (m[2] || '*').trim(),
+            type: 'prod',
+            registry: 'pypi.org',
+            npmUrl: `https://pypi.org/project/${encodeURIComponent(m[1].replace(/\[.*\]$/, ''))}/`,
+          });
+        }
+      }
+    }
   }
 
-  let pkg = {};
+  return { manifestType, deps };
+}
+
+/**
+ * Scan raw package.json content (and optional secondary ecosystem manifests) and return categorized dependencies and metrics.
+ * @param {string|object} packageJsonInput
+ * @param {{ requirementsTxt?: string|null, pyprojectToml?: string|null, goMod?: string|null, cargoToml?: string|null }} [extraManifests]
+ */
+export function scanDependencies(packageJsonInput, extraManifests = {}) {
+  const emptyResult = (manifestType = 'none') => ({
+    hasManifest: false,
+    manifestType,
+    totalCount: 0,
+    prodCount: 0,
+    devCount: 0,
+    peerCount: 0,
+    signatures: { framework: null, bundler: null, testRunner: null, styling: null },
+    categories: {},
+    allDependencies: [],
+  });
+
+  if (!packageJsonInput) {
+    const extra = scanAdditionalManifests(extraManifests);
+    if (extra.manifestType) {
+      const prodCount = extra.deps.filter((d) => d.type === 'prod').length;
+      const devCount = extra.deps.filter((d) => d.type === 'dev').length;
+      return {
+        hasManifest: true,
+        manifestType: extra.manifestType,
+        totalCount: extra.deps.length,
+        prodCount,
+        devCount,
+        peerCount: 0,
+        signatures: { framework: null, bundler: null, testRunner: null, styling: null },
+        categories: {},
+        allDependencies: extra.deps,
+      };
+    }
+    return emptyResult('none');
+  }
+
+  let pkg = null;
   if (typeof packageJsonInput === 'string') {
     try {
       pkg = JSON.parse(packageJsonInput);
     } catch {
-      return {
-        hasManifest: false,
-        manifestType: 'malformed_package.json',
-        totalCount: 0,
-        prodCount: 0,
-        devCount: 0,
-        peerCount: 0,
-        signatures: { framework: null, bundler: null, testRunner: null, styling: null },
-        categories: {},
-        allDependencies: [],
-      };
+      return emptyResult('malformed_package.json');
     }
   } else if (typeof packageJsonInput === 'object') {
     pkg = packageJsonInput;
   }
 
-  const prodDeps = pkg.dependencies || {};
-  const devDeps = pkg.devDependencies || {};
-  const peerDeps = pkg.peerDependencies || {};
+  if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
+    return emptyResult('malformed_package.json');
+  }
+
+  const isPlainObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  const prodDeps = isPlainObj(pkg.dependencies) ? pkg.dependencies : {};
+  const devDeps = isPlainObj(pkg.devDependencies) ? pkg.devDependencies : {};
+  const peerDeps = isPlainObj(pkg.peerDependencies) ? pkg.peerDependencies : {};
+
+  const toNpmUrl = (name) =>
+    `https://www.npmjs.com/package/${String(name).split('/').map(encodeURIComponent).join('/')}`;
+  const formatVer = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : 'declared');
 
   const allList = [];
 
   Object.entries(prodDeps).forEach(([name, version]) => {
-    allList.push({ name, version: String(version), type: 'prod', npmUrl: `https://www.npmjs.com/package/${name}` });
+    allList.push({ name, version: formatVer(version), type: 'prod', registry: 'npmjs.com', npmUrl: toNpmUrl(name) });
   });
 
   Object.entries(devDeps).forEach(([name, version]) => {
-    allList.push({ name, version: String(version), type: 'dev', npmUrl: `https://www.npmjs.com/package/${name}` });
+    allList.push({ name, version: formatVer(version), type: 'dev', registry: 'npmjs.com', npmUrl: toNpmUrl(name) });
   });
 
   Object.entries(peerDeps).forEach(([name, version]) => {
-    allList.push({ name, version: String(version), type: 'peer', npmUrl: `https://www.npmjs.com/package/${name}` });
+    allList.push({ name, version: formatVer(version), type: 'peer', registry: 'npmjs.com', npmUrl: toNpmUrl(name) });
   });
 
   // Categorize
@@ -204,7 +307,7 @@ export function scanDependencies(packageJsonInput) {
   let detectedStyling = null;
 
   Object.entries(allMap).forEach(([name, version]) => {
-    const isDev = Boolean(devDeps[name]);
+    const isDev = Object.hasOwn(devDeps, name);
     const pkgObj = { name, version: String(version), isDev };
 
     let matchedCategory = null;

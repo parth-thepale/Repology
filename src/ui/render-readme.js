@@ -6,7 +6,7 @@
 
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { escapeHtml } from '../core/formatters.js';
+import { escapeHtml, encodePathSegments } from '../core/formatters.js';
 
 marked.setOptions({
   gfm: true,
@@ -21,17 +21,18 @@ function getPurifier() {
     return DOMPurify(window);
   }
   return {
-    sanitize: (html) => html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ''),
+    sanitize: (html) => escapeHtml(html),
   };
 }
 
 export function sanitizeReadmeHtml(rawHtml) {
   const purifier = getPurifier();
   return purifier.sanitize(rawHtml, {
-    FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'textarea', 'button'],
-    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'onchange', 'onsubmit'],
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|#|\/)/i,
+    FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'svg', 'math'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'onchange', 'onsubmit', 'style', 'srcdoc', 'formaction'],
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|#|\/(?!\/))/i,
     ADD_ATTR: ['target', 'rel'],
+    SANITIZE_NAMED_PROPS: true,
   });
 }
 
@@ -41,38 +42,53 @@ export function rewriteRelativeGithubLinks(html, owner, repo, defaultBranch = 'm
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
 
-  const githubBlobBase = `https://github.com/${owner}/${repo}/blob/${defaultBranch}/`;
-  const githubRawBase = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/`;
+  const safeOwner = encodeURIComponent(owner);
+  const safeRepo = encodeURIComponent(repo);
+  const safeBranch = encodePathSegments(defaultBranch || 'main');
+  const githubBlobBase = `https://github.com/${safeOwner}/${safeRepo}/blob/${safeBranch}/`;
+  const githubRawBase = `https://raw.githubusercontent.com/${safeOwner}/${safeRepo}/${safeBranch}/`;
 
   const links = doc.querySelectorAll('a');
   links.forEach((a) => {
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
 
-    const href = a.getAttribute('href');
+    const href = (a.getAttribute('href') || '').trim();
     if (!href) return;
     if (href.startsWith('#')) return;
 
-    if (/^(?:javascript|data|vbscript):/i.test(href)) {
+    const normalizedHref = href.replace(/[\x00-\x20\x7f]+/g, '');
+    if (normalizedHref.startsWith('//') || (/^[a-z][a-z0-9+.-]*:/i.test(normalizedHref) && !/^(?:https?|mailto):/i.test(normalizedHref))) {
       a.removeAttribute('href');
       return;
     }
 
-    if (!href.startsWith('http://') && !href.startsWith('https://') && !href.startsWith('mailto:')) {
+    if (!/^https?:\/\//i.test(href) && !/^mailto:/i.test(href)) {
       const cleanPath = href.replace(/^\.\//, '').replace(/^\/+/, '');
-      a.setAttribute('href', `${githubBlobBase}${cleanPath}`);
+      a.setAttribute('href', `${githubBlobBase}${encodePathSegments(cleanPath)}`);
     }
   });
 
   const images = doc.querySelectorAll('img');
   images.forEach((img) => {
     img.setAttribute('loading', 'lazy');
-    const src = img.getAttribute('src');
+    const src = (img.getAttribute('src') || '').trim();
     if (!src) return;
 
-    if (!src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('data:')) {
+    const normalizedSrc = src.replace(/[\x00-\x20\x7f]+/g, '');
+    if (
+      normalizedSrc.startsWith('//') ||
+      (/^[a-z][a-z0-9+.-]*:/i.test(normalizedSrc) &&
+        !/^https?:/i.test(normalizedSrc) &&
+        !/^data:image\/(?:png|jpe?g|gif|webp);/i.test(normalizedSrc))
+    ) {
+      img.removeAttribute('src');
+      return;
+    }
+
+    if (!/^https?:\/\//i.test(src) && !/^data:/i.test(src)) {
       const cleanPath = src.replace(/^\.\//, '').replace(/^\/+/, '');
-      img.setAttribute('src', `${githubRawBase}${cleanPath}`);
+      img.setAttribute('src', `${githubRawBase}${encodePathSegments(cleanPath)}`);
     }
   });
 
@@ -164,12 +180,12 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
     header.appendChild(actions);
     panel.appendChild(header);
 
-    // Markdown sanitization
+    // Rewrite relative GitHub links before final DOMPurify sanitization
     let sanitizedHtml = '';
     try {
       const rawParsed = marked.parse(readmeText);
-      const clean = sanitizeReadmeHtml(rawParsed);
-      sanitizedHtml = rewriteRelativeGithubLinks(clean, owner, repo, defaultBranch);
+      const rewritten = rewriteRelativeGithubLinks(rawParsed, owner, repo, defaultBranch);
+      sanitizedHtml = sanitizeReadmeHtml(rewritten);
     } catch {
       sanitizedHtml = `<pre class="readme-raw-pre">${escapeHtml(readmeText)}</pre>`;
     }
@@ -190,7 +206,7 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
           e.preventDefault();
           const target = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
             ? panel.querySelector(`[id="${CSS.escape(h.id)}"]`)
-            : document.getElementById(h.id);
+            : null;
           const resolvedTarget = target ||
             Array.from(panel.querySelectorAll('h1, h2, h3')).find((el) => el.textContent.trim() === h.text);
           if (resolvedTarget) {

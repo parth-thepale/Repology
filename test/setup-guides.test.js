@@ -91,7 +91,7 @@ describe('generateSetupGuides', () => {
     expect(scriptGuides.length).toBe(1);
     expect(scriptGuides[0].title).toBe('Run Script: test');
     expect(scriptGuides[0].command).toBe('npm run test');
-    expect(scriptGuides[0].confidence).toBe('Detected');
+    expect(scriptGuides[0].confidence).toBe('Repository-confirmed');
 
     // Confirm no fake dev or start script was invented
     const devGuide = guides.find((g) => g.title === 'Run Script: dev' || g.command === 'npm run dev');

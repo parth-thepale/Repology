@@ -9,6 +9,7 @@
  */
 
 import { safeParsePackageJson } from './setup-guides.js';
+import { encodePathSegments } from './formatters.js';
 
 /**
  * Common directory roles in software engineering repositories.
@@ -348,18 +349,27 @@ export function classifyProjectType({ contents = [], metadata = {}, pkg = null }
  */
 export function identifyEntryPoint({ contents = [], owner, repo, defaultBranch = 'main', pkg = null }) {
   const fileNames = new Set(contents.map((c) => c.name));
-  const baseGithub = `https://github.com/${owner}/${repo}`;
+  const baseGithub = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const branchSeg = encodePathSegments(defaultBranch || 'main');
 
   // 1. package.json main/exports/module
   if (pkg) {
-    const entry = pkg.module || pkg.main || (typeof pkg.exports === 'string' ? pkg.exports : null);
-    if (typeof entry === 'string' && entry) {
-      const clean = entry.replace(/^\.\//, '');
-      return {
-        path: clean,
-        url: `${baseGithub}/blob/${defaultBranch}/${clean}`,
-        reason: 'Exported primary entry point defined in package.json.',
-      };
+    const exportsMain =
+      typeof pkg.exports === 'string'
+        ? pkg.exports
+        : pkg.exports && typeof pkg.exports === 'object' && typeof pkg.exports['.'] === 'string'
+        ? pkg.exports['.']
+        : null;
+    const entry = pkg.module || pkg.main || exportsMain;
+    if (typeof entry === 'string' && entry.trim()) {
+      const clean = entry.trim().replace(/^\.\//, '').replace(/^\/+/, '');
+      if (clean) {
+        return {
+          path: clean,
+          url: `${baseGithub}/blob/${branchSeg}/${encodePathSegments(clean)}`,
+          reason: 'Exported primary entry point defined in package.json.',
+        };
+      }
     }
   }
 
@@ -367,7 +377,7 @@ export function identifyEntryPoint({ contents = [], owner, repo, defaultBranch =
   if (fileNames.has('packages')) {
     return {
       path: 'packages/',
-      url: `${baseGithub}/tree/${defaultBranch}/packages`,
+      url: `${baseGithub}/tree/${branchSeg}/packages`,
       reason: 'Monorepo workspace root containing the core packages and plugins.',
     };
   }
@@ -376,14 +386,14 @@ export function identifyEntryPoint({ contents = [], owner, repo, defaultBranch =
   if (fileNames.has('cmd')) {
     return {
       path: 'cmd/',
-      url: `${baseGithub}/tree/${defaultBranch}/cmd`,
+      url: `${baseGithub}/tree/${branchSeg}/cmd`,
       reason: 'Command entry point directory where main executables are located.',
     };
   }
   if (fileNames.has('main.go')) {
     return {
       path: 'main.go',
-      url: `${baseGithub}/blob/${defaultBranch}/main.go`,
+      url: `${baseGithub}/blob/${branchSeg}/main.go`,
       reason: 'Root binary entry point where the Go runtime initializes.',
     };
   }
@@ -392,7 +402,7 @@ export function identifyEntryPoint({ contents = [], owner, repo, defaultBranch =
   if (fileNames.has('src')) {
     return {
       path: 'src/',
-      url: `${baseGithub}/tree/${defaultBranch}/src`,
+      url: `${baseGithub}/tree/${branchSeg}/src`,
       reason: 'Core source code directory housing implementation modules.',
     };
   }
@@ -401,7 +411,7 @@ export function identifyEntryPoint({ contents = [], owner, repo, defaultBranch =
   if (fileNames.has('lib')) {
     return {
       path: 'lib/',
-      url: `${baseGithub}/tree/${defaultBranch}/lib`,
+      url: `${baseGithub}/tree/${branchSeg}/lib`,
       reason: 'Primary library modules and internal implementations.',
     };
   }
@@ -424,7 +434,7 @@ export function identifyEntryPoint({ contents = [], owner, repo, defaultBranch =
  */
 export function buildDirectoryAnatomy(contents = [], owner, repo, defaultBranch = 'main') {
   const dirs = contents.filter((c) => c.type === 'dir');
-  const baseGithub = `https://github.com/${owner}/${repo}/tree/${defaultBranch}`;
+  const baseGithub = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${encodePathSegments(defaultBranch || 'main')}`;
 
   return dirs.map((d) => {
     const role = DIRECTORY_ROLES[d.name.toLowerCase()] || {
@@ -438,7 +448,7 @@ export function buildDirectoryAnatomy(contents = [], owner, repo, defaultBranch 
       label: role.label,
       purpose: role.purpose,
       badge: `[${role.badge}]`,
-      url: `${baseGithub}/${d.name}`,
+      url: `${baseGithub}/${encodeURIComponent(d.name)}`,
     };
   });
 }
@@ -460,12 +470,334 @@ export function extractDependenciesOverview(pkg = null) {
 }
 
 /**
+ * Extracts imports and top-level symbols from an inspected entry-point source file (read-only static scan).
+ * @param {string | null} sourceText
+ * @param {string} [filePath='']
+ * @returns {{ path: string, imports: string[], exports: string[], lineCount: number } | null}
+ */
+export function inspectEntrySource(sourceText, filePath = '') {
+  if (!sourceText || typeof sourceText !== 'string') return null;
+
+  const imports = new Set();
+  const exports = new Set();
+
+  for (const m of sourceText.matchAll(/import\s+(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g)) {
+    imports.add(m[1]);
+  }
+  for (const m of sourceText.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    imports.add(m[1]);
+  }
+  for (const m of sourceText.matchAll(/^(?:from\s+([A-Za-z0-9_.]+)\s+import|import\s+([A-Za-z0-9_.]+))/gm)) {
+    imports.add(m[1] || m[2]);
+  }
+  for (const m of sourceText.matchAll(/export\s+(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_$]+)/g)) {
+    exports.add(m[1]);
+  }
+  for (const m of sourceText.matchAll(/^(?:def|class|func|pub\s+fn)\s+([A-Za-z0-9_]+)/gm)) {
+    exports.add(m[1]);
+  }
+
+  return {
+    path: filePath,
+    imports: Array.from(imports).slice(0, 12),
+    exports: Array.from(exports).slice(0, 12),
+    lineCount: sourceText.split(/\r?\n/).length,
+  };
+}
+
+/**
+ * Classifies a repository file path into an architectural layer based on observed path conventions.
+ * @param {string} filePath
+ */
+function classifyFileLayer(filePath) {
+  const lower = filePath.toLowerCase();
+  const name = lower.split('/').pop() || lower;
+
+  if (
+    /^(?:src\/)?(?:main|index|app|server|cli)\.(?:js|mjs|ts|tsx|jsx|py|go|rs)$/.test(lower) ||
+    /^cmd\/[^/]+\/main\.go$/.test(lower) ||
+    lower === 'index.html'
+  ) {
+    return { area: 'entry', role: 'Application / runtime entry point' };
+  }
+  if (/^\.github\/workflows\/.+\.ya?ml$/.test(lower) || /^(?:\.gitlab-ci\.yml|jenkinsfile|azure-pipelines\.yml|\.travis\.yml)$/.test(lower)) {
+    return { area: 'ci', role: 'CI/CD automation workflow' };
+  }
+  if (/(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[a-z]+$/.test(lower) || /^(?:vitest|jest|playwright|cypress)\.config\./.test(name)) {
+    return { area: 'tests', role: 'Automated test suite / test harness' };
+  }
+  if (/(?:^|\/)(?:services?|api|clients?|adapters?|integrations?|providers?)(?:\/|$)/.test(lower)) {
+    return { area: 'services', role: 'External services, APIs & integrations' };
+  }
+  if (/(?:^|\/)(?:ui|components?|views?|pages?|screens?|routes?|styles?)(?:\/|$)/.test(lower)) {
+    return { area: 'ui', role: 'User interface, views & rendering' };
+  }
+  if (/(?:^|\/)(?:core|domain|engine|lib|pkg|internal|utils?|helpers?|models?)(?:\/|$)/.test(lower)) {
+    return { area: 'core', role: 'Core business logic & domain modules' };
+  }
+  if (
+    /^(?:package\.json|tsconfig.*\.json|pyproject\.toml|requirements.*\.txt|cargo\.toml|go\.mod|pom\.xml|build\.gradle.*|gemfile|composer\.json|dockerfile.*|containerfile.*|.*compose.*\.ya?ml|vercel\.json|netlify\.toml|makefile|cmakelists\.txt|\.env.*)$/.test(name) ||
+    /\.config\.[a-z0-9]+$/.test(name)
+  ) {
+    return { area: 'config', role: 'Build, dependency, or runtime configuration' };
+  }
+  return null;
+}
+
+/**
+ * Builds a source-code and file-tree grounded architecture overview.
+ */
+export function buildArchitectureOverview({
+  treeEntries = [],
+  treeTruncated = false,
+  contents = [],
+  pkg = null,
+  entryPoint = null,
+  entryInspection = null,
+  ciWorkflow = null,
+  detection = {},
+  readmeText = null,
+  metadata = {},
+  owner = '',
+  repo = '',
+  defaultBranch = 'main',
+  isEmptyRepo = false,
+}) {
+  const safeOwner = encodeURIComponent(owner || '');
+  const safeRepo = encodeURIComponent(repo || '');
+  const branchSeg = encodePathSegments(defaultBranch || 'main');
+  const blobUrl = (p) => `https://github.com/${safeOwner}/${safeRepo}/blob/${branchSeg}/${encodePathSegments(p)}`;
+  const treeUrl = (p) => `https://github.com/${safeOwner}/${safeRepo}/tree/${branchSeg}/${encodePathSegments(p)}`;
+
+  const blobPaths = treeEntries.length > 0
+    ? treeEntries.filter((e) => e.type === 'blob' || e.type === 'file').map((e) => e.path)
+    : contents.filter((e) => e.type !== 'dir').map((e) => e.path || e.name);
+
+  const hasTreeData = treeEntries.length > 0;
+  const hasRootData = contents.length > 0;
+
+  if (isEmptyRepo || (!hasTreeData && !hasRootData)) {
+    return {
+      available: false,
+      treeTruncated: false,
+      limitation: isEmptyRepo
+        ? 'This repository is empty (no commits or files yet), so no source architecture can be inspected.'
+        : 'Repository file tree could not be retrieved from GitHub API; architecture analysis is unavailable.',
+      summary: 'No source tree available to summarize architecture.',
+      entryPoints: [],
+      modules: [],
+      flowSteps: [],
+      fileResponsibilities: [],
+      entryInspection: null,
+      confidenceBreakdown: {
+        directlyObservedInFiles: [],
+        fromGitHubApi: metadata?.full_name ? [`Repository metadata (${metadata.full_name})`] : [],
+        inferredByRepology: [],
+        missingOrUnavailable: ['Repository file tree and source files unavailable'],
+      },
+    };
+  }
+
+  const buckets = {
+    entry: [],
+    core: [],
+    services: [],
+    ui: [],
+    config: [],
+    ci: [],
+    tests: [],
+  };
+
+  for (const filePath of blobPaths) {
+    const classified = classifyFileLayer(filePath);
+    if (classified && buckets[classified.area]) {
+      buckets[classified.area].push({
+        path: filePath,
+        role: classified.role,
+        url: blobUrl(filePath),
+      });
+    }
+  }
+
+  // Include package.json main/module/exports entry if not already in entry bucket
+  if (entryPoint?.path && !entryPoint.path.endsWith('/') && entryPoint.path !== 'README.md') {
+    if (!buckets.entry.some((e) => e.path === entryPoint.path)) {
+      buckets.entry.unshift({
+        path: entryPoint.path,
+        role: entryPoint.reason || 'Declared package entry point',
+        url: entryPoint.url || blobUrl(entryPoint.path),
+      });
+    }
+  }
+
+  const moduleDefs = [
+    { key: 'entry', area: 'Entry Points', badge: '[ENTRY]' },
+    { key: 'core', area: 'Core Business Logic', badge: '[CORE]' },
+    { key: 'services', area: 'Services & Integrations', badge: '[SERVICES]' },
+    { key: 'ui', area: 'UI / Views / Routes', badge: '[INTERFACE]' },
+    { key: 'config', area: 'Configuration & Manifests', badge: '[CONFIG]' },
+    { key: 'ci', area: 'CI/CD Workflows', badge: '[CI_CD]' },
+    { key: 'tests', area: 'Build & Test Systems', badge: '[TESTS]' },
+  ];
+
+  const modules = moduleDefs
+    .filter((m) => buckets[m.key].length > 0)
+    .map((m) => ({
+      area: m.area,
+      badge: m.badge,
+      count: buckets[m.key].length,
+      files: buckets[m.key].slice(0, 8),
+    }));
+
+  // Build simple flow steps based on observed layers
+  const flowSteps = [];
+  if (buckets.entry.length > 0 || entryPoint) {
+    flowSteps.push({
+      step: '01',
+      label: 'Bootstrap / Entry',
+      detail: buckets.entry[0] ? `Starts at ${buckets.entry[0].path}` : `Starts near ${entryPoint.path}`,
+      paths: buckets.entry.slice(0, 2).map((f) => f.path),
+    });
+  }
+  if (buckets.ui.length > 0) {
+    flowSteps.push({
+      step: String(flowSteps.length + 1).padStart(2, '0'),
+      label: 'Interface / Presentation',
+      detail: `${buckets.ui.length} UI or route module(s) handle rendering and user interaction`,
+      paths: buckets.ui.slice(0, 2).map((f) => f.path),
+    });
+  }
+  if (buckets.core.length > 0) {
+    flowSteps.push({
+      step: String(flowSteps.length + 1).padStart(2, '0'),
+      label: 'Core Logic',
+      detail: `${buckets.core.length} core/domain file(s) implement primary processing`,
+      paths: buckets.core.slice(0, 2).map((f) => f.path),
+    });
+  }
+  if (buckets.services.length > 0) {
+    flowSteps.push({
+      step: String(flowSteps.length + 1).padStart(2, '0'),
+      label: 'Services / External I/O',
+      detail: `${buckets.services.length} service/API file(s) manage data fetching or external integrations`,
+      paths: buckets.services.slice(0, 2).map((f) => f.path),
+    });
+  }
+  if (buckets.tests.length > 0 || buckets.ci.length > 0) {
+    flowSteps.push({
+      step: String(flowSteps.length + 1).padStart(2, '0'),
+      label: 'Verification & CI',
+      detail: `${buckets.tests.length} test file(s) and ${buckets.ci.length} CI workflow(s) verify builds`,
+      paths: [...buckets.ci.slice(0, 1), ...buckets.tests.slice(0, 1)].map((f) => f.path),
+    });
+  }
+
+  // Build file responsibility list (prioritized across layers)
+  const fileResponsibilities = [
+    ...buckets.entry.slice(0, 3),
+    ...buckets.core.slice(0, 4),
+    ...buckets.services.slice(0, 3),
+    ...buckets.ui.slice(0, 3),
+    ...buckets.config.slice(0, 3),
+    ...buckets.ci.slice(0, 2),
+    ...buckets.tests.slice(0, 2),
+  ].slice(0, 16);
+
+  // If flat repo without matched layers, include root files honestly
+  if (fileResponsibilities.length === 0) {
+    for (const c of contents.slice(0, 10)) {
+      const p = c.path || c.name;
+      fileResponsibilities.push({
+        path: p,
+        role: c.type === 'dir' ? 'Top-level directory' : 'Repository root file',
+        url: c.type === 'dir' ? treeUrl(p) : blobUrl(p),
+      });
+    }
+  }
+
+  const summaryParts = [];
+  if (buckets.entry.length > 0) summaryParts.push(`Entry point observed at ${buckets.entry[0].path}`);
+  if (buckets.core.length > 0) summaryParts.push(`${buckets.core.length} core logic module(s)`);
+  if (buckets.services.length > 0) summaryParts.push(`${buckets.services.length} service/API file(s)`);
+  if (buckets.ui.length > 0) summaryParts.push(`${buckets.ui.length} UI/view file(s)`);
+  if (buckets.tests.length > 0) summaryParts.push(`${buckets.tests.length} test file(s)`);
+  if (buckets.ci.length > 0) summaryParts.push(`${buckets.ci.length} CI workflow(s)`);
+
+  const summary =
+    summaryParts.length > 0
+      ? `Observed ${hasTreeData ? 'across repository file tree' : 'in root directory'}: ${summaryParts.join(', ')}.`
+      : `Observed ${contents.length} root-level entries without standard src/services/test folder conventions.`;
+
+  let limitation = null;
+  if (!hasTreeData) {
+    limitation = 'Recursive git tree was unavailable; architecture reflects root-level directory contents only.';
+  } else if (treeTruncated) {
+    limitation = 'GitHub truncated the recursive file tree due to repository size; deeper nested modules may be omitted.';
+  } else if (!entryInspection) {
+    limitation = 'Module responsibilities are inferred from observed file paths and manifests; source file contents beyond manifests were not parsed.';
+  }
+
+  // Confidence Breakdown (Priority 3D)
+  const directlyObservedInFiles = [];
+  if (hasRootData) directlyObservedInFiles.push(`Root listing (${contents.length} entries)`);
+  if (hasTreeData) directlyObservedInFiles.push(`File tree (${treeEntries.length} paths${treeTruncated ? ', truncated' : ''})`);
+  if (pkg) directlyObservedInFiles.push('package.json manifest & scripts');
+  if (ciWorkflow?.path) directlyObservedInFiles.push(`CI workflow (${ciWorkflow.path})`);
+  if (entryInspection?.path) directlyObservedInFiles.push(`Entry source (${entryInspection.path}, ${entryInspection.lineCount} lines)`);
+  if (readmeText) directlyObservedInFiles.push(`${detection.readmeFile || 'README.md'} documentation`);
+
+  const fromGitHubApi = [];
+  if (metadata?.language) fromGitHubApi.push(`Primary language: ${metadata.language}`);
+  if (typeof metadata?.stargazers_count === 'number') fromGitHubApi.push('Stars, forks, open issues/PRs count, and push timestamp');
+  if (metadata?.license?.spdx_id) fromGitHubApi.push(`License SPDX: ${metadata.license.spdx_id}`);
+
+  const inferredByRepology = [
+    'Project type classification and top-level directory roles',
+    hasTreeData ? 'Architectural layer grouping from file paths' : 'Entry point heuristic from root files',
+    'Suggested install/build commands from lockfiles and manifests (not executed)',
+  ];
+
+  const missingOrUnavailable = [];
+  if (!readmeText) missingOrUnavailable.push('README file missing or unavailable');
+  if (!detection?.manifests?.length) missingOrUnavailable.push('No recognized package manifest in root');
+  if (!hasTreeData) missingOrUnavailable.push('Nested source tree not available');
+  if (treeTruncated) missingOrUnavailable.push('Recursive tree truncated by GitHub');
+  if (!ciWorkflow?.path) missingOrUnavailable.push('No CI workflow YAML inspected');
+  if (!entryInspection) missingOrUnavailable.push('Source file bodies not statically parsed');
+
+  return {
+    available: true,
+    treeTruncated,
+    limitation,
+    summary,
+    entryPoints: buckets.entry.slice(0, 4),
+    modules,
+    flowSteps,
+    fileResponsibilities,
+    entryInspection,
+    confidenceBreakdown: {
+      directlyObservedInFiles,
+      fromGitHubApi,
+      inferredByRepology,
+      missingOrUnavailable,
+    },
+  };
+}
+
+/**
  * Comprehensive repository functionality and architectural explanation generator.
  * @param {object} params
  * @param {object} params.metadata
  * @param {string | null} params.readmeText
  * @param {import('./detect-project.js').RootFileEntry[]} params.contents
  * @param {string | object | null} [params.packageJsonContent]
+ * @param {Array<{ path: string, type?: string }>} [params.treeEntries]
+ * @param {boolean} [params.treeTruncated]
+ * @param {string | null} [params.entrySourceText]
+ * @param {string | null} [params.entrySourcePath]
+ * @param {{ path: string, content: string } | null} [params.ciWorkflow]
+ * @param {object} [params.detection]
+ * @param {boolean} [params.isEmptyRepo]
  * @param {string} params.owner
  * @param {string} params.repo
  * @param {string} [params.defaultBranch='main']
@@ -476,6 +808,13 @@ export function explainRepository({
   readmeText = null,
   contents = [],
   packageJsonContent = null,
+  treeEntries = [],
+  treeTruncated = false,
+  entrySourceText = null,
+  entrySourcePath = null,
+  ciWorkflow = null,
+  detection = {},
+  isEmptyRepo = false,
   owner = '',
   repo = '',
   defaultBranch = 'main',
@@ -489,6 +828,23 @@ export function explainRepository({
   const entryPoint = identifyEntryPoint({ contents, owner, repo, defaultBranch, pkg });
   const directoryAnatomy = buildDirectoryAnatomy(contents, owner, repo, defaultBranch);
   const { runtimeDeps, devToolchain } = extractDependenciesOverview(pkg);
+  const entryInspection = inspectEntrySource(entrySourceText, entrySourcePath || entryPoint.path);
+  const architecture = buildArchitectureOverview({
+    treeEntries,
+    treeTruncated,
+    contents,
+    pkg,
+    entryPoint,
+    entryInspection,
+    ciWorkflow,
+    detection,
+    readmeText,
+    metadata,
+    owner,
+    repo,
+    defaultBranch,
+    isEmptyRepo,
+  });
 
   return {
     elevatorPitch,
@@ -499,5 +855,6 @@ export function explainRepository({
     directoryAnatomy,
     runtimeDeps,
     devToolchain,
+    architecture,
   };
 }
