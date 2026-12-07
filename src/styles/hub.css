@@ -1,0 +1,958 @@
+/**
+ * Repology Open Source Hub — Shared Layout, States, Cards, Filters & Pagination Styles
+ * Strict isolation rule: EVERY rule (including inside @media) is rooted at `.hub-shell`
+ * so Core Analyzer (`/`) styles remain untouched when linked globally.
+ */
+
+.hub-shell {
+  --hub-pad-x: 1.25rem;
+  --hub-pad-y: 1rem;
+  --hub-grid-gap: 1px;
+  --hub-control-min-h: 38px;
+  --hub-input-font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.hub-shell a:focus-visible,
+.hub-shell button:focus-visible,
+.hub-shell input:focus-visible,
+.hub-shell select:focus-visible,
+.hub-shell [tabindex]:focus-visible {
+  outline: 1px solid var(--border-accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Page Header, Subroute Navigation & Layout Slots
+   ========================================================================== */
+
+.hub-shell .section-blueprint-bar {
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  padding: 0.75rem var(--hub-pad-x);
+  min-width: 0;
+}
+
+.hub-shell .blueprint-eyebrow,
+.hub-shell .blueprint-coords {
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .switchboard-nav {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hub-shell .switch-tab {
+  max-width: 100%;
+}
+
+.hub-shell .hub-page-header {
+  padding: var(--hub-pad-y) var(--hub-pad-x);
+  background-color: #020202;
+  border-bottom: 1px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-page-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-page-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1 1 300px;
+}
+
+.hub-shell .hub-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hub-shell .hub-page-title {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-page-subtitle {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  max-width: 72ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.hub-shell .hub-slot[hidden],
+.hub-shell .hub-slot:empty {
+  display: none;
+}
+
+.hub-shell .hub-slot-toolbar {
+  border-bottom: 1px solid var(--border-default);
+  background-color: var(--bg-surface-1);
+  padding: var(--hub-pad-y) var(--hub-pad-x);
+  min-width: 0;
+}
+
+.hub-shell .hub-slot-banner {
+  border-bottom: 1px solid var(--border-default);
+  min-width: 0;
+}
+
+.hub-shell .hub-slot-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hub-shell .hub-slot-pagination {
+  border-top: 1px solid var(--border-default);
+  background-color: var(--bg-surface-1);
+  padding: 0.85rem var(--hub-pad-x);
+  min-width: 0;
+}
+
+/* Batch 2A Route-Isolation Placeholder Panel inside Content Slot */
+.hub-shell .hub-placeholder-panel {
+  padding: var(--hub-pad-y) var(--hub-pad-x);
+  min-width: 0;
+}
+
+.hub-shell .hub-placeholder-box {
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border-default);
+  padding: 1.25rem;
+  position: relative;
+  max-width: 860px;
+  min-width: 0;
+}
+
+.hub-shell .hub-placeholder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.hub-shell .hub-placeholder-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-placeholder-path strong {
+  color: #FFFFFF;
+}
+
+.hub-shell .hub-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   Reusable States: Loading, Empty, Error, Stale Banner, Rate Limit
+   ========================================================================== */
+
+.hub-shell .hub-state-panel {
+  margin: 1.5rem auto;
+  width: min(680px, calc(100% - (var(--hub-pad-x) * 2)));
+  border: 1px solid var(--border-default);
+  background-color: #030303;
+  padding: 1.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-state-panel--error {
+  border-color: var(--color-critical-border);
+  background-color: #050101;
+}
+
+.hub-shell .hub-state-panel--warning {
+  border-color: var(--color-warning-border);
+  background-color: #060400;
+}
+
+.hub-shell .hub-state-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hub-shell .hub-state-title {
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.03em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-state-desc {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.55;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-state-details {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  background-color: #000000;
+  border: 1px solid var(--border-subtle);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.hub-shell .hub-loading-panel {
+  padding: var(--hub-pad-y) var(--hub-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-loading-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-default);
+  background-color: #030303;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-nominal);
+}
+
+.hub-shell .hub-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-skeleton-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--hub-grid-gap);
+  background-color: var(--border-default);
+  border: 1px solid var(--border-default);
+}
+
+.hub-shell .hub-skeleton-card {
+  background-color: var(--bg-surface-1);
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+@keyframes hub-skeleton-scan {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.hub-shell .hub-skeleton-line {
+  height: 14px;
+  background-color: #111111;
+  border: 1px solid #1C1C1C;
+  animation: hub-skeleton-scan 1.5s linear infinite;
+}
+
+.hub-shell .hub-skeleton-line--title {
+  width: 58%;
+  height: 18px;
+}
+
+.hub-shell .hub-skeleton-line--wide {
+  width: 88%;
+}
+
+.hub-shell .hub-skeleton-line--short {
+  width: 42%;
+}
+
+.hub-shell .hub-banner {
+  padding: 0.65rem var(--hub-pad-x);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+
+.hub-shell .hub-banner--warning {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.hub-shell .hub-banner--info {
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.hub-shell .hub-banner--critical {
+  background-color: var(--color-critical-bg);
+  color: var(--color-critical);
+}
+
+.hub-shell .hub-banner-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.hub-shell .hub-banner-text {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* ==========================================================================
+   Accessible Cards, Lists, Metrics & Chips
+   ========================================================================== */
+
+.hub-shell .hub-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--hub-grid-gap);
+  background-color: var(--border-default);
+  min-width: 0;
+}
+
+.hub-shell .hub-card-list-item {
+  min-width: 0;
+  display: flex;
+  background-color: var(--bg-surface-1);
+}
+
+.hub-shell .hub-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.85rem;
+  width: 100%;
+  min-width: 0;
+  padding: 1.15rem var(--hub-pad-x);
+  background-color: var(--bg-surface-1);
+  border-left: 2px solid transparent;
+  transition: background-color var(--duration-snap) var(--ease-mechanical),
+    border-color var(--duration-snap) var(--ease-mechanical);
+}
+
+.hub-shell .hub-card:hover {
+  background-color: #090909;
+  border-left-color: var(--border-accent);
+}
+
+.hub-shell .hub-card--nominal {
+  border-top: 2px solid var(--color-nominal);
+}
+
+.hub-shell .hub-card--warning {
+  border-top: 2px solid var(--color-warning);
+}
+
+.hub-shell .hub-card--info {
+  border-top: 2px solid var(--color-info);
+}
+
+.hub-shell .hub-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-card-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.hub-shell .hub-card-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 0.65rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-card-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-card-link {
+  color: var(--text-primary);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-card-link:hover {
+  color: #FFFFFF;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hub-shell .hub-card-subtitle {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-card-desc {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-metric-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  margin: 0;
+  padding: 0.6rem 0 0;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.hub-shell .hub-metric-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-metric-label {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+}
+
+.hub-shell .hub-metric-value {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-shell .hub-chip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.hub-shell .hub-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  padding: 0.15rem 0.45rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-swatch-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.hub-shell .hub-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+}
+
+.hub-shell .hub-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* ==========================================================================
+   Filter Controls & Active Filter Chips
+   ========================================================================== */
+
+.hub-shell .hub-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-filter-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-filter-controls {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-field--search {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.hub-shell .hub-field-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.hub-shell .hub-search-box {
+  display: flex;
+  align-items: center;
+  background-color: #000000;
+  border: 1px solid var(--border-strong);
+  min-height: var(--hub-control-min-h);
+  min-width: 0;
+}
+
+.hub-shell .hub-search-box:focus-within {
+  border-color: var(--border-accent);
+}
+
+.hub-shell .hub-search-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: var(--hub-control-min-h);
+  background: transparent;
+  border: none;
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: var(--hub-input-font-size);
+  padding: 0.45rem 0.65rem;
+}
+
+.hub-shell .hub-input-clear {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  min-width: var(--hub-control-min-h);
+  min-height: var(--hub-control-min-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hub-shell .hub-input-clear:hover {
+  color: #FFFFFF;
+}
+
+.hub-shell .hub-input-clear[hidden] {
+  display: none;
+}
+
+.hub-shell .hub-field-hint {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--color-critical);
+  min-height: 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-field-hint[hidden] {
+  display: none;
+}
+
+.hub-shell .hub-select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--hub-control-min-h);
+  background-color: #000000;
+  border: 1px solid var(--border-strong);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: var(--hub-input-font-size);
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-none);
+}
+
+.hub-shell .hub-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--hub-control-min-h);
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border-default);
+  background-color: #030303;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.hub-shell .hub-toggle-input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-nominal);
+  flex-shrink: 0;
+}
+
+.hub-shell .hub-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hub-shell .hub-active-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hub-shell .hub-active-chips[hidden] {
+  display: none;
+}
+
+.hub-shell .hub-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 30px;
+  padding: 0.2rem 0.5rem;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-filter-chip:hover {
+  border-color: var(--border-accent);
+  background-color: var(--bg-surface-hover);
+}
+
+/* ==========================================================================
+   Pagination Controls
+   ========================================================================== */
+
+.hub-shell .hub-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-family: var(--font-mono);
+  min-width: 0;
+}
+
+.hub-shell .hub-pagination-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-pagination-summary {
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-pagination-cap {
+  font-size: var(--text-2xs);
+  color: var(--color-warning);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   Discover Presets, Section Headers & Provenance Disclosures
+   ========================================================================== */
+
+.hub-shell .hub-section-block {
+  padding: var(--hub-pad-y) var(--hub-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-section-block + .hub-section-block {
+  border-top: 1px solid var(--border-default);
+}
+
+.hub-shell .hub-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-section-title {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-section-note {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-provenance-strip {
+  padding: 0.6rem var(--hub-pad-x);
+  border-bottom: 1px solid var(--border-default);
+  background-color: #030303;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.hub-shell .hub-provenance-strip p {
+  margin: 0;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-results-header {
+  padding: 0.75rem var(--hub-pad-x);
+  border-bottom: 1px solid var(--border-default);
+  background-color: #040404;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-results-title {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.05em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (All Selectors Rooted at .hub-shell)
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .hub-shell {
+    --hub-pad-x: 0.85rem;
+    --hub-pad-y: 0.85rem;
+    --hub-control-min-h: var(--touch-target-min, 44px);
+    --hub-input-font-size: 16px;
+  }
+
+  .hub-shell .hub-filter-chip {
+    min-height: var(--touch-target-min, 44px);
+  }
+
+  .hub-shell .hub-filter-actions {
+    width: 100%;
+  }
+
+  .hub-shell .hub-filter-actions .btn {
+    flex: 1 1 140px;
+  }
+
+  .hub-shell .hub-pagination-controls {
+    width: 100%;
+  }
+
+  .hub-shell .hub-pagination-controls .btn {
+    flex: 1 1 120px;
+  }
+}
+
+@media (max-width: 380px) {
+  .hub-shell {
+    --hub-pad-x: 0.75rem;
+  }
+}
+
+@media (min-width: 641px) {
+  .hub-shell .hub-filter-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .hub-shell .hub-card-list--grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hub-shell .hub-skeleton-grid--cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .hub-shell .hub-filter-controls {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-shell .hub-skeleton-line {
+    animation: none;
+  }
+}

@@ -31,7 +31,29 @@ npm run build    # Build static production assets to dist/
 npm run preview  # Preview the production build locally
 ```
 
-No environment variables or backend secrets are required.
+No environment variables or backend secrets are required to run the Core Repository Analyzer under Vite.
+
+### Open Source Hub local setup (Vercel Serverless Functions)
+
+Running only Vite (`npm run dev`) serves the static frontend and Core Analyzer, **not** the Vercel Serverless Functions under `api/` (Vite's SPA fallback does not execute `api/**/*.js` handlers). To test Hub serverless endpoints locally:
+
+1. **Install Vercel CLI globally** (do not add `vercel` to project dependencies):
+   ```bash
+   npm install -g vercel
+   vercel login
+   vercel link
+   ```
+2. **Run the full-stack local dev server** (zero backend tokens or `GITHUB_HUB_TOKEN` required):
+   ```bash
+   vercel dev
+   ```
+
+#### Unauthenticated Hub rate limits & serverless cache limitations
+
+- **Tokenless REST Search:** Hub serverless endpoints (`/api/hub/repos`, `/api/hub/issues`) call GitHub's public REST Search API (`GET /search/repositories`, `GET /search/issues`) without authentication or GraphQL. No server-side token is required or sent.
+- **IP-scoped Search quota & Vercel egress contention:** Unauthenticated GitHub Search is limited to **10 requests/minute per originating IP**. On Vercel, serverless instances sharing a regional egress NAT IP (and potentially neighboring Vercel deployments on shared IPs) contend for that same 10/min GitHub quota.
+- **Instance-local guards (not global):** Server-side L1 caching (`api/_lib/cache.js`) and per-instance IP miss / upstream dispatch guards (`api/_lib/rate-limit.js`, `8 req/min` local REST Search budget) are **instance-local and ephemeral**; they reduce bursts on warm Node.js instances but do **not** enforce globally synchronized quotas or share cache across Vercel regions or instances.
+- **Edge CDN caching & issue enrichment:** Vercel Edge CDN caching (`s-maxage=300` for repos, `s-maxage=120` for issues, with `stale-while-revalidate`) is region/PoP-scoped and mitigates upstream load without inventing a global quota. `/api/hub/issues` uses REST Search alone and performs **no** N+1 `/repos/{owner}/{repo}` hydration, so repository-level enrichment fields (`stargazersCount`, `primaryLanguage`, `pushedAt`, `isArchived`, `licenseSpdx`) remain `null` and `repoCadence` is `'UNKNOWN'`.
 
 ## Architecture, caching & API rate-limit notes
 

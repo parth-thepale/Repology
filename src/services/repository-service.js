@@ -401,8 +401,9 @@ export function generateJsonReport(data) {
  * @param {string} repo
  * @param {(progress: { phase: string, message: string }) => void} [onProgress]
  */
-export async function analyzeRepository(owner, repo, onProgress, { signal } = {}) {
+export async function analyzeRepository(owner, repo, onProgress, { signal, mode = 'full' } = {}) {
   const fetchOpts = signal ? { signal } : {};
+  const isCompareMode = mode === 'compare';
   onProgress?.({ phase: 'metadata', message: 'Fetching repository details from GitHub...' });
 
   // 1. Fetch metadata
@@ -435,49 +436,89 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
   const defaultBranch = metadata.default_branch || 'main';
   const isCacheHit = Boolean(metaRes.isCacheHit);
 
-  onProgress?.({ phase: 'details', message: 'Scanning files, source tree, README, and languages...' });
-
-  // 2. Concurrently fetch root contents, README, languages, and recursive tree
-  const [contentsSettled, readmeSettled, languagesSettled, treeSettled] = await Promise.allSettled([
-    getRepoContents(owner, repo, defaultBranch, '', fetchOpts),
-    getRepoReadme(owner, repo, defaultBranch, fetchOpts),
-    getRepoLanguages(owner, repo, fetchOpts),
-    getRepoTree(owner, repo, defaultBranch, fetchOpts),
-  ]);
+  onProgress?.({
+    phase: 'details',
+    message: isCompareMode ? 'Scanning repository README and root files...' : 'Scanning files, source tree, README, and languages...',
+  });
 
   let contents = [];
   let contentsError = null;
-  if (contentsSettled.status === 'fulfilled' && contentsSettled.value.ok) {
-    contents = Array.isArray(contentsSettled.value.data) ? contentsSettled.value.data : [];
-  } else if (contentsSettled.status === 'fulfilled') {
-    contentsError = contentsSettled.value.error;
-  } else {
-    contentsError = { kind: 'unknown', message: 'Could not load root directory listing.' };
-  }
-
   let readmeText = null;
   let readmeError = null;
-  if (readmeSettled.status === 'fulfilled' && readmeSettled.value.ok) {
-    readmeText = typeof readmeSettled.value.data === 'string' ? readmeSettled.value.data : '';
-  } else if (readmeSettled.status === 'fulfilled') {
-    readmeError = readmeSettled.value.error;
-  } else {
-    readmeError = { kind: 'unknown', message: 'Could not load README.' };
-  }
-
   let languages = {};
-  if (languagesSettled.status === 'fulfilled' && languagesSettled.value.ok) {
-    languages = languagesSettled.value.data || {};
-  }
-
   let treeEntries = [];
   let treeTruncated = false;
-  if (treeSettled.status === 'fulfilled' && treeSettled.value.ok && Array.isArray(treeSettled.value.data?.tree)) {
-    treeEntries = treeSettled.value.data.tree;
-    treeTruncated = Boolean(treeSettled.value.data.truncated);
-    if (contents.length === 0 && treeEntries.length > 0) {
-      contents = resolveChildrenFromTree(treeEntries, '');
-      contentsError = null;
+
+  if (isCompareMode) {
+    // Compare mode only consumes metadata, README overview, root manifest detection, and dependencies.
+    // Skip redundant /git/trees, /languages, .env*, CI workflow, and entry-source fetches.
+    const [contentsSettled, readmeSettled] = await Promise.allSettled([
+      getRepoContents(owner, repo, defaultBranch, '', fetchOpts),
+      getRepoReadme(owner, repo, defaultBranch, fetchOpts),
+    ]);
+
+    if (contentsSettled.status === 'fulfilled' && contentsSettled.value.ok) {
+      contents = Array.isArray(contentsSettled.value.data) ? contentsSettled.value.data : [];
+    } else if (contentsSettled.status === 'fulfilled') {
+      contentsError = contentsSettled.value.error;
+    } else {
+      contentsError = { kind: 'unknown', message: 'Could not load root directory listing.' };
+    }
+
+    if (readmeSettled.status === 'fulfilled' && readmeSettled.value.ok) {
+      readmeText = typeof readmeSettled.value.data === 'string' ? readmeSettled.value.data : '';
+    } else if (readmeSettled.status === 'fulfilled') {
+      readmeError = readmeSettled.value.error;
+    } else {
+      readmeError = { kind: 'unknown', message: 'Could not load README.' };
+    }
+  } else {
+    // 2. Derive root directory entries from the recursive tree when available instead of paying for a duplicate /contents call.
+    const [readmeSettled, languagesSettled, treeSettled] = await Promise.allSettled([
+      getRepoReadme(owner, repo, defaultBranch, fetchOpts),
+      getRepoLanguages(owner, repo, fetchOpts),
+      getRepoTree(owner, repo, defaultBranch, fetchOpts),
+    ]);
+
+    if (readmeSettled.status === 'fulfilled' && readmeSettled.value.ok) {
+      readmeText = typeof readmeSettled.value.data === 'string' ? readmeSettled.value.data : '';
+    } else if (readmeSettled.status === 'fulfilled') {
+      readmeError = readmeSettled.value.error;
+    } else {
+      readmeError = { kind: 'unknown', message: 'Could not load README.' };
+    }
+
+    if (languagesSettled.status === 'fulfilled' && languagesSettled.value.ok) {
+      languages = languagesSettled.value.data || {};
+    }
+
+    let needRootContentsFallback = false;
+    if (treeSettled.status === 'fulfilled' && treeSettled.value.ok && Array.isArray(treeSettled.value.data?.tree)) {
+      treeEntries = treeSettled.value.data.tree;
+      treeTruncated = Boolean(treeSettled.value.data.truncated);
+      if (treeEntries.length > 0 && !treeTruncated) {
+        contents = resolveChildrenFromTree(treeEntries, '');
+      }
+      if (contents.length === 0 && (treeTruncated || metadata.size !== 0)) {
+        needRootContentsFallback = true;
+      }
+    } else if (
+      treeSettled.status === 'fulfilled' &&
+      (treeSettled.value.error?.kind === 'empty-repo' || (metadata.size === 0 && treeSettled.value.error?.status === 409))
+    ) {
+      contentsError = { kind: 'empty-repo', status: treeSettled.value.error?.status || 409, message: 'Empty repository.' };
+    } else if (metadata.size !== 0) {
+      needRootContentsFallback = true;
+    }
+
+    if (needRootContentsFallback && !signal?.aborted) {
+      const contentsRes = await getRepoContents(owner, repo, defaultBranch, '', fetchOpts);
+      if (contentsRes.ok) {
+        contents = Array.isArray(contentsRes.data) ? contentsRes.data : [];
+        contentsError = null;
+      } else {
+        contentsError = contentsRes.error;
+      }
     }
   }
 
@@ -501,12 +542,13 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
   }
 
   const hasQuotaHeadroom = (minRemaining = 4) =>
-    sessionRateLimit.remaining === null || sessionRateLimit.remaining > minRemaining;
+    !sessionRateLimit.isLimited &&
+    (sessionRateLimit.remaining === null || sessionRateLimit.remaining > minRemaining);
 
-  // 4. Inspect package.json (or primary secondary manifest) when present
+  // 4. Inspect package.json (or primary secondary manifest) when present and quota permits
   let packageJsonContent = null;
   let extraManifests = {};
-  if (!isEmptyRepo && detection.manifests.includes('package.json')) {
+  if (!isEmptyRepo && detection.manifests.includes('package.json') && hasQuotaHeadroom(2)) {
     onProgress?.({ phase: 'manifest', message: 'Inspecting package.json for verified scripts...' });
     const pkgRes = await getManifestContent(owner, repo, defaultBranch, 'package.json', fetchOpts);
     if (pkgRes.ok && typeof pkgRes.data === 'string') {
@@ -528,16 +570,16 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
     }
   }
 
-  // 5. Scan for configuration templates (.env.example / .env.sample)
+  // 5. Scan for configuration templates (.env.example / .env.sample) when not in compare mode and quota permits
   let envData = { hasEnvFile: false, fileName: '', entries: [], secretCount: 0, totalCount: 0 };
   const envCandidate = !isEmptyRepo ? contents.find((c) => ENV_FILE_CANDIDATES.includes(c.name)) : null;
-  if (envCandidate) {
+  if (!isCompareMode && envCandidate && hasQuotaHeadroom(4)) {
     onProgress?.({ phase: 'env', message: `Decoding configuration template (${envCandidate.name})...` });
     const envRes = await getManifestContent(owner, repo, defaultBranch, envCandidate.name, fetchOpts);
     if (envRes.ok && typeof envRes.data === 'string') {
       envData = parseEnvFile(envRes.data, envCandidate.name);
     }
-  } else if (!isEmptyRepo) {
+  } else if (!isEmptyRepo && !isCompareMode) {
     const referencedKeys = extractReferencedEnvKeys(packageJsonContent, readmeText);
     if (referencedKeys.length > 0) {
       envData = {
@@ -557,9 +599,9 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
     }
   }
 
-  // 6. Inspect primary CI workflow & entry-point source file (budget-gated)
+  // 6. Inspect primary CI workflow & entry-point source file (budget-gated, skipped in compare mode)
   let ciWorkflow = null;
-  if (!isEmptyRepo && workflowFiles.length > 0 && hasQuotaHeadroom(6)) {
+  if (!isCompareMode && !isEmptyRepo && workflowFiles.length > 0 && hasQuotaHeadroom(6)) {
     const preferredCi = workflowFiles.find((p) => /ci|test|build/i.test(p)) || workflowFiles[0];
     const ciRes = await getManifestContent(owner, repo, defaultBranch, preferredCi, fetchOpts);
     if (ciRes.ok && typeof ciRes.data === 'string') {
@@ -569,7 +611,7 @@ export async function analyzeRepository(owner, repo, onProgress, { signal } = {}
 
   let entrySourceText = null;
   let entrySourcePath = null;
-  if (!isEmptyRepo && hasQuotaHeadroom(8)) {
+  if (!isCompareMode && !isEmptyRepo && hasQuotaHeadroom(8)) {
     const entryCandidate = treeEntries.find(
       (t) =>
         t.type === 'blob' &&

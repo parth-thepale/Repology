@@ -35,6 +35,13 @@ import {
   setEphemeralToken,
   clearEphemeralToken,
   getEphemeralToken,
+  getAuthState,
+  validateEphemeralToken,
+  activateValidatedToken,
+  subscribeRateLimitChange,
+  recheckRateLimitRecovery,
+  pauseRateLimitRecovery,
+  cancelScheduledRateLimitRecovery,
 } from './services/github-api.js';
 import { DEMO_SNAPSHOT } from './services/demo-snapshot.js';
 import { renderLanding } from './ui/render-landing.js';
@@ -42,6 +49,7 @@ import { renderResults } from './ui/render-results.js';
 import { renderCompare } from './ui/render-compare.js';
 import { setupCommandPalette } from './ui/render-palette.js';
 import { renderLoadingSkeleton, renderErrorState } from './ui/render-states.js';
+import { parseHubRoute, isHubPath, mountHubRoute, unmountHub } from './hub/hub-router.js';
 
 const getAppContainer = () => document.getElementById('app');
 
@@ -50,12 +58,62 @@ let lastSearchedRepo = '';
 let activeComparePair = null;
 let activeAbortController = null;
 let activeView = { kind: 'landing', target: '' };
+let coreRateLimitProbed = false;
 
 function cancelActiveRequests() {
   if (activeAbortController) {
     activeAbortController.abort();
     activeAbortController = null;
   }
+}
+
+function isHubRouteActive() {
+  return activeView.kind === 'hub' || isHubPath(window.location.pathname);
+}
+
+function ensureCoreRateLimitProbed() {
+  if (coreRateLimitProbed) return;
+  coreRateLimitProbed = true;
+  probeInitialRateLimit()
+    .then(() => updateHeaderTelemetry())
+    .catch(() => {});
+}
+
+function syncHeaderModeState(mode) {
+  const isHub = mode === 'hub';
+  const analyzerNav = document.getElementById('nav-analyzer');
+  const hubNav = document.getElementById('nav-hub');
+
+  if (analyzerNav) {
+    analyzerNav.classList.toggle('active', !isHub);
+    if (!isHub) analyzerNav.setAttribute('aria-current', 'page');
+    else analyzerNav.removeAttribute('aria-current');
+  }
+
+  if (hubNav) {
+    hubNav.classList.toggle('active', isHub);
+    if (isHub) hubNav.setAttribute('aria-current', 'page');
+    else hubNav.removeAttribute('aria-current');
+  }
+
+  const telemetryBtn = document.getElementById('header-rate-telemetry');
+  if (telemetryBtn) {
+    telemetryBtn.hidden = isHub;
+  }
+
+  const appContainer = getAppContainer();
+  if (appContainer) {
+    appContainer.setAttribute('aria-live', isHub ? 'off' : 'polite');
+  }
+}
+
+function activateCoreSurface({ probeQuota = true } = {}) {
+  unmountHub();
+  syncHeaderModeState('core');
+  if (probeQuota) {
+    ensureCoreRateLimitProbed();
+  }
+  recheckRateLimitRecovery({ resume: true });
 }
 
 /**
@@ -67,13 +125,13 @@ function updateHeaderTelemetry() {
   const tokenBadgeEl = document.getElementById('telemetry-token-status');
 
   if (tokenBadgeEl) {
-    const hasToken = Boolean(getEphemeralToken());
+    const { hasToken, tokenError } = getAuthState();
     const nextText = !hasToken
       ? '[NO_TOKEN]'
-      : sessionRateLimit.tokenError
+      : tokenError
       ? '[TOKEN_ERR_401]'
       : '[TOKEN_5K]';
-    const nextColor = !hasToken ? '' : sessionRateLimit.tokenError ? '#EF4444' : '#10B981';
+    const nextColor = !hasToken ? '' : tokenError ? '#EF4444' : '#10B981';
     if (tokenBadgeEl.textContent !== nextText || tokenBadgeEl.style.color !== nextColor) {
       tokenBadgeEl.textContent = nextText;
       tokenBadgeEl.style.color = nextColor;
@@ -85,19 +143,35 @@ function updateHeaderTelemetry() {
       sessionRateLimit.remaining !== null
         ? `${sessionRateLimit.remaining}/${sessionRateLimit.limit || (sessionRateLimit.hasCustomToken ? 5000 : 60)}`
         : 'READY';
-    if (remainingEl.textContent !== nextText) {
+    const nextColor =
+      sessionRateLimit.remaining === 0
+        ? '#EF4444'
+        : sessionRateLimit.limitType === 'secondary' && sessionRateLimit.isLimited
+          ? '#F59E0B'
+          : '';
+    if (remainingEl.textContent !== nextText || remainingEl.style.color !== nextColor) {
       remainingEl.textContent = nextText;
-      remainingEl.style.color = sessionRateLimit.remaining === 0 ? '#EF4444' : '';
+      remainingEl.style.color = nextColor;
     }
   }
 
   if (resetEl) {
-    const nextText =
-      sessionRateLimit.resetEpoch !== null
-        ? formatResetCountdown(sessionRateLimit.resetEpoch)
-        : sessionRateLimit.hasCustomToken
-          ? '5K/HR'
-          : '60/HR';
+    let nextText;
+    if (sessionRateLimit.limitType === 'secondary' && sessionRateLimit.isLimited) {
+      if (sessionRateLimit.secondaryResetEpoch !== null) {
+        const secCd = formatResetCountdown(sessionRateLimit.secondaryResetEpoch);
+        nextText = secCd === 'READY' ? 'READY' : `RETRY ${secCd}`;
+      } else {
+        nextText = 'COOLDOWN';
+      }
+    } else {
+      nextText =
+        sessionRateLimit.resetEpoch !== null
+          ? formatResetCountdown(sessionRateLimit.resetEpoch)
+          : sessionRateLimit.hasCustomToken
+            ? '5K/HR'
+            : '60/HR';
+    }
     if (resetEl.textContent !== nextText) {
       resetEl.textContent = nextText;
     }
@@ -132,8 +206,17 @@ function getRouteFromUrl() {
 /**
  * Update browser URL query string without page reload.
  */
-function syncUrlWithComparison(repoA, repoB) {
+function buildCoreUrlBase() {
   const currentUrl = new URL(window.location.href);
+  if (isHubPath(currentUrl.pathname)) {
+    currentUrl.pathname = '/';
+    currentUrl.search = '';
+  }
+  return currentUrl;
+}
+
+function syncUrlWithComparison(repoA, repoB) {
+  const currentUrl = buildCoreUrlBase();
   currentUrl.searchParams.set('target', repoA);
   currentUrl.searchParams.set('vs', repoB);
   currentUrl.searchParams.delete('repo');
@@ -143,7 +226,7 @@ function syncUrlWithComparison(repoA, repoB) {
 }
 
 function syncUrlWithDemo() {
-  const currentUrl = new URL(window.location.href);
+  const currentUrl = buildCoreUrlBase();
   currentUrl.searchParams.delete('target');
   currentUrl.searchParams.delete('repo');
   currentUrl.searchParams.delete('vs');
@@ -154,14 +237,20 @@ function syncUrlWithDemo() {
 
 function syncUrlWithRepo(repoFullName, { preserveHash = false } = {}) {
   const currentUrl = new URL(window.location.href);
+  const wasHub = isHubPath(currentUrl.pathname);
   if (repoFullName) {
+    if (wasHub) {
+      currentUrl.pathname = '/';
+      currentUrl.search = '';
+    }
     currentUrl.searchParams.set('target', repoFullName);
     currentUrl.searchParams.delete('repo');
     currentUrl.searchParams.delete('vs');
     currentUrl.searchParams.delete('demo');
     if (!preserveHash) currentUrl.hash = '';
     window.history.pushState({ target: repoFullName }, '', currentUrl.toString());
-  } else if (currentUrl.search || currentUrl.hash) {
+  } else if (wasHub || currentUrl.search || currentUrl.hash) {
+    currentUrl.pathname = wasHub ? '/' : currentUrl.pathname;
     currentUrl.searchParams.delete('target');
     currentUrl.searchParams.delete('repo');
     currentUrl.searchParams.delete('vs');
@@ -222,9 +311,11 @@ export function updateSeoMeta({ title, description, canonicalUrl, ogTitle, ogDes
  */
 export function showLanding(initialError = '', { pushHistory = true } = {}) {
   cancelActiveRequests();
+  pauseRateLimitRecovery();
   currentRequestId++;
   activeComparePair = null;
   activeView = { kind: 'landing', target: '' };
+  activateCoreSurface();
   if (pushHistory) {
     syncUrlWithRepo('');
   }
@@ -259,10 +350,12 @@ export function showLanding(initialError = '', { pushHistory = true } = {}) {
  */
 export function handleLoadDemo({ pushHistory = true } = {}) {
   cancelActiveRequests();
+  pauseRateLimitRecovery();
   currentRequestId++;
   activeComparePair = null;
   lastSearchedRepo = `${DEMO_SNAPSHOT.owner}/${DEMO_SNAPSHOT.repo}`;
   activeView = { kind: 'demo', target: lastSearchedRepo };
+  activateCoreSurface();
   if (pushHistory) {
     syncUrlWithDemo();
   }
@@ -310,6 +403,7 @@ export async function handleCompare(rawInputA, rawInputB, { pushHistory = true }
   lastSearchedRepo = nameA;
   activeComparePair = { a: nameA, b: nameB };
   activeView = { kind: 'compare', target: `${nameA}:${nameB}` };
+  activateCoreSurface();
   if (pushHistory) {
     syncUrlWithComparison(nameA, nameB);
   }
@@ -330,8 +424,8 @@ export async function handleCompare(rawInputA, rawInputB, { pushHistory = true }
   renderLoadingSkeleton(appContainer, `BENCHMARKING DUAL TARGETS: ${nameA} VS ${nameB}...`);
 
   const [resA, resB] = await Promise.all([
-    analyzeRepository(parsedA.data.owner, parsedA.data.repo, undefined, { signal: abortController.signal }),
-    analyzeRepository(parsedB.data.owner, parsedB.data.repo, undefined, { signal: abortController.signal }),
+    analyzeRepository(parsedA.data.owner, parsedA.data.repo, undefined, { signal: abortController.signal, mode: 'compare' }),
+    analyzeRepository(parsedB.data.owner, parsedB.data.repo, undefined, { signal: abortController.signal, mode: 'compare' }),
   ]);
 
   updateHeaderTelemetry();
@@ -380,6 +474,7 @@ export async function handleExplore(rawInput, { pushHistory = true } = {}) {
   const { owner, repo, fullName } = parsed.data;
   lastSearchedRepo = fullName;
   activeComparePair = null;
+  activateCoreSurface();
   if (pushHistory) {
     syncUrlWithRepo(fullName);
   }
@@ -466,7 +561,7 @@ export async function handleExplore(rawInput, { pushHistory = true } = {}) {
 /**
  * Setup PAT Token Dialog Interactions
  */
-function setupTokenDialog() {
+function setupTokenDialog(signal) {
   const dialog = document.getElementById('token-dialog');
   const triggerBtn = document.getElementById('header-rate-telemetry');
   const closeBtn = document.getElementById('btn-close-dialog');
@@ -476,25 +571,100 @@ function setupTokenDialog() {
 
   if (!dialog || !triggerBtn) return;
 
+  const modalBody = dialog.querySelector('.modal-body');
+
+  let tokenStatusEl = dialog.querySelector('#token-dialog-status');
+  if (!tokenStatusEl && modalBody) {
+    tokenStatusEl = document.createElement('div');
+    tokenStatusEl.id = 'token-dialog-status';
+    tokenStatusEl.className = 'badge-tag';
+    tokenStatusEl.setAttribute('aria-live', 'polite');
+    const anchor = modalBody.querySelector('.token-input-wrapper') || tokenInput;
+    if (anchor && anchor.parentElement === modalBody) {
+      modalBody.insertBefore(tokenStatusEl, anchor);
+    } else {
+      modalBody.appendChild(tokenStatusEl);
+    }
+  }
+
   let tokenErrorEl = dialog.querySelector('#token-dialog-error');
   if (!tokenErrorEl) {
     tokenErrorEl = document.createElement('div');
     tokenErrorEl.id = 'token-dialog-error';
     tokenErrorEl.className = 'radar-error';
     tokenErrorEl.setAttribute('aria-live', 'polite');
-    dialog.querySelector('.modal-body')?.appendChild(tokenErrorEl);
+    modalBody?.appendChild(tokenErrorEl);
   }
 
-  triggerBtn.addEventListener('click', () => {
-    if (tokenInput) {
-      tokenInput.value = getEphemeralToken() || '';
+  let isValidating = false;
+  let isClearing = false;
+  let validationAbort = null;
+  let dialogOpSeq = 0;
+
+  const setControlsDisabled = (disabled) => {
+    if (saveBtn) saveBtn.disabled = disabled;
+    if (clearBtn) clearBtn.disabled = disabled;
+    if (tokenInput) tokenInput.readOnly = disabled;
+  };
+
+  const syncDialogStatus = () => {
+    const { hasToken, tokenError, storageError } = getAuthState();
+    if (tokenStatusEl) {
+      if (storageError) {
+        tokenStatusEl.className = 'badge-tag badge-tag-warning';
+        tokenStatusEl.textContent = '[STATUS: SESSION_STORAGE_UNAVAILABLE] Browser storage is blocked or inaccessible.';
+      } else if (hasToken && tokenError) {
+        tokenStatusEl.className = 'badge-tag badge-tag-critical';
+        tokenStatusEl.textContent = '[STATUS: SESSION_TOKEN_REJECTED_401] Enter a replacement PAT or click [CLEAR_TOKEN].';
+      } else if (hasToken) {
+        tokenStatusEl.className = 'badge-tag badge-tag-nominal';
+        tokenStatusEl.textContent = '[STATUS: ACTIVE_SESSION_TOKEN_CONFIGURED] Stored in sessionStorage (hidden). Enter a new PAT to replace it.';
+      } else {
+        tokenStatusEl.className = 'badge-tag';
+        tokenStatusEl.textContent = '[STATUS: NO_TOKEN_CONFIGURED] Using unauthenticated GitHub REST quota (60/hr per IP).';
+      }
     }
-    tokenErrorEl.textContent = '';
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
-  });
+    if (tokenInput) {
+      tokenInput.placeholder = hasToken
+        ? 'Active token in sessionStorage — enter a new PAT to replace'
+        : 'ghp_xxxxxxxxxxxxxxxxxxxx or github_pat_xxxx';
+    }
+  };
+
+  const cancelPendingValidation = () => {
+    dialogOpSeq += 1;
+    if (validationAbort) {
+      validationAbort.abort();
+      validationAbort = null;
+    }
+    isValidating = false;
+    if (!isClearing) {
+      setControlsDisabled(false);
+    }
+  };
+
+  signal?.addEventListener('abort', cancelPendingValidation, { once: true });
+
+  triggerBtn.addEventListener(
+    'click',
+    () => {
+      // Never prefill raw stored PAT into the DOM input
+      if (tokenInput) {
+        tokenInput.value = '';
+      }
+      tokenErrorEl.textContent = '';
+      syncDialogStatus();
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    },
+    { signal }
+  );
 
   const closeDialog = () => {
+    cancelPendingValidation();
+    if (tokenInput) {
+      tokenInput.value = '';
+    }
     if (typeof dialog.close === 'function') {
       dialog.close();
     } else {
@@ -502,62 +672,215 @@ function setupTokenDialog() {
     }
   };
 
-  closeBtn?.addEventListener('click', closeDialog);
+  dialog.addEventListener(
+    'close',
+    () => {
+      cancelPendingValidation();
+      if (tokenInput) {
+        tokenInput.value = '';
+      }
+    },
+    { signal }
+  );
+
+  closeBtn?.addEventListener('click', closeDialog, { signal });
 
   // Light-dismiss backdrop click fallback for browsers without native closedby
-  dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    const isInside =
-      rect.top <= event.clientY &&
-      event.clientY <= rect.top + rect.height &&
-      rect.left <= event.clientX &&
-      event.clientX <= rect.left + rect.width;
-    if (!isInside) {
-      closeDialog();
-    }
-  });
+  dialog.addEventListener(
+    'click',
+    (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const isInside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!isInside) {
+        closeDialog();
+      }
+    },
+    { signal }
+  );
 
   const saveToken = async () => {
-    if (tokenInput) {
-      const rawVal = tokenInput.value.trim();
-      setEphemeralToken(rawVal);
-      if (rawVal && !getEphemeralToken()) {
-        tokenErrorEl.textContent = '[ERR] Token contains invalid whitespace or control characters.';
+    if (!tokenInput || isValidating || isClearing) return;
+
+    const rawVal = tokenInput.value;
+    const formatCheck = validateEphemeralToken(rawVal);
+    if (!formatCheck.ok) {
+      tokenErrorEl.textContent = `[ERR] ${formatCheck.message}`;
+      syncDialogStatus();
+      return;
+    }
+
+    const myOpSeq = ++dialogOpSeq;
+    const abortCtrl = new AbortController();
+    validationAbort = abortCtrl;
+    isValidating = true;
+    setControlsDisabled(true);
+    tokenErrorEl.textContent = '';
+
+    try {
+      const result = await activateValidatedToken(rawVal, {
+        signal: abortCtrl.signal,
+        onBeforeActivate: () => {
+          cancelActiveRequests();
+          currentRequestId++;
+        },
+      });
+
+      if (myOpSeq !== dialogOpSeq) return;
+
+      if (!result.ok) {
+        if (result.reason === 'aborted') return;
+        tokenErrorEl.textContent =
+          result.reason === 'storage-unavailable' ? `[ERR_STORAGE] ${result.message}` : result.message;
+        syncDialogStatus();
+        updateHeaderTelemetry();
         return;
       }
-      tokenErrorEl.textContent = '';
-      const probe = await probeInitialRateLimit();
+
+      tokenInput.value = '';
+      syncDialogStatus();
       updateHeaderTelemetry();
-      if (probe.status === 401) {
-        tokenErrorEl.textContent = '[ERR_401] GitHub rejected this token. Check or clear it.';
-        return;
-      }
-      if (!probe.ok && rawVal) {
-        tokenErrorEl.textContent = `[WARN] Token saved in sessionStorage, but quota verification failed (${probe.status ? `HTTP ${probe.status}` : 'network error'}).`;
-        return;
-      }
       closeDialog();
+    } finally {
+      if (validationAbort === abortCtrl) {
+        validationAbort = null;
+      }
+      if (myOpSeq === dialogOpSeq) {
+        isValidating = false;
+        if (!isClearing) {
+          setControlsDisabled(false);
+        }
+      }
     }
   };
 
-  tokenInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      saveToken();
-    }
-  });
+  tokenInput?.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveToken();
+      }
+    },
+    { signal }
+  );
 
-  saveBtn?.addEventListener('click', saveToken);
+  saveBtn?.addEventListener('click', saveToken, { signal });
 
-  clearBtn?.addEventListener('click', async () => {
-    clearEphemeralToken();
-    if (tokenInput) tokenInput.value = '';
-    tokenErrorEl.textContent = '';
-    closeDialog();
-    await probeInitialRateLimit();
-    updateHeaderTelemetry();
+  clearBtn?.addEventListener(
+    'click',
+    async () => {
+      if (isClearing || isValidating) return;
+
+      isClearing = true;
+      setControlsDisabled(true);
+      cancelActiveRequests();
+      currentRequestId++;
+
+      try {
+        const cleared = clearEphemeralToken();
+        if (!cleared.ok) {
+          tokenErrorEl.textContent = `[ERR_STORAGE] ${cleared.message}`;
+          syncDialogStatus();
+          updateHeaderTelemetry();
+          return;
+        }
+
+        if (tokenInput) tokenInput.value = '';
+        tokenErrorEl.textContent = '';
+        syncDialogStatus();
+        updateHeaderTelemetry();
+        closeDialog();
+        const clearedGen = cleared.generation;
+        await probeInitialRateLimit();
+        if (signal?.aborted || getAuthState().generation !== clearedGen) {
+          return;
+        }
+        updateHeaderTelemetry();
+      } finally {
+        isClearing = false;
+        if (!isValidating) {
+          setControlsDisabled(false);
+        }
+      }
+    },
+    { signal }
+  );
+
+  return {
+    close: closeDialog,
+  };
+}
+
+/**
+ * Transition into the isolated Hub router shell without issuing Core quota probes.
+ * @param {string} [targetUrl='/hub']
+ * @param {{ pushHistory?: boolean, restoreFocus?: boolean }} [options]
+ */
+export function navigateToHub(
+  targetUrl = '/hub',
+  { pushHistory = true, restoreFocus = Boolean(pushHistory) } = {}
+) {
+  const resolved = new URL(targetUrl, window.location.origin);
+  const route = parseHubRoute(resolved.pathname);
+  if (!route) {
+    showLanding('', { pushHistory });
+    return;
+  }
+
+  cancelActiveRequests();
+  pauseRateLimitRecovery();
+  currentRequestId++;
+  activeComparePair = null;
+  activeView = { kind: 'hub', target: route.subroute };
+
+  const nextPathWithSearch = `${route.pathname}${resolved.search}`;
+  const currentPathWithSearch = `${window.location.pathname}${window.location.search}`;
+  if (pushHistory && (nextPathWithSearch !== currentPathWithSearch || window.location.hash)) {
+    window.history.pushState({ hubSubroute: route.subroute }, '', nextPathWithSearch);
+  }
+
+  syncHeaderModeState('hub');
+  updateSeoMeta(route.seo);
+
+  const appContainer = getAppContainer();
+  if (!appContainer) return;
+
+  mountHubRoute(appContainer, route, {
+    search: resolved.search,
+    historyState: window.history.state,
+    restoreFocus,
+    onNavigateHub: (nextPath) => navigateToHub(nextPath, { pushHistory: true }),
+    onNavigateCore: () => showLanding('', { pushHistory: true }),
+    onInspectRepo: (repoFullName) => handleExplore(repoFullName),
+    onSyncHubUrl: (nextUrl, { replace = false, state = null } = {}) => {
+      const target = new URL(nextUrl, window.location.origin);
+      const nextPath = `${target.pathname}${target.search}`;
+      const currPath = `${window.location.pathname}${window.location.search}`;
+      const nextState = { hubSubroute: route.subroute, ...(state || {}) };
+      if (replace) {
+        window.history.replaceState(nextState, '', nextPath);
+      } else if (nextPath !== currPath || window.location.hash) {
+        window.history.pushState(nextState, '', nextPath);
+      }
+    },
   });
+}
+
+/**
+ * Tears down global listeners, timers, and mounted Hub views cleanly.
+ */
+export function teardownApp() {
+  if (typeof globalThis.__repologyMainCleanup === 'function') {
+    globalThis.__repologyMainCleanup();
+  } else {
+    cancelActiveRequests();
+    unmountHub();
+  }
 }
 
 /**
@@ -567,8 +890,12 @@ function init() {
   const appContainer = getAppContainer();
   if (!appContainer) return;
 
+  teardownApp();
+  const listenerAbort = new AbortController();
+  const listenerSignal = listenerAbort.signal;
+
   // Setup Ephemeral Token Dialog
-  setupTokenDialog();
+  const tokenDialogController = setupTokenDialog(listenerSignal);
 
   // Setup Hardware Command Palette
   const palette = setupCommandPalette({
@@ -605,64 +932,127 @@ function init() {
     getCurrentRepo: () => lastSearchedRepo,
   });
 
-  // Brand header logo click returns to landing
+  // Brand header logo and top-level ANALYZER / HUB navigation links
   const brandLink = document.getElementById('brand-home-link');
-  if (brandLink) {
-    brandLink.addEventListener('click', (e) => {
+  brandLink?.addEventListener(
+    'click',
+    (e) => {
       e.preventDefault();
       showLanding();
-    });
-  }
+    },
+    { signal: listenerSignal }
+  );
 
-  // Header quick navigation buttons
-  document.getElementById('header-btn-search')?.addEventListener('click', () => {
-    const input = document.getElementById('repo-url-input');
-    if (input) {
-      input.focus();
-      input.select();
-    } else {
-      palette.open();
+  document.getElementById('nav-analyzer')?.addEventListener(
+    'click',
+    (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      showLanding();
+    },
+    { signal: listenerSignal }
+  );
+
+  document.getElementById('nav-hub')?.addEventListener(
+    'click',
+    (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      navigateToHub('/hub');
+    },
+    { signal: listenerSignal }
+  );
+
+  const handleEscapeAction = ({ allowSelectBypass = true } = {}) => {
+    if (isHubRouteActive()) {
+      if (!allowSelectBypass && document.activeElement?.tagName === 'SELECT') {
+        return;
+      }
+      const currentHub = parseHubRoute(window.location.pathname);
+      if (currentHub && currentHub.subroute !== 'discover') {
+        navigateToHub('/hub');
+      }
+      return;
     }
-  });
 
-  document.getElementById('header-btn-palette')?.addEventListener('click', () => {
-    palette.open();
-  });
-
-  document.getElementById('header-btn-esc')?.addEventListener('click', () => {
-    const exitCompare = document.getElementById('btn-exit-compare');
-    if (exitCompare) {
-      exitCompare.click();
+    const exitCompareBtn = document.getElementById('btn-exit-compare');
+    if (exitCompareBtn) {
+      exitCompareBtn.click();
     } else {
       showLanding();
     }
-  });
+  };
+
+  // Header quick navigation buttons
+  document.getElementById('header-btn-search')?.addEventListener(
+    'click',
+    () => {
+      const input = isHubRouteActive()
+        ? document.getElementById('hub-search-input')
+        : document.getElementById('repo-url-input');
+      if (input) {
+        input.focus();
+        if (typeof input.select === 'function') input.select();
+      } else {
+        palette.open();
+      }
+    },
+    { signal: listenerSignal }
+  );
+
+  document.getElementById('header-btn-palette')?.addEventListener(
+    'click',
+    () => {
+      palette.open();
+    },
+    { signal: listenerSignal }
+  );
+
+  document.getElementById('header-btn-esc')?.addEventListener(
+    'click',
+    () => {
+      const dialog = document.getElementById('token-dialog');
+      const paletteDialog = document.getElementById('command-palette-dialog');
+      if (paletteDialog?.open) {
+        palette.close();
+        return;
+      }
+      if (dialog?.open || dialog?.hasAttribute?.('open')) {
+        if (tokenDialogController) tokenDialogController.close();
+        else if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+        return;
+      }
+      handleEscapeAction({ allowSelectBypass: true });
+    },
+    { signal: listenerSignal }
+  );
 
   // Global Keyboard shortcuts:
-  // - '/' or 'Cmd+K' to focus search
-  // - 'ESC' to return home / close dialog
-  // - '1'-'5' to switch tabs in results
-  window.addEventListener('keydown', (e) => {
+  // - '/' or 'Cmd+K' to focus search / open palette
+  // - 'ESC' to return home / close dialog / step up from Hub subroute
+  // - '1'-'8' to switch tabs in Core Analyzer results
+  const onKeyDown = (e) => {
     const dialog = document.getElementById('token-dialog');
     const paletteDialog = document.getElementById('command-palette-dialog');
-    const isModalOpen = Boolean(dialog?.open);
+    const isModalOpen = Boolean(dialog?.open || dialog?.hasAttribute?.('open'));
     const isPaletteOpen = Boolean(paletteDialog?.open);
+    const activeTag = document.activeElement?.tagName;
     const isInputFocused =
-      document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA';
+      activeTag === 'INPUT' ||
+      activeTag === 'TEXTAREA' ||
+      activeTag === 'SELECT' ||
+      Boolean(document.activeElement?.isContentEditable);
 
     if (e.key === 'Escape') {
       if (isPaletteOpen) {
         palette.close();
       } else if (isModalOpen) {
-        if (typeof dialog.close === 'function') dialog.close();
+        if (tokenDialogController) tokenDialogController.close();
+        else if (typeof dialog.close === 'function') dialog.close();
         else dialog.removeAttribute('open');
       } else {
-        const exitCompareBtn = document.getElementById('btn-exit-compare');
-        if (exitCompareBtn) {
-          exitCompareBtn.click();
-        } else {
-          showLanding();
-        }
+        handleEscapeAction({ allowSelectBypass: false });
       }
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -677,10 +1067,12 @@ function init() {
       !isInputFocused
     ) {
       e.preventDefault();
-      const input = document.getElementById('repo-url-input');
+      const input = isHubRouteActive()
+        ? document.getElementById('hub-search-input')
+        : document.getElementById('repo-url-input');
       if (input) {
         input.focus();
-        input.select();
+        if (typeof input.select === 'function') input.select();
       } else {
         palette.open();
       }
@@ -691,7 +1083,8 @@ function init() {
       !e.altKey &&
       !isModalOpen &&
       !isPaletteOpen &&
-      !isInputFocused
+      !isInputFocused &&
+      !isHubRouteActive()
     ) {
       const tabMap = {
         '1': 'tab-overview',
@@ -708,10 +1101,17 @@ function init() {
         tabBtn.click();
       }
     }
-  });
+  };
+  window.addEventListener('keydown', onKeyDown, { signal: listenerSignal });
 
   // Handle browser back/forward navigation without corrupting history
-  window.addEventListener('popstate', () => {
+  const onPopState = () => {
+    const hubRoute = parseHubRoute(window.location.pathname);
+    if (hubRoute) {
+      navigateToHub(`${hubRoute.pathname}${window.location.search}`, { pushHistory: false });
+      return;
+    }
+
     const { target, vs, demo } = getRouteFromUrl();
     if (demo) {
       handleLoadDemo({ pushHistory: false });
@@ -742,15 +1142,54 @@ function init() {
         tabBtn.click();
       }
     }
+  };
+  window.addEventListener('popstate', onPopState, { signal: listenerSignal });
+
+  // Second-by-second live countdown telemetry ticker (UI text only; no polling fetches)
+  const telemetryInterval = setInterval(updateHeaderTelemetry, 1000);
+
+  const onResumeRecoveryCheck = () => {
+    if (document.visibilityState === 'hidden' || isHubRouteActive()) return;
+    recheckRateLimitRecovery({ resume: true });
+  };
+  window.addEventListener('focus', onResumeRecoveryCheck, { signal: listenerSignal });
+  document.addEventListener('visibilitychange', onResumeRecoveryCheck, { signal: listenerSignal });
+
+  const unsubscribeRateLimit = subscribeRateLimitChange((event) => {
+    if (isHubRouteActive()) return;
+    updateHeaderTelemetry();
+    if (event?.recovered) {
+      const recoveredCard = document.querySelector('#app .radar-telemetry-error[data-rate-limit-error="true"]');
+      recoveredCard?.__onRateLimitRecovered?.(event);
+    }
   });
 
-  // Second-by-second live countdown telemetry ticker
-  setInterval(updateHeaderTelemetry, 1000);
+  const cleanup = () => {
+    listenerAbort.abort();
+    unsubscribeRateLimit();
+    cancelScheduledRateLimitRecovery({ invalidateInFlight: true });
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('popstate', onPopState);
+    window.removeEventListener('focus', onResumeRecoveryCheck);
+    document.removeEventListener('visibilitychange', onResumeRecoveryCheck);
+    clearInterval(telemetryInterval);
+    cancelActiveRequests();
+    unmountHub();
+    if (globalThis.__repologyMainCleanup === cleanup) {
+      globalThis.__repologyMainCleanup = null;
+    }
+  };
+  globalThis.__repologyMainCleanup = cleanup;
 
-  // Proactively probe GitHub rate limit quota on boot
-  probeInitialRateLimit()
-    .then(() => updateHeaderTelemetry())
-    .catch(() => {});
+  // Dispatch Hub routes cleanly before any Core rate-limit probe
+  const initialHubRoute = parseHubRoute(window.location.pathname);
+  if (initialHubRoute) {
+    navigateToHub(`${initialHubRoute.pathname}${window.location.search}`, { pushHistory: false });
+    return;
+  }
+
+  // Proactively probe GitHub rate limit quota on Core Analyzer boot only
+  ensureCoreRateLimitProbed();
 
   // Check for initial demo, repository, or dual comparison in URL (preserving deep-link tab hash)
   const { target: targetRepo, vs: vsRepo, demo: isDemoRoute } = getRouteFromUrl();
@@ -767,7 +1206,7 @@ function init() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('DOMContentLoaded', init, { once: true });
 } else {
   init();
 }

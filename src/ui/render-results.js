@@ -1047,16 +1047,18 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       const box = roadmapSection.querySelector('#roadmap-beginner-issues');
       const statusBox = roadmapSection.querySelector('#roadmap-step3-status');
       const scanBtn = roadmapSection.querySelector('#roadmap-btn-scan-issues');
-      if (scanBtn) scanBtn.style.display = 'none';
-      if (!box) return;
       if (disabled) {
+        if (scanBtn) scanBtn.style.display = 'none';
         if (statusBox) statusBox.textContent = 'GitHub Issues are disabled on this repository.';
         return;
       }
       if (!ok) {
+        if (scanBtn) scanBtn.textContent = 'RETRY_BEGINNER_ISSUES';
         if (statusBox) statusBox.textContent = `Could not fetch beginner issues: ${issuesErr?.message || 'API unavailable'}`;
         return;
       }
+      if (scanBtn) scanBtn.style.display = 'none';
+      if (!box) return;
       if (Array.isArray(loadedIssues) && loadedIssues.length > 0) {
         if (statusBox) statusBox.textContent = `Found ${loadedIssues.length} open issue(s) labeled "good first issue":`;
         box.innerHTML = loadedIssues

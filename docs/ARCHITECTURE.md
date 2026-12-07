@@ -2,7 +2,21 @@
 
 ## 1. Architecture decision
 
-Repology ships as a static single-page application using **Vite + vanilla JavaScript ES modules + CSS**. The browser communicates directly with GitHub's REST API (`https://api.github.com`) with zero backend server, database, AI API, or code execution environment.
+Repology's Core Repository Analyzer ships as a static single-page application using **Vite + vanilla JavaScript ES modules + CSS**. The browser communicates directly with GitHub's REST API (`https://api.github.com`) with zero backend server, database, AI API, or code execution environment.
+
+For Phase 1 Open Source Hub backend (Batch 0 + Batch 1), serverless discovery endpoints live under `api/hub/` (`GET /api/hub/repos`, `GET /api/hub/issues`) and shared utilities live under `api/_lib/` (excluded from Vercel endpoint deployment by the `_` directory prefix and excluded from SPA routing in `vercel.json` via `/((?!api/|api$|assets/|.*\\.[a-zA-Z0-9]+$).*)`). The Core Analyzer remains completely isolated and never routes its traffic through `api/`.
+
+### Batch 0 & Batch 1 Serverless API (`api/`)
+
+- `api/hub/repos.js`: `GET /api/hub/repos` — queries GitHub REST `GET /search/repositories` unauthenticated with enforced `is:public archived:false`, normalized fields, `Repology-estimated` activity cadence (`ACTIVE` / `MODERATE` / `DORMANT` / `UNKNOWN` from `pushedAt`), `5m` fresh / `30m` stale L1 cache, and `s-maxage=300` CDN headers (`stale-while-revalidate=600`).
+- `api/hub/issues.js`: `GET /api/hub/issues` — uses GitHub REST `GET /search/issues` unauthenticated as the sole issue-search backend (`source: 'github-rest-search'`, `rest_page_N` cursors with `startCursor` pointing to `rest_page_(N-1)`, `1,000`-result Search API cap, `graphqlCost: null`). Performs **no** N+1 `/repos/{owner}/{repo}` hydration; repository enrichment fields (`primaryLanguage`, `stargazersCount`, `pushedAt`, `isArchived`, `licenseSpdx`) remain `null`, `repoCadence` is `'UNKNOWN'`, and `categoryLabeling` / `difficultyEstimate` distinguish `GitHub-labeled` vs `Unverified`.
+- `api/_lib/validation.js`: Strict parameter allowlists, quote-aware `sanitizeSearchKeywords()`, trusted `buildRepoSearchQuery()` / `buildIssueSearchQuery()`, UTC day-bucketed cache keys, and `api.github.com` endpoint allowlisting (`/search/repositories`, `/search/issues` only; `/graphql` removed).
+- `api/_lib/cache.js`: Bounded instance-local L1 memory cache (`150` entries max, explicit fresh/stale/expired windows, in-flight coalescing, and `executeCachedDiscoveryRequest()`). Warm `L1_HIT` lookups run before the per-IP miss limiter so cached reads do not consume upstream protection capacity; stale entries are served only on eligible upstream failures/cooldowns (`no-store`). CDN `s-maxage` (`300s` repos / `120s` issues) stays aligned with L1 fresh TTLs to balance freshness against GitHub's 10/min unauthenticated Search cap.
+- `api/_lib/rate-limit.js`: Best-effort per-instance IP miss limiter (`25 req/min/IP`) and bounded upstream REST Search dispatch guard (`8 req/min` per instance, `lowWaterRemaining: 2`), honoring upstream `Retry-After` and `x-ratelimit-reset` without shortening longer upstream cooldowns. **Not** globally synchronized across Vercel regions or instances, and unauthenticated GitHub Search limits (10/min) are IP-scoped across shared Vercel egress NAT IPs.
+- `api/_lib/github.js`: Unauthenticated server-side GitHub REST client (`8s` timeout, max `1` jittered retry on transient `502`/`503`/`504` only when quota and cooldown permit, consuming budget per actual attempt, zero `Authorization` headers or `GITHUB_HUB_TOKEN` dependency).
+- `api/_lib/response.js`: Web Standard `Response` JSON helpers (`export async function GET(request)` contract for Vercel Node.js ESM functions), shared `computeActivityCadence()`, `no-store` error headers, and credential redaction defense-in-depth.
+
+*(Note: Core Analyzer's separate optional browser `sessionStorage` PAT in `src/services/github-api.js` remains unchanged and completely isolated from `api/`.)*
 
 ## 2. System context
 

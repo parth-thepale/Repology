@@ -61,6 +61,46 @@ describe('SEO & Responsive Metadata Verification', () => {
     expect(content).toContain('https://repology.vercel.app/?target=torvalds/linux');
   });
 
+  it('includes canonical Hub routes in sitemap.xml while keeping query-string Hub variants absent and XML valid', () => {
+    const sitemapPath = path.resolve(__dirname, '../public/sitemap.xml');
+    const content = fs.readFileSync(sitemapPath, 'utf-8');
+    const xml = new DOMParser().parseFromString(content, 'application/xml');
+
+    expect(xml.querySelector('parsererror')).toBeNull();
+    expect(xml.documentElement?.tagName).toBe('urlset');
+    expect(xml.documentElement?.namespaceURI).toBe('http://www.sitemaps.org/schemas/sitemap/0.9');
+
+    const locs = [...xml.querySelectorAll('url > loc')].map((el) => el.textContent.trim());
+
+    const expectedCoreUrls = [
+      'https://repology.vercel.app/',
+      'https://repology.vercel.app/?target=vitejs/vite',
+      'https://repology.vercel.app/?target=vercel/next.js',
+      'https://repology.vercel.app/?target=facebook/react',
+      'https://repology.vercel.app/?target=torvalds/linux',
+      'https://repology.vercel.app/?target=fastapi/fastapi',
+    ];
+    for (const url of expectedCoreUrls) {
+      expect(locs).toContain(url);
+    }
+
+    const expectedHubUrls = [
+      'https://repology.vercel.app/hub',
+      'https://repology.vercel.app/hub/repos',
+      'https://repology.vercel.app/hub/issues',
+    ];
+    for (const url of expectedHubUrls) {
+      expect(locs).toContain(url);
+    }
+
+    expect(locs).toHaveLength(expectedCoreUrls.length + expectedHubUrls.length);
+    const hubQueryUrls = locs.filter((raw) => {
+      const parsed = new URL(raw);
+      return parsed.pathname.startsWith('/hub') && (parsed.search !== '' || parsed.hash !== '');
+    });
+    expect(hubQueryUrls).toEqual([]);
+  });
+
   it('verifies index.html has Schema.org JSON-LD structured data and OpenGraph preview', () => {
     const indexPath = path.resolve(__dirname, '../index.html');
     const html = fs.readFileSync(indexPath, 'utf-8');

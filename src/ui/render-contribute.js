@@ -135,19 +135,54 @@ export function renderContribute(
   `;
   grid.appendChild(issuesNode);
 
-  let issuesRequested = false;
+  let issuesLoaded = false;
+  let issuesPromise = null;
   function ensureIssuesLoaded() {
-    if (issuesRequested || !issuesEnabled) {
-      if (!issuesEnabled) onIssuesLoaded?.({ ok: true, issues: [], disabled: true });
+    if (!issuesEnabled) {
+      onIssuesLoaded?.({ ok: true, issues: [], disabled: true });
       return Promise.resolve();
     }
-    issuesRequested = true;
-    return getRepoIssues(owner, repo, { label: 'good first issue', perPage: 4, signal, demoMode })
+    if (issuesLoaded) {
+      return Promise.resolve();
+    }
+    if (issuesPromise) {
+      return issuesPromise;
+    }
+
+    const streamEl = issuesNode.querySelector('#live-issues-stream');
+    if (streamEl) {
+      streamEl.innerHTML =
+        '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">[SCANNING_GOOD_FIRST_ISSUES...]</span>';
+    }
+
+    const renderIssuesFailure = (msg) => {
+      issuesLoaded = false;
+      const stream = issuesNode.querySelector('#live-issues-stream');
+      if (stream) {
+        stream.innerHTML = `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+            <span style="color: var(--color-warning); font-family: var(--font-mono); font-size: 11px;">${escapeHtml(msg)}</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">RETRY_ISSUES</button>
+          </div>
+        `;
+        stream.querySelector('#btn-retry-issues')?.addEventListener(
+          'click',
+          () => {
+            ensureIssuesLoaded();
+          },
+          signal ? { signal } : undefined
+        );
+      }
+    };
+
+    const activeFetch = getRepoIssues(owner, repo, { label: 'good first issue', perPage: 4, signal, demoMode })
       .then((res) => {
         const stream = issuesNode.querySelector('#live-issues-stream');
-        if (!stream) return;
-        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
-          stream.innerHTML = `
+        if (res.ok) {
+          issuesLoaded = true;
+          if (!stream) return;
+          if (Array.isArray(res.data) && res.data.length > 0) {
+            stream.innerHTML = `
             <div style="font-family: var(--font-mono); font-size: 10px; color: #10B981; font-weight: 700; margin-bottom: 0.35rem;">
               LIVE_GOOD_FIRST_ISSUES [FOUND: ${res.data.length}]:
             </div>
@@ -165,24 +200,31 @@ export function renderContribute(
                 .join('')}
             </div>
           `;
-          onIssuesLoaded?.({ ok: true, issues: res.data });
-        } else if (res.ok) {
-          stream.innerHTML =
-            '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">No open tickets labeled "good first issue".</span>';
-          onIssuesLoaded?.({ ok: true, issues: [] });
-        } else {
-          stream.innerHTML = `<span style="color: var(--color-warning); font-family: var(--font-mono); font-size: 11px;">Could not load beginner issues: ${escapeHtml(res.error?.message || 'GitHub API unavailable')}</span>`;
-          onIssuesLoaded?.({ ok: false, error: res.error, issues: [] });
+            onIssuesLoaded?.({ ok: true, issues: res.data });
+          } else {
+            stream.innerHTML =
+              '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">No open tickets labeled "good first issue".</span>';
+            onIssuesLoaded?.({ ok: true, issues: [] });
+          }
+          return;
         }
+
+        // Failed request: allow subsequent retries rather than permanently locking out
+        renderIssuesFailure(`Could not load beginner issues: ${res.error?.message || 'GitHub API unavailable'}`);
+        onIssuesLoaded?.({ ok: false, error: res.error, issues: [] });
       })
       .catch(() => {
-        const stream = issuesNode.querySelector('#live-issues-stream');
-        if (stream) {
-          stream.innerHTML =
-            '<span style="color: var(--color-warning); font-family: var(--font-mono); font-size: 11px;">Could not retrieve issues from GitHub API.</span>';
-        }
+        renderIssuesFailure('Could not retrieve issues from GitHub API.');
         onIssuesLoaded?.({ ok: false, issues: [] });
+      })
+      .finally(() => {
+        if (issuesPromise === activeFetch) {
+          issuesPromise = null;
+        }
       });
+
+    issuesPromise = activeFetch;
+    return activeFetch;
   }
 
   if (!lazyIssues) {

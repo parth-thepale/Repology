@@ -19,8 +19,15 @@ Repology is a **read-only static viewer for public GitHub repositories**. It nev
 ## Browser storage & PAT security boundaries
 
 1. **`localStorage`:** Stores only unauthenticated public JSON API responses (`repology_cache_v2_*`, 30m TTL, max 40 entries, `<= 120 KB`) and up to 4 recent repository names (`repology_recent_repos`). Authenticated responses and private repo payloads are never persisted to `localStorage`.
-2. **`sessionStorage` (optional PAT):** If a user optionally supplies a GitHub PAT to raise rate limits from 60/hr to 5,000/hr, it is stored in browser `sessionStorage` (`repology_ephemeral_pat`) for that tab session.
+2. **`sessionStorage` (optional Analyzer PAT):** If a user optionally supplies a GitHub PAT for the Core Analyzer to raise rate limits from 60/hr to 5,000/hr, it is stored in browser `sessionStorage` (`repology_ephemeral_pat`) for that tab session.
    - **Important limitation:** Any JavaScript executing in the same origin or privileged browser extensions can read `sessionStorage`. Therefore, users should only enter a fine-grained **public-read-only token with zero private repository permissions** and clear it when finished.
+
+## Hub serverless proxy security boundaries (Batch 0 + Batch 1)
+
+1. **Zero server credentials (`tokenless`):** Hub endpoints (`GET /api/hub/repos`, `GET /api/hub/issues`) call GitHub's public REST Search API without authentication (`GITHUB_HUB_TOKEN` is neither required nor read, and no `Authorization` headers are sent). `test/security-secrets.test.js` still blocks any accidental `GITHUB_HUB_TOKEN` / PAT leakage into `src/`, `index.html`, or `dist/`, and `redactSensitiveText()` remains active in error handlers as defense-in-depth. (Core Analyzer's optional browser-side `sessionStorage` PAT remains completely separate.)
+2. **Public-only & PR exclusion:** `api/_lib/validation.js` builds trusted queries enforcing `is:public archived:false` (and `is:issue` for issue searches), while normalizers in `api/hub/repos.js` and `api/hub/issues.js` defensively drop any `private === true` or `pull_request` items. No N+1 `/repos/*` hydration is performed in `/api/hub/issues`.
+3. **SSRF, URL & parameter safety:** `api/_lib/validation.js` enforces strict parameter allowlists, preserves valid quoted phrases while rejecting unquoted GitHub qualifiers (including negative forms) and boolean overrides, rejects unknown parameters, validates HTTPS links (`sanitizeHttpsUrl`), and locks upstream `fetch` destinations solely to `https://api.github.com/search/repositories` and `https://api.github.com/search/issues` (`/graphql` removed).
+4. **IP-scoped quota & instance-local limits:** Unauthenticated GitHub Search rate limits (`10 req/min`) are IP-scoped and shared across Vercel egress NAT IPs. Per-instance IP miss limits (`25 req/min/IP`) and upstream dispatch guards (`8 req/min` per instance in `api/_lib/rate-limit.js`) mitigate warm-instance bursts only; they do not provide a global quota across distributed Vercel instances.
 
 ## Vulnerability reporting
 
