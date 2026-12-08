@@ -6,6 +6,7 @@
 
 import { mountHubDiscoverView } from './hub-discover-view.js';
 import { mountHubIssuesView } from './hub-issues-view.js';
+import { mountHubProgramsView } from './hub-programs-view.js';
 import { mountHubReposView } from './hub-repos-view.js';
 import { mountHubShell } from './hub-shell.js';
 
@@ -61,6 +62,23 @@ const HUB_ROUTE_DEFINITIONS = Object.freeze({
       ogTitle: 'REPOLOGY_HUB // ISSUES',
       ogDescription:
         'Browse labeled public GitHub issues including good-first-issue and help-wanted tasks on Repology Hub.',
+    }),
+  }),
+  '/hub/programs': Object.freeze({
+    subroute: 'programs',
+    pathname: '/hub/programs',
+    code: '04 // PROGRAMS_EXPLORER',
+    headline: 'OPEN SOURCE HUB // PROGRAMS EXPLORER',
+    summary:
+      'Browse Google Summer of Code (GSoC), Hacktoberfest, and Outreachy timelines, eligibility, participating organizations, and verified repositories.',
+    seo: Object.freeze({
+      title: 'HUB // PROGRAMS // REPOLOGY',
+      description:
+        'Explore open-source program eligibility, timelines, participating organizations, and beginner-friendly repositories for GSoC, Hacktoberfest, and Outreachy.',
+      canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs`,
+      ogTitle: 'REPOLOGY_HUB // PROGRAMS_EXPLORER',
+      ogDescription:
+        'Explore open-source program eligibility, timelines, participating organizations, and beginner-friendly repositories for GSoC, Hacktoberfest, and Outreachy.',
     }),
   }),
 });
@@ -255,8 +273,18 @@ export function mountHubRoute(
       onNavigateCore,
       onInspectRepo,
     });
+  } else if (route.subroute === 'programs') {
+    mountHubProgramsView(shell, {
+      search,
+      ...(hubClient ? { hubClient } : {}),
+      onSyncHubUrl,
+      onNavigateHub,
+      onNavigateCore,
+      onInspectRepo,
+    });
   } else {
     mountHubDiscoverView(shell, {
+      search,
       ...(hubClient ? { hubClient } : {}),
       onNavigateHub,
       onNavigateCore,

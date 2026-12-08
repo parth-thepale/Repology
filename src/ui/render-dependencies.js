@@ -4,7 +4,7 @@
  * Technology signature bento, categorized ecosystem breakdown, and searchable dependency registry.
  */
 
-import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
+import { escapeHtml, sanitizeExternalUrl, buildGithubFileUrl } from '../core/formatters.js';
 
 /**
  * Render the Dependency & Supply Chain module into the provided panel container.
@@ -13,8 +13,9 @@ import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
  * @param {object} params.depData - Output from dependency-scanner.js
  * @param {string} params.owner
  * @param {string} params.repo
+ * @param {string} [params.defaultBranch='main']
  */
-export function renderDependencies(container, { depData, owner, repo }) {
+export function renderDependencies(container, { depData, owner, repo, defaultBranch = 'main' }) {
   container.innerHTML = '';
 
   const {
@@ -32,20 +33,33 @@ export function renderDependencies(container, { depData, owner, repo }) {
   const depConsole = document.createElement('div');
   depConsole.className = 'dep-console';
 
+  const manifestUrl =
+    hasManifest && manifestType && !manifestType.startsWith('malformed_') && owner && repo
+      ? buildGithubFileUrl(owner, repo, defaultBranch, manifestType)
+      : '';
+
   // 1. Panel Header Bar
   const headerBar = document.createElement('div');
   headerBar.className = 'panel-header-bar';
   headerBar.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 04_DEPENDENCY_&_SUPPLY_CHAIN_AUDIT</span>
-      <span class="badge-tag">${hasManifest ? `[MANIFEST: ${escapeHtml(manifestType)}]` : '[NO_MANIFEST_DETECTED]'}</span>
-      <span class="badge-tag badge-tag-nominal">[TOTAL_DEPS: ${totalCount}]</span>
-      <span class="badge-tag">[PROD: ${prodCount}]</span>
-      <span class="badge-tag">[DEV: ${devCount}]</span>
-      ${peerCount > 0 ? `<span class="badge-tag">[PEER: ${peerCount}]</span>` : ''}
+      <span class="panel-id-label">Dependencies & Supply Chain</span>
+      ${
+        hasManifest
+          ? `<span class="badge-tag badge-tag-nominal">Parsed: ${escapeHtml(manifestType)}</span>`
+          : '<span class="badge-tag">No manifest detected</span>'
+      }
+      <span class="badge-tag badge-tag-nominal">Total: ${totalCount}</span>
+      <span class="badge-tag">Prod: ${prodCount}</span>
+      <span class="badge-tag">Dev: ${devCount}</span>
+      ${peerCount > 0 ? `<span class="badge-tag">Peer: ${peerCount}</span>` : ''}
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
+      ${
+        manifestUrl
+          ? `<a href="${escapeHtml(sanitizeExternalUrl(manifestUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open ${escapeHtml(manifestType)} <span aria-hidden="true">↗</span></a>`
+          : ''
+      }
     </div>
   `;
   depConsole.appendChild(headerBar);
@@ -69,30 +83,46 @@ export function renderDependencies(container, { depData, owner, repo }) {
     return;
   }
 
+  // Provenance strip distinguishing inferred signatures from parsed manifest table
+  const provStrip = document.createElement('div');
+  provStrip.className = 'safety-strip';
+  provStrip.style.flexWrap = 'wrap';
+  provStrip.innerHTML = `
+    <span class="badge-tag badge-tag-nominal">[PARSED_FACT]</span>
+    <span>Package names and version specifiers below are parsed directly from ${
+      manifestUrl
+        ? `<a href="${escapeHtml(sanitizeExternalUrl(manifestUrl))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(manifestType)}</code> ↗</a>`
+        : `<code>${escapeHtml(manifestType)}</code>`
+    }.</span>
+    <span class="badge-tag badge-tag-info">[INFERRED]</span>
+    <span>Framework signatures and domain clusters are inferred from dependency names.</span>
+  `;
+  depConsole.appendChild(provStrip);
+
   // 2. Technology Signatures Bento Grid
   const signaturesGrid = document.createElement('div');
   signaturesGrid.className = 'dep-signatures-grid';
   signaturesGrid.innerHTML = `
     <div class="dep-sig-card">
-      <div class="dep-sig-label">FRAMEWORK_SIGNATURE</div>
+      <div class="dep-sig-label">FRAMEWORK_SIGNATURE [INFERRED]</div>
       <div class="dep-sig-val ${signatures.framework ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.framework || 'Vanilla / Library')}
       </div>
     </div>
     <div class="dep-sig-card">
-      <div class="dep-sig-label">BUILD_&_BUNDLER</div>
+      <div class="dep-sig-label">BUILD_&_BUNDLER [INFERRED]</div>
       <div class="dep-sig-val ${signatures.bundler ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.bundler || 'Standard / Unbundled')}
       </div>
     </div>
     <div class="dep-sig-card">
-      <div class="dep-sig-label">TEST_HARNESS</div>
+      <div class="dep-sig-label">TEST_HARNESS [INFERRED]</div>
       <div class="dep-sig-val ${signatures.testRunner ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.testRunner || 'None declared')}
       </div>
     </div>
     <div class="dep-sig-card">
-      <div class="dep-sig-label">STYLING_ENGINE</div>
+      <div class="dep-sig-label">STYLING_ENGINE [INFERRED]</div>
       <div class="dep-sig-val ${signatures.styling ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.styling || 'Standard CSS / None')}
       </div>

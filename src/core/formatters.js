@@ -203,3 +203,71 @@ export function encodePathSegments(path = '') {
     .map((seg) => encodeURIComponent(seg))
     .join('/');
 }
+
+/**
+ * Formats an epoch millisecond timestamp into a readable local timestamp with relative age.
+ * @param {number | null | undefined} epochMs
+ * @param {number} [nowMs=Date.now()]
+ * @returns {string}
+ */
+export function formatTimestamp(epochMs, nowMs = Date.now()) {
+  if (typeof epochMs !== 'number' || !Number.isFinite(epochMs) || epochMs <= 0) {
+    return 'Unknown';
+  }
+  try {
+    const d = new Date(epochMs);
+    if (Number.isNaN(d.getTime())) return 'Unknown';
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const diffSec = Math.max(0, Math.floor((nowMs - epochMs) / 1000));
+    let relStr = 'just now';
+    if (diffSec >= 86400) {
+      relStr = `${Math.floor(diffSec / 86400)}d ago`;
+    } else if (diffSec >= 3600) {
+      relStr = `${Math.floor(diffSec / 3600)}h ago`;
+    } else if (diffSec >= 60) {
+      relStr = `${Math.floor(diffSec / 60)}m ago`;
+    } else if (diffSec >= 5) {
+      relStr = `${diffSec}s ago`;
+    }
+    return `${timeStr} (${relStr})`;
+  } catch {
+    return 'Unknown';
+  }
+}
+
+/**
+ * Converts a markdown heading string to a GitHub-compatible section anchor slug.
+ * @param {string} headingText
+ * @returns {string}
+ */
+export function toGithubHeadingAnchor(headingText = '') {
+  return String(headingText)
+    .trim()
+    .toLowerCase()
+    .replace(/[`*_~]/g, '')
+    .replace(/[^\w\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/**
+ * Builds a canonical GitHub blob URL for a file path with an optional section anchor.
+ * @param {string} owner
+ * @param {string} repo
+ * @param {string} [defaultBranch='main']
+ * @param {string} [filePath='']
+ * @param {string} [anchor='']
+ * @returns {string}
+ */
+export function buildGithubFileUrl(owner, repo, defaultBranch = 'main', filePath = '', anchor = '') {
+  if (!owner || !repo) return '#';
+  const base = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  if (!filePath) {
+    return anchor ? `${base}#${encodeURIComponent(anchor)}` : base;
+  }
+  const branchSeg = encodePathSegments(defaultBranch || 'main') || 'main';
+  const fileSeg = encodePathSegments(filePath);
+  const cleanAnchor = anchor ? `#${anchor.replace(/^#+/, '')}` : '';
+  return `${base}/blob/${branchSeg}/${fileSeg}${cleanAnchor}`;
+}

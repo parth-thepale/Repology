@@ -24,11 +24,11 @@ export function renderSetup(container, { guides = [], owner, repo }) {
   header.className = 'panel-header-bar';
   header.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 03_SETUP_SIGNALS</span>
-      <span class="badge-tag">[SIGNALS: ${guides.length}]</span>
+      <span class="panel-id-label">Setup & Build Commands</span>
+      <span class="badge-tag">${guides.length} signals</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>DETERMINISTIC</span>
+      <span class="badge-tag badge-tag-nominal">STATIC_ONLY // NEVER_EXECUTED</span>
     </div>
   `;
   panel.appendChild(header);
@@ -39,11 +39,11 @@ export function renderSetup(container, { guides = [], owner, repo }) {
   safetyStrip.style.flexWrap = 'wrap';
   safetyStrip.innerHTML = `
     <span class="badge-tag badge-tag-nominal">[POLICY]</span>
-    <span>Commands derived strictly from repository manifests, lockfiles, and CI workflows. Repology never executes code.</span>
+    <span>Commands are extracted statically from repository files. Repology never executes code or claims execution-verified status.</span>
     <span style="width: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.25rem; font-size: 10px;">
-      <span class="badge-tag badge-tag-nominal">[VERIFIED] Execution-validated</span>
+      <span class="badge-tag badge-tag-nominal">[PARSED_FACT] Directly parsed from manifest script / CI YAML</span>
       <span class="badge-tag badge-tag-nominal">[REPOSITORY-CONFIRMED] Config / script / CI-backed</span>
-      <span class="badge-tag badge-tag-info">[SUGGESTED] Structure-inferred</span>
+      <span class="badge-tag badge-tag-info">[INFERRED] / [SUGGESTED] Structure-inferred from lockfiles or layout</span>
       <span class="badge-tag badge-tag-warning">[NOT_VERIFIED] Insufficient evidence / README-only</span>
     </span>
   `;
@@ -65,7 +65,29 @@ export function renderSetup(container, { guides = [], owner, repo }) {
     titleEl.textContent = guide.title;
     blockHeader.appendChild(titleEl);
 
-    // Confidence badge in technical bracketed format
+    // Confidence + Provenance + Category badges in technical bracketed format
+    const badgeWrap = document.createElement('div');
+    badgeWrap.style.display = 'flex';
+    badgeWrap.style.flexWrap = 'wrap';
+    badgeWrap.style.gap = '0.35rem';
+    badgeWrap.style.alignItems = 'center';
+
+    if (['install', 'dev', 'build', 'test'].includes(guide.category)) {
+      const catTag = document.createElement('span');
+      catTag.className = 'badge-tag';
+      catTag.textContent = `[${guide.category.toUpperCase()}]`;
+      badgeWrap.appendChild(catTag);
+    }
+
+    const provKind = guide.provenance || (guide.confidence === 'Not verified' ? 'unverified' : 'inferred');
+    const provTag = document.createElement('span');
+    provTag.className = `badge-tag ${
+      provKind === 'parsed' ? 'badge-tag-nominal' : provKind === 'inferred' ? 'badge-tag-info' : 'badge-tag-warning'
+    }`;
+    provTag.textContent =
+      provKind === 'parsed' ? '[PARSED_FACT]' : provKind === 'inferred' ? '[INFERRED]' : '[UNVERIFIED]';
+    badgeWrap.appendChild(provTag);
+
     const confTag = document.createElement('span');
     const confClass =
       guide.confidence === 'Verified' ||
@@ -78,7 +100,9 @@ export function renderSetup(container, { guides = [], owner, repo }) {
 
     confTag.className = `badge-tag ${confClass}`;
     confTag.innerHTML = `<span class="badge-led"></span>[${escapeHtml(guide.confidence.toUpperCase().replace(/\s+/g, '_'))}]`;
-    blockHeader.appendChild(confTag);
+    badgeWrap.appendChild(confTag);
+
+    blockHeader.appendChild(badgeWrap);
 
     block.appendChild(blockHeader);
 
@@ -145,12 +169,27 @@ export function renderSetup(container, { guides = [], owner, repo }) {
         link.href = safeUrl;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.style.color = '#EDEDED';
-        link.style.textDecoration = 'underline';
-        link.textContent = 'SOURCE_FILE ↗';
+        link.className = 'provenance-link';
+        link.textContent = `${guide.sourceLabel || 'SOURCE_FILE'} ↗`;
         linkSpan.appendChild(link);
         metaRow.appendChild(linkSpan);
       }
+    }
+
+    if (Array.isArray(guide.crossCheckLinks) && guide.crossCheckLinks.length > 0) {
+      guide.crossCheckLinks.forEach((chk) => {
+        const safeChkUrl = sanitizeExternalUrl(chk?.url, '');
+        if (!safeChkUrl) return;
+        const chkSpan = document.createElement('span');
+        const chkLink = document.createElement('a');
+        chkLink.href = safeChkUrl;
+        chkLink.target = '_blank';
+        chkLink.rel = 'noopener noreferrer';
+        chkLink.className = 'provenance-link';
+        chkLink.textContent = `REF: ${chk.label} ↗`;
+        chkSpan.appendChild(chkLink);
+        metaRow.appendChild(chkSpan);
+      });
     }
 
     block.appendChild(metaRow);

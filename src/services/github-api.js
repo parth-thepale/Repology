@@ -138,6 +138,20 @@ export function subscribeRateLimitChange(listener) {
   };
 }
 
+/**
+ * Returns a read-only snapshot of the current GitHub API quota & recovery state.
+ */
+export function getRateLimitSnapshot() {
+  const auth = getAuthState();
+  return {
+    ...sessionRateLimit,
+    ...auth,
+    recoveryPaused: recoveryState.paused,
+    recoveryScheduled: recoveryState.timerId !== null,
+    backoffUntilEpoch: recoveryState.backoffUntilEpoch,
+  };
+}
+
 export function cancelScheduledRateLimitRecovery({ invalidateInFlight = false } = {}) {
   if (recoveryState.timerId !== null) {
     clearTimeout(recoveryState.timerId);
@@ -446,6 +460,7 @@ export function clearApiCache() {
   } catch {
     // LocalStorage error
   }
+  notifyRateLimitListeners({ cacheCleared: true });
 }
 
 /**
@@ -1113,6 +1128,11 @@ export function normalizeApiError(errorOrResponse, contextMessage = '', extra = 
         message,
         rateLimitReset: effectiveReset,
         rateLimitRemaining: isSecondary ? validRemaining : (validRemaining ?? 0),
+        rateLimitLimit: rl.validLimit ?? (hasToken ? 5000 : 60),
+        primaryResetEpoch: localPrimaryReset,
+        primaryResetFormatted: localPrimaryReset ? formatResetTime(localPrimaryReset) : null,
+        secondaryResetEpoch: isSecondary ? (retryAfter?.resetEpoch ?? null) : null,
+        hasCustomToken: hasToken,
         resetTimeFormatted: formattedReset,
       };
     }
@@ -1155,6 +1175,17 @@ export function normalizeApiError(errorOrResponse, contextMessage = '', extra = 
     errorOrResponse?.name === 'AbortError'
   ) {
     if (errorOrResponse.name === 'AbortError') {
+      if (extra?.isTimeout) {
+        return {
+          kind: 'network',
+          status: 0,
+          isTimeout: true,
+          message: 'GitHub API request timed out. Check your connection and retry.',
+          rateLimitReset: null,
+          rateLimitRemaining: null,
+          resetTimeFormatted: null,
+        };
+      }
       return {
         kind: 'network',
         status: 0,
@@ -1217,7 +1248,12 @@ function getFromPersistentCache(key) {
         window.localStorage.removeItem(STORAGE_CACHE_PREFIX + key);
         return null;
       }
-      return { data: parsed.data, etag: parsed.etag || null, fresh };
+      return {
+        data: parsed.data,
+        etag: parsed.etag || null,
+        fresh,
+        timestamp: typeof parsed.timestamp === 'number' ? parsed.timestamp : null,
+      };
     }
   } catch {
     // LocalStorage quota or parse error
@@ -1535,10 +1571,10 @@ export async function githubFetch(endpoint, options = {}) {
         // Promote entry to MRU tail
         responseCache.delete(cacheKey);
         responseCache.set(cacheKey, cached);
-        return { ok: true, data: cached.data, headers: cached.headers, isCacheHit: true };
+        return { ok: true, data: cached.data, headers: cached.headers, isCacheHit: true, fetchedAt: cached.timestamp || null };
       }
       if (cached.etag) {
-        staleEntry = { data: cached.data, etag: cached.etag };
+        staleEntry = { data: cached.data, etag: cached.etag, timestamp: cached.timestamp || null };
       } else {
         responseCache.delete(cacheKey);
       }
@@ -1552,11 +1588,12 @@ export async function githubFetch(endpoint, options = {}) {
             headers: new Headers(),
             etag: persisted.etag,
             scope: authScope,
+            timestamp: persisted.timestamp || Date.now(),
           });
-          return { ok: true, data: persisted.data, isCacheHit: true };
+          return { ok: true, data: persisted.data, isCacheHit: true, fetchedAt: persisted.timestamp || null };
         }
         if (persisted.etag) {
-          staleEntry = { data: persisted.data, etag: persisted.etag };
+          staleEntry = { data: persisted.data, etag: persisted.etag, timestamp: persisted.timestamp || null };
         }
       }
     }
@@ -1592,11 +1629,24 @@ export async function githubFetch(endpoint, options = {}) {
     const bypassQueue = pathname === '/rate_limit';
     let slotAcquired = false;
     let timeoutId = null;
+    let timedOut = false;
 
     const buildSupersededResult = () => ({
       ok: false,
       error: normalizeApiError(new DOMException('Request superseded by authentication change.', 'AbortError')),
     });
+
+    const buildStaleFallback = (error) => {
+      if (
+        !staleEntry ||
+        (staleEntry.data && typeof staleEntry.data === 'object' && staleEntry.data.private === true) ||
+        /\/issues(?:$|\/)/.test(pathname) ||
+        !['rate-limit', 'network', 'server'].includes(error?.kind)
+      ) {
+        return {};
+      }
+      return { staleFallback: { data: staleEntry.data, timestamp: staleEntry.timestamp || null } };
+    };
 
     try {
       if (!bypassQueue) {
@@ -1618,7 +1668,7 @@ export async function githubFetch(endpoint, options = {}) {
         return buildSupersededResult();
       }
 
-      timeoutId = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      timeoutId = timeoutMs > 0 ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs) : null;
 
       const headers = new Headers(customHeaders || {});
       headers.set('Accept', asRawText ? 'application/vnd.github.raw' : 'application/vnd.github+json');
@@ -1682,11 +1732,12 @@ export async function githubFetch(endpoint, options = {}) {
           headers: response.headers,
           etag: refreshedEtag,
           scope: authScope,
+          timestamp: responseNowMs,
         });
         if (!token && !asRawText) {
           saveToPersistentCache(persistentKey, staleEntry.data, refreshedEtag, pathname);
         }
-        return { ok: true, data: staleEntry.data, headers: response.headers, isCacheHit: true, revalidated: true };
+        return { ok: true, data: staleEntry.data, headers: response.headers, isCacheHit: true, revalidated: true, fetchedAt: responseNowMs };
       }
 
       if (!response.ok) {
@@ -1718,7 +1769,7 @@ export async function githubFetch(endpoint, options = {}) {
           });
         }
         const error = normalizeApiError(response, '', { apiMessage, hasToken: Boolean(token), nowMs: responseNowMs });
-        return { ok: false, error };
+        return { ok: false, error, ...buildStaleFallback(error) };
       }
 
       if (token) {
@@ -1736,19 +1787,19 @@ export async function githubFetch(endpoint, options = {}) {
 
       // Never cache private repository metadata/content persistently or across token rotations
       if (!isPrivateRepoPayload && method === 'GET') {
-        setMemoryCache(cacheKey, { data, headers: response.headers, etag, scope: authScope });
+        setMemoryCache(cacheKey, { data, headers: response.headers, etag, scope: authScope, timestamp: responseNowMs });
         if (!asRawText && !token) {
           saveToPersistentCache(persistentKey, data, etag, pathname);
         }
       }
 
-      return { ok: true, data, headers: response.headers, isCacheHit: false };
+      return { ok: true, data, headers: response.headers, isCacheHit: false, fetchedAt: responseNowMs };
     } catch (err) {
       if (requestAuthGen !== authState.generation) {
         return buildSupersededResult();
       }
-      const error = normalizeApiError(err);
-      return { ok: false, error };
+      const error = normalizeApiError(err, '', { isTimeout: timedOut && !externalSignal?.aborted });
+      return { ok: false, error, ...buildStaleFallback(error) };
     } finally {
       entry.settled = true;
       activeAuthRequests.delete(activeHandle);

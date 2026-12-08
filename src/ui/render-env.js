@@ -5,7 +5,7 @@
  */
 
 import { generateEnvLocalBoilerplate } from '../core/env-decoder.js';
-import { escapeHtml } from '../core/formatters.js';
+import { escapeHtml, sanitizeExternalUrl, buildGithubFileUrl } from '../core/formatters.js';
 
 /**
  * Render the Environment & Secrets Radar into the provided panel container.
@@ -14,8 +14,9 @@ import { escapeHtml } from '../core/formatters.js';
  * @param {object} params.envData - Output from env-decoder.js
  * @param {string} params.owner
  * @param {string} params.repo
+ * @param {string} [params.defaultBranch='main']
  */
-export function renderEnv(container, { envData, owner, repo }) {
+export function renderEnv(container, { envData, owner, repo, defaultBranch = 'main' }) {
   container.innerHTML = '';
 
   const {
@@ -25,7 +26,19 @@ export function renderEnv(container, { envData, owner, repo }) {
     secretCount = 0,
     totalCount = 0,
     isInferred = false,
+    sourceFiles = [],
   } = envData || {};
+
+  const envFileUrl =
+    hasEnvFile && fileName && owner && repo
+      ? buildGithubFileUrl(owner, repo, defaultBranch, fileName)
+      : '';
+  const inferredLinksHtml = (Array.isArray(sourceFiles) ? sourceFiles : [])
+    .map((srcPath) => {
+      const url = buildGithubFileUrl(owner, repo, defaultBranch, srcPath);
+      return `<a href="${escapeHtml(sanitizeExternalUrl(url))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(srcPath)}</code> ↗</a>`;
+    })
+    .join(' ');
 
   const envConsole = document.createElement('div');
   envConsole.className = 'env-console';
@@ -35,13 +48,17 @@ export function renderEnv(container, { envData, owner, repo }) {
   headerBar.className = 'panel-header-bar';
   headerBar.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 06_CONFIG_&_ENVIRONMENT_RADAR</span>
-      <span class="badge-tag">${hasEnvFile ? `[SOURCE: ${escapeHtml(fileName)}]` : isInferred ? '[SOURCE: INFERRED_FROM_CODE]' : '[NO_CONFIG_FILE]'}</span>
-      <span class="badge-tag badge-tag-nominal">[VARIABLES: ${totalCount}]</span>
-      ${secretCount > 0 ? `<span class="badge-tag badge-tag-critical"><span class="badge-led"></span>${secretCount}_SECRETS_REQUIRED</span>` : ''}
+      <span class="panel-id-label">Environment & Configuration</span>
+      <span class="badge-tag ${hasEnvFile ? 'badge-tag-nominal' : isInferred ? 'badge-tag-info' : ''}">${hasEnvFile ? `[PARSED_FROM: ${escapeHtml(fileName)}]` : isInferred ? '[INFERRED_FROM_REFS]' : '[NO_CONFIG_FILE]'}</span>
+      <span class="badge-tag badge-tag-nominal">${totalCount} variables</span>
+      ${secretCount > 0 ? `<span class="badge-tag badge-tag-critical">${secretCount} secrets</span>` : ''}
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
+      ${
+        envFileUrl
+          ? `<a href="${escapeHtml(sanitizeExternalUrl(envFileUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open ${escapeHtml(fileName)} <span aria-hidden="true">↗</span></a>`
+          : ''
+      }
     </div>
   `;
   envConsole.appendChild(headerBar);
@@ -55,13 +72,17 @@ export function renderEnv(container, { envData, owner, repo }) {
   actionInfo.innerHTML = `
     <div class="env-action-title">
       <span>ENVIRONMENT_BLUEPRINT // LOCAL_DEV_ORCHESTRATION</span>
-      ${hasEnvFile ? '<span class="badge-tag badge-tag-nominal">TEMPLATE_VERIFIED</span>' : '<span class="badge-tag badge-tag-warning">HEURISTIC_SCAN</span>'}
+      ${hasEnvFile ? '<span class="badge-tag badge-tag-nominal">PARSED_TEMPLATE</span>' : '<span class="badge-tag badge-tag-warning">INFERRED_FROM_REFS</span>'}
     </div>
     <p class="env-action-desc">
       ${hasEnvFile
-        ? `Parsed directly from <code>${escapeHtml(fileName)}</code>. Generate a zero-friction <code>.env.local</code> configuration file with pre-populated placeholders for your workspace.`
+        ? `Key names and sample defaults are parsed directly from ${
+            envFileUrl
+              ? `<a href="${escapeHtml(sanitizeExternalUrl(envFileUrl))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(fileName)}</code> ↗</a>`
+              : `<code>${escapeHtml(fileName)}</code>`
+          }; variable type flags are inferred from key names.`
         : entries.length > 0
-        ? 'No <code>.env.example</code> detected in the root tree. The variables below were scanned from script references and manifests.'
+        ? `No <code>.env.example</code> detected in root. Keys below are inferred from regex matches in ${inferredLinksHtml || 'package scripts and documentation'}.`
         : 'No <code>.env.example</code> or referenced runtime environment keys were detected in the root manifests or README.'}
     </p>
   `;

@@ -4,11 +4,12 @@
  * Adds Velocity & Pulse analytics, language breakdown, and telemetry export.
  */
 
-import { githubFetch, sessionRateLimit } from './github-api.js';
-import { encodePathSegments } from '../core/formatters.js';
+import { githubFetch, sessionRateLimit, getAuthState, subscribeRateLimitChange } from './github-api.js';
+import { encodePathSegments, formatTimestamp } from '../core/formatters.js';
 import { detectProject } from '../core/detect-project.js';
 import { generateSetupGuides } from '../core/setup-guides.js';
 import { explainRepository } from '../core/repo-explainer.js';
+import { computeBeginnerFriendlinessScore } from '../core/beginner-score.js';
 import {
   ENV_FILE_CANDIDATES,
   parseEnvFile,
@@ -17,6 +18,99 @@ import {
 } from '../core/env-decoder.js';
 import { scanDependencies } from '../core/dependency-scanner.js';
 import { DEMO_DIRECTORY_CONTENTS, DEMO_ISSUES } from './demo-snapshot.js';
+
+const MAX_ANALYSIS_SNAPSHOTS = 10;
+const analysisSnapshotCache = new Map();
+
+subscribeRateLimitChange((event) => {
+  if (event?.cacheCleared) {
+    analysisSnapshotCache.clear();
+  }
+});
+
+function getSnapshotKey(owner, repo, authGeneration = getAuthState().generation) {
+  return `${authGeneration}:${String(owner || '').toLowerCase()}/${String(repo || '').toLowerCase()}`;
+}
+
+function pruneStaleGenerationSnapshots(activeGen = getAuthState().generation) {
+  for (const [key, entry] of analysisSnapshotCache.entries()) {
+    if (!entry || entry.authGeneration !== activeGen) {
+      analysisSnapshotCache.delete(key);
+    }
+  }
+}
+
+function saveAnalysisSnapshot(data, authGeneration = getAuthState().generation) {
+  if (!data || data.isDemo || data.metadata?.private === true) return;
+  pruneStaleGenerationSnapshots(authGeneration);
+  const key = getSnapshotKey(data.owner, data.repo, authGeneration);
+  const prev = analysisSnapshotCache.get(key);
+  if (prev) {
+    analysisSnapshotCache.delete(key);
+  }
+  while (analysisSnapshotCache.size >= MAX_ANALYSIS_SNAPSHOTS) {
+    const oldest = analysisSnapshotCache.keys().next().value;
+    analysisSnapshotCache.delete(oldest);
+  }
+  analysisSnapshotCache.set(key, {
+    authGeneration,
+    data: {
+      ...data,
+      cachedIssues: prev?.data?.cachedIssues || data.cachedIssues || null,
+    },
+    fetchedAt: data.fetchedAt || Date.now(),
+  });
+}
+
+export function clearAnalysisSnapshots() {
+  analysisSnapshotCache.clear();
+}
+
+export function getCachedAnalysis(owner, repo) {
+  const activeGen = getAuthState().generation;
+  pruneStaleGenerationSnapshots(activeGen);
+  const key = getSnapshotKey(owner, repo, activeGen);
+  const entry = analysisSnapshotCache.get(key);
+  if (!entry) return null;
+  analysisSnapshotCache.delete(key);
+  analysisSnapshotCache.set(key, entry);
+  return {
+    ...entry.data,
+    fullName: entry.data.fullName || `${entry.data.owner}/${entry.data.repo}`,
+    isCacheHit: true,
+    fetchedAt: entry.fetchedAt,
+  };
+}
+
+export function listCachedAnalyses() {
+  const activeGen = getAuthState().generation;
+  pruneStaleGenerationSnapshots(activeGen);
+  return Array.from(analysisSnapshotCache.values())
+    .reverse()
+    .map((entry) => ({
+      owner: entry.data.owner,
+      repo: entry.data.repo,
+      fullName: `${entry.data.owner}/${entry.data.repo}`,
+      fetchedAt: entry.fetchedAt,
+      isPartial: Boolean(entry.data.isPartial),
+      isIncompleteTree: Boolean(entry.data.isIncompleteTree),
+    }));
+}
+
+export function recordCachedIssues(owner, repo, issues, fetchedAt = Date.now()) {
+  if (!Array.isArray(issues)) return;
+  const activeGen = getAuthState().generation;
+  const key = getSnapshotKey(owner, repo, activeGen);
+  const entry = analysisSnapshotCache.get(key);
+  if (!entry) return;
+  entry.data = {
+    ...entry.data,
+    cachedIssues: {
+      items: issues,
+      fetchedAt,
+    },
+  };
+}
 
 /**
  * Fetch top-level metadata for a repository.
@@ -152,7 +246,7 @@ export async function getManifestContent(owner, repo, defaultBranch = 'main', ma
 export async function getRepoIssues(
   owner,
   repo,
-  { label = 'good first issue', state = 'open', perPage = 4, signal, demoMode = false } = {}
+  { label = 'good first issue', state = 'open', perPage = 4, signal, demoMode = false, bypassCache = false } = {}
 ) {
   if (demoMode === true && DEMO_ISSUES) {
     return { ok: true, data: DEMO_ISSUES.slice(0, perPage), isCacheHit: true };
@@ -161,9 +255,13 @@ export async function getRepoIssues(
   const query = label
     ? `?labels=${encodeURIComponent(label)}&state=${encodeURIComponent(state)}&per_page=${fetchCount}`
     : `?state=${encodeURIComponent(state)}&per_page=${fetchCount}`;
+  const fetchOpts = {
+    ...(signal ? { signal } : {}),
+    ...(bypassCache ? { bypassCache: true } : {}),
+  };
   const res = await githubFetch(
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues${query}`,
-    signal ? { signal } : {}
+    fetchOpts
   );
   if (res.ok && Array.isArray(res.data)) {
     return {
@@ -328,8 +426,24 @@ export function generateMarkdownReport(data) {
       `- **Production Dependencies:** ${depData.prodCount} | **Dev Dependencies:** ${depData.devCount}\n`
     : '';
 
+  const scoreObj = data.beginnerScore || computeBeginnerFriendlinessScore(data);
+  const beginnerMd = scoreObj
+    ? `\n## Beginner Friendliness Score (${scoreObj.score !== null ? `${scoreObj.score}/${scoreObj.maxScore}` : 'UNAVAILABLE'})\n` +
+      `- **Tier:** ${scoreObj.tier} (${scoreObj.evaluatedMax}/${scoreObj.maxScore} points evaluated${
+        scoreObj.unavailableMax > 0 ? `, ${scoreObj.unavailableMax} points unavailable/pending` : ''
+      })\n` +
+      scoreObj.criteria
+        .map((c) => `- **${c.label}** [${c.status.toUpperCase()} · ${c.points}/${c.maxPoints}]: ${c.reason}`)
+        .join('\n') +
+      '\n'
+    : '';
+
   return `# Repology Orientation Telemetry: ${owner}/${repo}
-*Generated at ${new Date().toISOString()} via Repology Control Plane*
+*Generated at ${new Date().toISOString()} via Repology Control Plane*${
+    data.isCacheHit || data.isStaleCache
+      ? `\n*Data Source: Cached analysis (last fetched ${formatTimestamp(data.fetchedAt)}). Status may have changed since fetch.*`
+      : ''
+  }
 
 ## Executive Summary
 - **Repository:** https://github.com/${owner}/${repo}
@@ -352,7 +466,7 @@ ${featuresMd}
 - **Lockfile / Package Manager:** ${detection.packageManager || (detection.hasConflictingLockfiles ? 'Conflicting lockfiles' : 'None')}
 - **CI / Workflows:** ${detection.hasCi ? 'Yes (.github/workflows)' : 'No'}
 - **Containerization:** ${detection.hasDocker ? 'Yes (Dockerfile/Compose)' : 'No'}
-${envMd}${depsMd}
+${envMd}${depsMd}${beginnerMd}
 ## Source-Backed Setup Guidance
 ${setupGuides
   .map(
@@ -379,6 +493,13 @@ export function generateJsonReport(data) {
       version: 'repology-telemetry-v1',
       generatedAt: new Date().toISOString(),
       target: `${data.owner}/${data.repo}`,
+      provenance: {
+        isCacheHit: Boolean(data.isCacheHit),
+        isStaleCache: Boolean(data.isStaleCache),
+        fetchedAt: data.fetchedAt || null,
+        isIncompleteTree: Boolean(data.isIncompleteTree),
+        liveIssuesConfirmed: Boolean(!data.isDemo && !data.isStaleCache && !data.isCacheHit),
+      },
       metadata: data.metadata,
       detection: data.detection,
       setupGuides: data.setupGuides,
@@ -387,6 +508,7 @@ export function generateJsonReport(data) {
       explainer: data.explainer,
       env: data.envData,
       dependencies: data.depData,
+      beginnerScore: data.beginnerScore || computeBeginnerFriendlinessScore(data),
     },
     null,
     2
@@ -401,17 +523,76 @@ export function generateJsonReport(data) {
  * @param {string} repo
  * @param {(progress: { phase: string, message: string }) => void} [onProgress]
  */
-export async function analyzeRepository(owner, repo, onProgress, { signal, mode = 'full' } = {}) {
-  const fetchOpts = signal ? { signal } : {};
+export async function analyzeRepository(owner, repo, onProgress, { signal, mode = 'full', forceRefresh = false } = {}) {
+  const requestAuthGen = getAuthState().generation;
+  const fetchOpts = {
+    ...(signal ? { signal } : {}),
+    ...(forceRefresh ? { bypassCache: true } : {}),
+  };
   const isCompareMode = mode === 'compare';
   onProgress?.({ phase: 'metadata', message: 'Fetching repository details from GitHub...' });
 
   // 1. Fetch metadata
   const metaRes = await getRepoMetadata(owner, repo, fetchOpts);
   if (!metaRes.ok) {
+    let cachedAnalysis = null;
+    if (!['private-repo', 'not-found', 'empty-repo'].includes(metaRes.error?.kind)) {
+      cachedAnalysis = getCachedAnalysis(owner, repo);
+      if (!cachedAnalysis && metaRes.staleFallback?.data && metaRes.staleFallback.data.private !== true) {
+        const staleMeta = metaRes.staleFallback.data;
+        const staleBranch = staleMeta.default_branch || 'main';
+        const staleDetection = detectProject([], staleMeta.language);
+        const staleExplainer = explainRepository({
+          metadata: staleMeta,
+          readmeText: null,
+          contents: [],
+          packageJsonContent: null,
+          treeEntries: [],
+          treeTruncated: false,
+          detection: staleDetection,
+          isEmptyRepo: staleMeta.size === 0,
+          owner,
+          repo,
+          defaultBranch: staleBranch,
+        });
+        cachedAnalysis = {
+          owner,
+          repo,
+          fullName: `${owner}/${repo}`,
+          metadata: staleMeta,
+          defaultBranch: staleBranch,
+          contents: [],
+          contentsError: metaRes.error,
+          treeEntries: [],
+          treeTruncated: false,
+          treeError: metaRes.error,
+          isIncompleteTree: staleMeta.size !== 0,
+          isEmptyRepo: staleMeta.size === 0,
+          ciWorkflowPath: null,
+          readmeText: null,
+          readmeError: metaRes.error,
+          detection: staleDetection,
+          setupGuides: [],
+          languages: {},
+          pulse: calculatePulse(staleMeta),
+          explainer: staleExplainer,
+          envData: { hasEnvFile: false, fileName: '', entries: [], secretCount: 0, totalCount: 0 },
+          depData: scanDependencies(null, {}),
+          isPartial: true,
+          isCacheHit: true,
+          isStaleCache: true,
+          fetchedAt: metaRes.staleFallback.timestamp || null,
+        };
+        cachedAnalysis.beginnerScore = computeBeginnerFriendlinessScore(cachedAnalysis);
+      } else if (cachedAnalysis) {
+        cachedAnalysis = { ...cachedAnalysis, isStaleCache: true };
+        cachedAnalysis.beginnerScore = computeBeginnerFriendlinessScore(cachedAnalysis);
+      }
+    }
     return {
       ok: false,
       error: metaRes.error,
+      ...(cachedAnalysis ? { cachedAnalysis } : {}),
     };
   }
 
@@ -435,6 +616,7 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
 
   const defaultBranch = metadata.default_branch || 'main';
   const isCacheHit = Boolean(metaRes.isCacheHit);
+  const fetchedAt = metaRes.fetchedAt || Date.now();
 
   onProgress?.({
     phase: 'details',
@@ -448,6 +630,7 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
   let languages = {};
   let treeEntries = [];
   let treeTruncated = false;
+  let treeError = null;
 
   if (isCompareMode) {
     // Compare mode only consumes metadata, README overview, root manifest detection, and dependencies.
@@ -508,6 +691,10 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     ) {
       contentsError = { kind: 'empty-repo', status: treeSettled.value.error?.status || 409, message: 'Empty repository.' };
     } else if (metadata.size !== 0) {
+      treeError =
+        treeSettled.status === 'fulfilled'
+          ? treeSettled.value.error || { kind: 'unknown', message: 'Could not load recursive repository tree.' }
+          : { kind: 'unknown', message: 'Could not load recursive repository tree.' };
       needRootContentsFallback = true;
     }
 
@@ -556,8 +743,8 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     }
   } else if (!isEmptyRepo && hasQuotaHeadroom(4)) {
     const secondary = [
-      { file: 'requirements.txt', key: 'requirementsTxt' },
       { file: 'pyproject.toml', key: 'pyprojectToml' },
+      { file: 'requirements.txt', key: 'requirementsTxt' },
       { file: 'go.mod', key: 'goMod' },
       { file: 'Cargo.toml', key: 'cargoToml' },
     ].find((m) => detection.manifests.includes(m.file));
@@ -566,6 +753,17 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
       const secRes = await getManifestContent(owner, repo, defaultBranch, secondary.file, fetchOpts);
       if (secRes.ok && typeof secRes.data === 'string') {
         extraManifests[secondary.key] = secRes.data;
+      }
+    }
+    if (
+      !isCompareMode &&
+      secondary?.file === 'pyproject.toml' &&
+      detection.manifests.includes('requirements.txt') &&
+      hasQuotaHeadroom(6)
+    ) {
+      const reqRes = await getManifestContent(owner, repo, defaultBranch, 'requirements.txt', fetchOpts);
+      if (reqRes.ok && typeof reqRes.data === 'string') {
+        extraManifests.requirementsTxt = reqRes.data;
       }
     }
   }
@@ -582,19 +780,32 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
   } else if (!isEmptyRepo && !isCompareMode) {
     const referencedKeys = extractReferencedEnvKeys(packageJsonContent, readmeText);
     if (referencedKeys.length > 0) {
+      const pkgRefs = packageJsonContent ? new Set(extractReferencedEnvKeys(packageJsonContent, '')) : new Set();
+      const readmeRefs = readmeText ? new Set(extractReferencedEnvKeys('', readmeText)) : new Set();
+      const readmeFile = detection.readmeFile || 'README.md';
       envData = {
         hasEnvFile: false,
         fileName: '.env (Inferred from code & manifests)',
-        entries: referencedKeys.map((k) => ({
-          key: k,
-          value: '',
-          comment: 'Referenced in scripts or documentation',
-          type: inferEnvType(k, ''),
-          required: false,
-        })),
+        entries: referencedKeys.map((k) => {
+          const sources = [];
+          if (pkgRefs.has(k)) sources.push('package.json');
+          if (readmeRefs.has(k)) sources.push(readmeFile);
+          return {
+            key: k,
+            value: '',
+            comment: sources.length ? `Referenced in ${sources.join(' & ')}` : 'Referenced in scripts or documentation',
+            sources,
+            type: inferEnvType(k, ''),
+            required: false,
+          };
+        }),
         secretCount: referencedKeys.filter((k) => inferEnvType(k, '').isSecret).length,
         totalCount: referencedKeys.length,
         isInferred: true,
+        sourceFiles: [
+          ...(pkgRefs.size > 0 ? ['package.json'] : []),
+          ...(readmeRefs.size > 0 ? [readmeFile] : []),
+        ],
       };
     }
   }
@@ -638,6 +849,7 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     readmeText,
     ciWorkflow,
     pyprojectContent: extraManifests.pyprojectToml || null,
+    requirementsTxt: extraManifests.requirementsTxt || null,
     treeEntries,
     owner,
     repo,
@@ -650,8 +862,11 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     readmeText,
     contents,
     packageJsonContent,
+    pyprojectContent: extraManifests.pyprojectToml || null,
+    requirementsTxt: extraManifests.requirementsTxt || null,
     treeEntries,
     treeTruncated,
+    treeError,
     entrySourceText,
     entrySourcePath,
     ciWorkflow,
@@ -663,32 +878,64 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
   });
 
   const pulse = calculatePulse(metadata);
-  const isPartial = !isEmptyRepo && Boolean(contentsError || readmeError);
+  const isIncompleteTree = !isEmptyRepo && Boolean(treeTruncated || treeError || contentsError);
+  const isPartial = !isEmptyRepo && Boolean(contentsError || readmeError || treeTruncated || treeError);
+
+  const beginnerScore = computeBeginnerFriendlinessScore({
+    owner,
+    repo,
+    defaultBranch,
+    metadata,
+    detection,
+    contents,
+    contentsError,
+    treeEntries,
+    treeTruncated,
+    treeError,
+    readmeText,
+    readmeError,
+    ciWorkflow,
+    isEmptyRepo,
+    isStaleCache: false,
+    isCacheHit,
+    isDemo: false,
+  });
+
+  const resultData = {
+    owner,
+    repo,
+    fullName: `${owner}/${repo}`,
+    metadata,
+    defaultBranch,
+    contents,
+    contentsError,
+    treeEntries,
+    treeTruncated,
+    treeError,
+    isIncompleteTree,
+    isEmptyRepo,
+    ciWorkflowPath: ciWorkflow?.path || null,
+    readmeText,
+    readmeError,
+    detection,
+    setupGuides,
+    languages,
+    pulse,
+    explainer,
+    envData,
+    depData,
+    beginnerScore,
+    isPartial,
+    isCacheHit,
+    fetchedAt,
+  };
+
+  if (!isCompareMode && !signal?.aborted) {
+    saveAnalysisSnapshot(resultData, requestAuthGen);
+  }
 
   return {
     ok: true,
-    data: {
-      owner,
-      repo,
-      metadata,
-      defaultBranch,
-      contents,
-      contentsError,
-      treeEntries,
-      treeTruncated,
-      isEmptyRepo,
-      ciWorkflowPath: ciWorkflow?.path || null,
-      readmeText,
-      readmeError,
-      detection,
-      setupGuides,
-      languages,
-      pulse,
-      explainer,
-      envData,
-      depData,
-      isPartial,
-      isCacheHit,
-    },
+    data: resultData,
   };
 }

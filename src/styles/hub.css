@@ -830,11 +830,11 @@
 }
 
 .hub-shell .hub-section-title {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--text-primary);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -900,6 +900,18 @@
     --hub-pad-y: 0.85rem;
     --hub-control-min-h: var(--touch-target-min, 44px);
     --hub-input-font-size: 16px;
+  }
+
+  .hub-shell .switchboard-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .hub-shell .switch-tab {
+    flex: 0 0 auto;
+    min-height: var(--touch-target-min, 44px);
   }
 
   .hub-shell .hub-filter-chip {

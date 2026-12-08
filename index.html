@@ -2,15 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <title>REPOLOGY // REPOSITORY_ORIENTATION_CONTROL_PLANE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+    <title>Repology — Understand Public GitHub Repositories</title>
     <meta
       name="description"
-      content="High-density industrial orientation control plane for public GitHub repositories. Instant plain-English functionality explanations, verified manifests, setup signals, file tree architecture, and safe contribution vectors."
+      content="Explore any public GitHub repository before opening the code: plain-English overviews, source-backed setup commands, codebase structure, beginner scores, and Open Source Hub."
     />
     <meta
       name="keywords"
-      content="github visualizer, repository orientation, github tech stack detector, codebase architecture, github setup guide generator, developer onboarding tool, git repository analyzer, open source explorer"
+      content="github repository analyzer, codebase architecture, open source hub, github setup guide, repository overview, beginner friendly repositories"
     />
     <meta name="author" content="Repology" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
@@ -22,31 +22,31 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Repology" />
 
-    <!-- OpenGraph Metadata for Social / Crawlers -->
-    <meta property="og:title" content="REPOLOGY // REPOSITORY_ORIENTATION_CONTROL_PLANE" />
+    <!-- OpenGraph Metadata for Social / Crawlers (static site-level preview image) -->
+    <meta property="og:title" content="Repology — Understand Public GitHub Repositories" />
     <meta
       property="og:description"
-      content="Every repository has a story. Understand it before you open the code. High-density GitHub orientation radar."
+      content="Every repository has a story. Understand it before you code: architecture, setup commands, beginner friendliness, and Open Source Hub."
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://repology.vercel.app/" />
-    <meta property="og:site_name" content="Repology Control Plane" />
-    <meta property="og:image" content="https://repology.vercel.app/og-image.svg" />
-    <meta property="og:image:type" content="image/svg+xml" />
+    <meta property="og:site_name" content="Repology" />
+    <meta property="og:image" content="https://repology.vercel.app/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Repology Repository Orientation Control Plane" />
+    <meta property="og:image:alt" content="Repology GitHub Repository Explorer — tech stack, setup scripts, code anatomy, and Open Source Hub preview" />
 
     <!-- Twitter Card Metadata -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="REPOLOGY // REPOSITORY_ORIENTATION_CONTROL_PLANE" />
+    <meta name="twitter:title" content="Repology — Understand Public GitHub Repositories" />
     <meta
       name="twitter:description"
-      content="Every repository has a story. Understand it before you open the code. Real-time GitHub orientation radar."
+      content="Every repository has a story. Understand it before you code: architecture, setup commands, beginner friendliness, and Open Source Hub."
     />
-    <meta name="twitter:image" content="https://repology.vercel.app/og-image.svg" />
-    <meta name="twitter:image:alt" content="Repology Repository Orientation Control Plane" />
+    <meta name="twitter:image" content="https://repology.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="Repology GitHub Repository Explorer preview card" />
 
     <!-- Schema.org Structured Data (JSON-LD) for Search Engines -->
     <script type="application/ld+json">
@@ -57,11 +57,11 @@
             "@type": "WebApplication",
             "@id": "https://repology.vercel.app/#webapp",
             "url": "https://repology.vercel.app/",
-            "name": "Repology Control Plane",
-            "alternateName": "Repology Radar Orientation",
+            "name": "Repology",
+            "alternateName": "Repology GitHub Repository Explorer",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "All",
-            "description": "High-density technical orientation control plane for public GitHub repositories. Instant plain-English functionality explanations, verified manifest setup guides, file tree architecture, and safe contribution vectors.",
+            "description": "Read-only explorer for public GitHub repositories: plain-English overviews, source-backed setup guides, file tree architecture, beginner scores, and Open Source Hub.",
             "browserRequirements": "Requires JavaScript. Requires HTML5.",
             "softwareVersion": "0.1.0",
             "offers": {
@@ -116,44 +116,43 @@
       <header class="app-header" role="banner">
         <div class="header-inner">
           <div class="header-left">
-            <a href="/" class="brand-link" id="brand-home-link" aria-label="Repology Control Plane Home">
+            <a href="/" class="brand-link" id="brand-home-link" aria-label="Repology Home">
               <span class="brand-glyph" aria-hidden="true">■</span>
               <span class="brand-title">REPOLOGY</span>
-              <span class="brand-separator">//</span>
-              <span class="brand-sub">RADAR_ORIENTATION</span>
+              <span class="brand-sub">GitHub Explorer</span>
             </a>
             <nav class="header-mode-nav" aria-label="Primary sections">
-              <a href="/" class="header-nav-link active" id="nav-analyzer" aria-current="page">ANALYZER</a>
-              <a href="/hub" class="header-nav-link" id="nav-hub">HUB</a>
+              <a href="/" class="header-nav-link active" id="nav-analyzer" aria-current="page">Analyzer</a>
+              <a href="/hub" class="header-nav-link" id="nav-hub">Hub</a>
             </nav>
-            <span class="badge badge-mono">[v0.1.0_PROD]</span>
-            <div class="system-led-group" title="System Status: Ready">
-              <span class="led-indicator led-active" aria-hidden="true"></span>
-              <span class="led-label">ONLINE</span>
+            <div class="system-status-pill" id="header-system-status" data-status="ready" title="GitHub API operational status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span class="status-text" id="header-system-status-text">API Ready</span>
             </div>
           </div>
 
           <div class="header-right">
-            <!-- Dynamic Rate Limit Telemetry Engine Display (Clickable for Ephemeral PAT Slot) -->
+            <!-- Dynamic Rate Limit Telemetry Display (Clickable for Ephemeral PAT Slot) -->
             <button
               type="button"
               class="header-telemetry-btn"
               id="header-rate-telemetry"
-              title="Click to view API rate telemetry or insert optional GitHub PAT token"
+              aria-label="GitHub API quota status and optional personal access token settings"
+              title="View GitHub API quota details or configure optional read-only token"
             >
-              <span class="telemetry-label">QUOTA:</span>
-              <span class="telemetry-val" id="telemetry-rate-remaining">READY</span>
-              <span class="telemetry-divider">|</span>
-              <span class="telemetry-label">RESET:</span>
-              <span class="telemetry-val" id="telemetry-rate-reset">60/HR</span>
+              <span class="telemetry-label">Quota</span>
+              <span class="telemetry-val" id="telemetry-rate-remaining">--/60</span>
+              <span class="telemetry-divider" aria-hidden="true">|</span>
+              <span class="telemetry-label">Reset</span>
+              <span class="telemetry-val" id="telemetry-rate-reset">--:--</span>
               <span class="telemetry-badge-token" id="telemetry-token-status">[NO_TOKEN]</span>
             </button>
 
-            <!-- Hotkeys Quick Buttons -->
-            <div class="header-hotkeys-hint" title="Global shortcuts: / or CMD+K for command palette, 1-8 for tabs, ESC to reset">
-              <button type="button" class="keycap keycap-btn" id="header-btn-search" title="Focus search bar (/)">/ SEARCH</button>
-              <button type="button" class="keycap keycap-btn" id="header-btn-palette" title="Open Command Palette (Cmd+K)">⌘K PALETTE</button>
-              <button type="button" class="keycap keycap-btn" id="header-btn-esc" title="Reset / Home (ESC)">ESC</button>
+            <!-- Quick Actions -->
+            <div class="header-hotkeys-hint">
+              <button type="button" class="keycap keycap-btn" id="header-btn-search" aria-label="Focus search input" title="Focus search bar (/)">Search</button>
+              <button type="button" class="keycap keycap-btn" id="header-btn-palette" aria-label="Open command menu" title="Open command palette (Cmd+K)">Menu</button>
+              <button type="button" class="keycap keycap-btn" id="header-btn-esc" aria-label="Reset view or close modal" title="Close modal or return to landing view">Reset</button>
             </div>
 
             <a
@@ -161,26 +160,28 @@
               class="header-action-btn"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="GitHub Source Code"
+              aria-label="Open Repology source code on GitHub"
             >
-              SOURCE ↗
+              GitHub <span aria-hidden="true">↗</span>
             </a>
           </div>
         </div>
       </header>
 
-      <!-- Main Operational Control Surface with Prerendered Semantic Blueprint -->
+      <div id="app-live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+      <!-- Main Operational Surface with Prerendered Semantic Landing -->
       <main id="app" class="main-content" role="main" aria-live="polite">
         <div class="landing-console">
           <div class="section-blueprint-bar">
-            <span class="blueprint-eyebrow">00 // PUBLIC_GITHUB_ORIENTATION</span>
-            <span class="blueprint-coords">[PUBLIC_REPOS_ONLY • READ_ONLY]</span>
+            <span class="blueprint-eyebrow">Public GitHub Explorer</span>
+            <span class="blueprint-coords">Read-only · Zero execution</span>
           </div>
           <section class="hero-block">
             <div class="hero-header-meta">
-              <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>PUBLIC_REPOS_ONLY</span>
-              <span class="badge-tag">[NO_SIGN_IN]</span>
-              <span class="badge-tag">[ZERO_CODE_EXECUTION]</span>
+              <span class="badge-tag badge-tag-nominal">Public Repos Only</span>
+              <span class="badge-tag">No Sign-In</span>
+              <span class="badge-tag">Zero Code Execution</span>
             </div>
             <h1 class="hero-headline">Understand any public GitHub repository before opening the code.</h1>
             <p class="hero-subline">
@@ -190,7 +191,7 @@
               <div class="radar-input-group">
                 <div class="input-prefix-box">
                   <label for="repo-url-input" class="sr-only">Public GitHub repository URL or owner/repo</label>
-                  <span class="prompt-prefix">gh://github.com/</span>
+                  <span class="prompt-prefix" aria-hidden="true">github.com/</span>
                   <input
                     type="text"
                     id="repo-url-input"
@@ -198,7 +199,10 @@
                     placeholder="owner/repo or https://github.com/owner/repo"
                   />
                 </div>
-                <a href="/?target=vitejs/vite" class="btn btn-secondary">TRY_EXAMPLE: vitejs/vite</a>
+                <div class="radar-input-actions">
+                  <a href="/?target=vitejs/vite" id="btn-explore-repo" class="btn btn-primary">Analyze</a>
+                  <a href="/?target=vitejs/vite" class="btn btn-secondary">Example: vitejs/vite</a>
+                </div>
               </div>
             </div>
           </section>
@@ -209,8 +213,8 @@
       <dialog id="token-dialog" class="technical-modal" closedby="any" aria-labelledby="dialog-title">
         <div class="modal-box">
           <div class="modal-header">
-            <span class="panel-id-label" id="dialog-title">CONFIG // SESSION_GITHUB_TOKEN</span>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-close-dialog">[CLOSE ✕]</button>
+            <span class="panel-id-label" id="dialog-title">Session GitHub Token (Optional)</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-close-dialog" aria-label="Close token settings dialog">Close <span aria-hidden="true">✕</span></button>
           </div>
           <div class="modal-body">
             <p class="modal-desc">
@@ -219,9 +223,10 @@
             <p class="modal-desc">
               Optionally provide a <strong>public-read-only</strong> Personal Access Token (PAT) to raise GitHub's quota to <strong>5,000 requests/hr</strong>. Private repositories remain blocked by policy.
             </p>
+            <div id="token-dialog-quota" class="token-quota-box" aria-live="polite"></div>
             <div class="token-input-wrapper">
-              <label for="input-pat-token" class="form-label" style="font-family: var(--font-mono); font-size: 11px;">
-                GITHUB_PERSONAL_ACCESS_TOKEN (Optional):
+              <label for="input-pat-token" class="form-label">
+                GitHub Personal Access Token (Optional):
               </label>
               <input
                 type="password"
@@ -233,30 +238,29 @@
               />
             </div>
             <div class="token-security-callout">
-              <span class="badge-tag badge-tag-warning">[STORAGE_NOTE]</span>
+              <span class="badge-tag badge-tag-warning">Storage Note</span>
               <span>Stored in browser <code>sessionStorage</code> for this tab session and sent only to <code>https://api.github.com</code>. Because any same-origin script or browser extension can read <code>sessionStorage</code>, use a minimal public-only PAT with zero private scopes and clear it when finished. Authenticated API responses are never saved to <code>localStorage</code>.</span>
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-token">[CLEAR_TOKEN]</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-save-token">[SAVE_TO_SESSION ↵]</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-token">Clear Token</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-token">Save Token</button>
           </div>
         </div>
       </dialog>
 
-      <!-- Technical Blueprint Footer -->
+      <!-- Footer -->
       <footer class="app-footer" role="contentinfo">
         <div class="footer-inner">
           <div class="footer-left">
-            <span class="footer-mono-label">SYS // REPOLOGY_CONTROL_PLANE</span>
+            <span class="footer-mono-label">Repology</span>
             <span class="footer-text">
-              Public repositories only. Zero code execution. Read-only GitHub REST API. Client-side DOMPurify sanitizer.
+              Public repositories only · Zero code execution · Read-only GitHub REST API · Sanitized Markdown rendering
             </span>
           </div>
           <div class="footer-right">
-            <span class="footer-tag">[KEYBINDS: / SEARCH • 1-8 TABS • ESC RESET]</span>
-            <span class="footer-tag">[PUBLIC_CACHE: 30M_TTL]</span>
-            <span class="footer-tag">[ETAG_REVALIDATION]</span>
+            <span class="footer-tag">Shortcuts: / Search · 1-8 Tabs</span>
+            <span class="footer-tag">Static 30m Public Cache</span>
           </div>
         </div>
       </footer>

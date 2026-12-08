@@ -101,26 +101,27 @@ describe('SEO & Responsive Metadata Verification', () => {
     expect(hubQueryUrls).toEqual([]);
   });
 
-  it('verifies index.html has Schema.org JSON-LD structured data and OpenGraph preview', () => {
+  it('verifies index.html has Schema.org JSON-LD structured data, viewport-fit=cover, and 1200x630 PNG OpenGraph preview', () => {
     const indexPath = path.resolve(__dirname, '../index.html');
     const html = fs.readFileSync(indexPath, 'utf-8');
     expect(html).toContain('application/ld+json');
     expect(html).toContain('WebApplication');
     expect(html).toContain('SearchAction');
     expect(html).toContain('og:locale');
-    expect(html).toContain('https://repology.vercel.app/og-image.svg');
+    expect(html).toContain('https://repology.vercel.app/og-image.png');
+    expect(html).toContain('image/png');
     expect(html).toContain('canonical');
     expect(html).toContain('maximum-scale=5.0');
+    expect(html).toContain('viewport-fit=cover');
     expect(html).toContain('<h1 class="hero-headline">');
     expect(html).not.toContain('<h3 class="bento-title">');
   });
 
-  it('verifies og-image.svg exists for rich social unfurls', () => {
-    const ogImagePath = path.resolve(__dirname, '../public/og-image.svg');
-    expect(fs.existsSync(ogImagePath)).toBe(true);
-    const svg = fs.readFileSync(ogImagePath, 'utf-8');
-    expect(svg).toContain('REPOLOGY // RADAR_ORIENTATION_CONTROL_PLANE');
-    expect(svg).toContain('1200');
-    expect(svg).toContain('630');
+  it('verifies og-image.png exists as a real 1200x630 PNG for social previews', () => {
+    const ogPngPath = path.resolve(__dirname, '../public/og-image.png');
+    expect(fs.existsSync(ogPngPath)).toBe(true);
+    const buf = fs.readFileSync(ogPngPath);
+    expect(buf.readUInt32BE(16)).toBe(1200);
+    expect(buf.readUInt32BE(20)).toBe(630);
   });
 });

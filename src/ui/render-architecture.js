@@ -4,7 +4,7 @@
  * summary, entry points, execution flow, module layers, and file responsibility map.
  */
 
-import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
+import { escapeHtml, sanitizeExternalUrl, buildGithubFileUrl } from '../core/formatters.js';
 
 /**
  * @param {HTMLElement} container
@@ -13,8 +13,9 @@ import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
  * @param {string} params.owner
  * @param {string} params.repo
  * @param {string} [params.defaultBranch='main']
+ * @param {object | null} [params.treeError=null]
  */
-export function renderArchitecture(container, { architecture, owner, repo, defaultBranch = 'main' }) {
+export function renderArchitecture(container, { architecture, owner, repo, defaultBranch = 'main', treeError = null }) {
   container.innerHTML = '';
 
   const panel = document.createElement('div');
@@ -30,7 +31,8 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
       <span class="badge-tag ${arch.available ? 'badge-tag-nominal' : 'badge-tag-warning'}">
         <span class="badge-led"></span>${arch.available ? '[TREE_GROUNDED]' : '[LIMITED_DATA]'}
       </span>
-      ${arch.treeTruncated ? '<span class="badge-tag badge-tag-warning">[TREE_TRUNCATED_BY_GITHUB]</span>' : ''}
+      ${arch.treeTruncated ? '<span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]</span>' : ''}
+      ${!arch.treeTruncated && treeError ? '<span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE // ROOT_ONLY_FALLBACK]</span>' : ''}
     </div>
     <div class="panel-header-right">
       <span class="badge-tag">[BRANCH: ${escapeHtml(defaultBranch)}]</span>
@@ -62,10 +64,19 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
     <div class="explainer-headline-row">
       <div class="explainer-title-group">
         <span class="explainer-section-label">ARCHITECTURE_SUMMARY // FILE_TREE_INSPECTION</span>
-        <span class="badge-tag badge-tag-info">[STATIC_INSPECTION]</span>
+        <span class="badge-tag badge-tag-nominal">[PARSED_PATHS]</span>
+        <span class="badge-tag badge-tag-info">[INFERRED_ROLES]</span>
       </div>
     </div>
     <p class="explainer-pitch">${escapeHtml(arch.summary || 'Repository structure observed from available file paths.')}</p>
+    ${
+      treeError && !arch.treeTruncated
+        ? `<div class="safety-strip" style="margin-top: 0.75rem; border: 1px solid var(--color-warning-border); color: var(--color-warning);">
+            <span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE]</span>
+            <span>Recursive git tree failed (${escapeHtml(treeError.message || 'GitHub tree API unavailable')}). Showing root-level fallback only.</span>
+          </div>`
+        : ''
+    }
     ${
       arch.limitation
         ? `<div class="safety-strip" style="margin-top: 0.75rem; border: 1px solid var(--border-subtle);">
@@ -80,12 +91,16 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
   // Entry source inspection (if fetched)
   if (arch.entryInspection) {
     const ins = arch.entryInspection;
+    const insUrl = sanitizeExternalUrl(buildGithubFileUrl(owner, repo, defaultBranch, ins.path));
     const insCard = document.createElement('div');
     insCard.className = 'deps-strip-block';
     insCard.innerHTML = `
       <div class="anatomy-block-title">
-        <span>ENTRY_SOURCE_SIGNALS // <code>${escapeHtml(ins.path)}</code></span>
-        <span class="badge-tag">[${escapeHtml(ins.lineCount)}_LINES_INSPECTED]</span>
+        <span>ENTRY_SOURCE_SIGNALS // <a href="${escapeHtml(insUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(ins.path)}</code> ↗</a></span>
+        <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+          <span class="badge-tag badge-tag-nominal">[PARSED_FROM_SOURCE]</span>
+          <span class="badge-tag">[${escapeHtml(ins.lineCount)}_LINES_INSPECTED]</span>
+        </span>
       </div>
       <div class="arch-entry-signals-grid">
         <div>
@@ -113,26 +128,34 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
     panel.appendChild(insCard);
   }
 
-  // Execution Flow Diagram
+  // Execution Flow Diagram (Inferred from path layers)
   if (arch.flowSteps && arch.flowSteps.length > 0) {
     const flowSection = document.createElement('div');
     flowSection.className = 'deps-strip-block';
     flowSection.innerHTML = `
       <div class="anatomy-block-title">
-        <span>OBSERVED_EXECUTION_&_MODULE_FLOW</span>
-        <span class="badge-tag">[${arch.flowSteps.length}_STAGES]</span>
+        <span>INFERRED_MODULE_FLOW // PATH_HEURISTIC</span>
+        <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+          <span class="badge-tag badge-tag-info">[INFERRED_FROM_PATHS]</span>
+          <span class="badge-tag">[${arch.flowSteps.length}_STAGES]</span>
+        </span>
       </div>
       <div class="arch-flow-track">
         ${arch.flowSteps
           .map(
             (s) => `
           <div class="arch-flow-node">
-            <div class="arch-flow-step">STAGE_${escapeHtml(s.step)}</div>
+            <div class="arch-flow-step">STAGE_${escapeHtml(s.step)} ${s.provenance === 'parsed' ? '[PARSED]' : '[INFERRED]'}</div>
             <div class="arch-flow-title">${escapeHtml(s.label)}</div>
             <div class="arch-flow-detail">${escapeHtml(s.detail)}</div>
             ${
               s.paths && s.paths.length > 0
-                ? `<div class="arch-flow-paths">${s.paths.map((p) => `<code>${escapeHtml(p)}</code>`).join(' ')}</div>`
+                ? `<div class="arch-flow-paths">${s.paths
+                    .map((p) => {
+                      const pUrl = sanitizeExternalUrl(buildGithubFileUrl(owner, repo, defaultBranch, p));
+                      return `<a href="${escapeHtml(pUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(p)}</code> ↗</a>`;
+                    })
+                    .join(' ')}</div>`
                 : ''
             }
           </div>
@@ -185,30 +208,73 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
   `;
   grid.appendChild(layersBlock);
 
-  // Right: File Responsibility List
+  // Right: File Responsibility List + Starting-Point Reading Order
   const respBlock = document.createElement('div');
   respBlock.className = 'anatomy-block';
+  const readingOrderItems = Array.isArray(arch.readingOrder) ? arch.readingOrder : [];
   respBlock.innerHTML = `
     <div class="anatomy-block-title">
       <span>FILE_RESPONSIBILITY_MAP</span>
-      <span class="badge-tag">[${arch.fileResponsibilities?.length || 0}_FILES]</span>
+      <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+        <span class="badge-tag badge-tag-info">[PARSED_&_INFERRED]</span>
+        <span class="badge-tag">[${arch.fileResponsibilities?.length || 0}_ENTRIES]</span>
+      </span>
     </div>
+    ${
+      readingOrderItems.length > 0
+        ? `<div class="arch-reading-order">
+            <div class="arch-reading-order-title">START_HERE // RECOMMENDED_READING_ORDER</div>
+            <ol class="reading-order-list">
+              ${readingOrderItems
+                .map((entry) => {
+                  const safeUrl = sanitizeExternalUrl(entry.url, '');
+                  const pathHtml = safeUrl
+                    ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(entry.path)}</code> ↗</a>`
+                    : `<code>${escapeHtml(entry.path)}</code>`;
+                  return `<li>
+                    <div class="reading-order-row">
+                      <span>${pathHtml}</span>
+                      <span class="badge-tag ${entry.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${entry.provenance === 'parsed' ? 'PARSED' : 'INFERRED'}]</span>
+                    </div>
+                    <div class="reading-order-reason">${escapeHtml(entry.reason)}</div>
+                  </li>`;
+                })
+                .join('')}
+            </ol>
+          </div>`
+        : ''
+    }
     ${
       arch.fileResponsibilities && arch.fileResponsibilities.length > 0
         ? `<div class="directory-anatomy-table-wrap">
             <table class="directory-anatomy-table">
+              <thead>
+                <tr>
+                  <th>File / Directory</th>
+                  <th>Likely Responsibility</th>
+                  <th>Evidence</th>
+                  <th>Provenance</th>
+                </tr>
+              </thead>
               <tbody>
                 ${arch.fileResponsibilities
-                  .map(
-                    (item) => `
+                  .map((item) => {
+                    const safeUrl = sanitizeExternalUrl(item.url, '');
+                    const labelHtml = safeUrl
+                      ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(item.path)}</code> ↗</a>`
+                      : `<code>${escapeHtml(item.path)}</code>`;
+                    const isParsed = item.provenance === 'parsed';
+                    return `
                   <tr>
-                    <td class="dir-cell-name">
-                      <a href="${escapeHtml(sanitizeExternalUrl(item.url))}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(item.path)}</code> ↗</a>
-                    </td>
+                    <td class="dir-cell-name">${labelHtml}</td>
                     <td class="dir-cell-purpose">${escapeHtml(item.role)}</td>
+                    <td class="dir-cell-evidence">${escapeHtml(item.evidence || 'Listed in repository tree')}</td>
+                    <td class="dir-cell-provenance">
+                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED' : 'INFERRED'}]</span>
+                    </td>
                   </tr>
-                `
-                  )
+                `;
+                  })
                   .join('')}
               </tbody>
             </table>

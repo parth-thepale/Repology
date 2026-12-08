@@ -4,8 +4,10 @@
  * repository readiness scorecard, live good-first-issue ticker, and PR template generation.
  */
 
-import { getRepoIssues } from '../services/repository-service.js';
-import { escapeHtml, sanitizeExternalUrl, encodePathSegments } from '../core/formatters.js';
+import { getRepoIssues, recordCachedIssues } from '../services/repository-service.js';
+import { escapeHtml, sanitizeExternalUrl, encodePathSegments, formatTimestamp } from '../core/formatters.js';
+import { computeBeginnerFriendlinessScore } from '../core/beginner-score.js';
+import { buildBeginnerScoreSection } from './render-beginner-score.js';
 
 /**
  * @param {HTMLElement} container
@@ -16,11 +18,31 @@ import { escapeHtml, sanitizeExternalUrl, encodePathSegments } from '../core/for
  * @param {import('../core/detect-project.js').DetectionResult} params.detection
  * @param {string} [params.defaultBranch='main']
  * @param {boolean} [params.lazyIssues=false]
+ * @param {boolean} [params.isCacheHit=false]
+ * @param {boolean} [params.isStaleCache=false]
+ * @param {number | null} [params.fetchedAt=null]
+ * @param {{ items: Array, fetchedAt: number } | null} [params.cachedIssues=null]
  * @param {AbortSignal} [params.signal]
  */
 export function renderContribute(
   container,
-  { owner, repo, metadata, detection, defaultBranch = 'main', lazyIssues = false, demoMode = false, signal, onIssuesLoaded }
+  {
+    owner,
+    repo,
+    metadata,
+    detection,
+    defaultBranch = 'main',
+    lazyIssues = false,
+    demoMode = false,
+    isCacheHit = false,
+    isStaleCache = false,
+    fetchedAt = null,
+    cachedIssues = null,
+    beginnerScore = null,
+    scoreContext = null,
+    signal,
+    onIssuesLoaded,
+  }
 ) {
   container.innerHTML = '';
 
@@ -55,15 +77,22 @@ export function renderContribute(
   const hasCi = Boolean(detection?.hasCi);
   const licenseName = metadata?.license?.spdx_id || null;
   const issuesEnabled = metadata?.has_issues !== false;
+  const isCachedCount = Boolean((isStaleCache || isCacheHit) && !demoMode);
 
   const checks = [
     { label: 'CONTRIBUTING_GUIDE', val: contribFile ? 'DETECTED' : 'NOT_FOUND', ok: Boolean(contribFile) },
     { label: 'CI_AUTOMATION', val: hasCi ? 'WORKFLOWS_DETECTED' : 'NOT_CONFIGURED', ok: hasCi },
     { label: 'SPDX_LICENSE', val: licenseName || 'UNSPECIFIED', ok: Boolean(licenseName) },
     {
-      label: 'OPEN_ISSUES_&_PRS',
-      val: !issuesEnabled ? 'ISSUES_DISABLED' : metadata?.open_issues_count ? `${metadata.open_issues_count} OPEN` : '0 OPEN',
-      ok: issuesEnabled,
+      label: isCachedCount ? 'ISSUES_&_PRS (CACHED)' : 'OPEN_ISSUES_&_PRS',
+      val: !issuesEnabled
+        ? 'ISSUES_DISABLED'
+        : isCachedCount
+        ? `${metadata?.open_issues_count ?? 0} AT_LAST_FETCH (UNCONFIRMED)`
+        : metadata?.open_issues_count
+        ? `${metadata.open_issues_count} OPEN`
+        : '0 OPEN',
+      ok: issuesEnabled && !isStaleCache,
     },
   ];
 
@@ -81,6 +110,47 @@ export function renderContribute(
     scorecard.appendChild(card);
   });
   panel.appendChild(scorecard);
+
+  // 1b. Transparent Beginner Friendliness Scorecard (0-10)
+  const scoreSlot = document.createElement('div');
+  scoreSlot.id = 'contribute-beginner-score-slot';
+  const buildScoreArgs = (issueScan = null) => ({
+    owner,
+    repo,
+    defaultBranch,
+    metadata,
+    detection,
+    contents: scoreContext?.contents || [],
+    contentsError: scoreContext?.contentsError || null,
+    treeEntries: scoreContext?.treeEntries || [],
+    treeTruncated: Boolean(scoreContext?.treeTruncated),
+    treeError: scoreContext?.treeError || null,
+    readmeText: scoreContext?.readmeText ?? null,
+    readmeError: scoreContext?.readmeError || null,
+    ciWorkflow: scoreContext?.ciWorkflow || null,
+    isEmptyRepo: Boolean(scoreContext?.isEmptyRepo),
+    isStaleCache: Boolean(isStaleCache && !demoMode),
+    isCacheHit: Boolean(isCacheHit && !demoMode),
+    isDemo: Boolean(demoMode),
+    issueScan,
+  });
+
+  let currentBeginnerScore =
+    beginnerScore || computeBeginnerFriendlinessScore(buildScoreArgs(null));
+
+  const updateScorecardDisplay = ({ issueScan = null, isLoadingIssues = false } = {}) => {
+    if (issueScan !== null) {
+      currentBeginnerScore = computeBeginnerFriendlinessScore(buildScoreArgs(issueScan));
+    }
+    scoreSlot.replaceChildren(
+      buildBeginnerScoreSection(currentBeginnerScore, {
+        isLoadingIssues,
+        onScanIssues: () => ensureIssuesLoaded({ bypassCache: Boolean(issuesLoaded) }),
+      })
+    );
+    return currentBeginnerScore;
+  };
+  panel.appendChild(scoreSlot);
 
   // 2. Hairline Matrix Grid for Gateway Nodes
   const grid = document.createElement('div');
@@ -103,7 +173,9 @@ export function renderContribute(
           !issuesEnabled
             ? '<span class="badge-tag badge-tag-warning">[ISSUES_DISABLED]</span>'
             : openIssuesCount !== null
-            ? `<span class="badge-tag">[OPEN_ISSUES_&_PRS: ${openIssuesCount}]</span>`
+            ? isCachedCount
+              ? `<span class="badge-tag badge-tag-warning">[CACHED_COUNT: ${openIssuesCount} // UNCONFIRMED]</span>`
+              : `<span class="badge-tag">[OPEN_ISSUES_&_PRS: ${openIssuesCount}]</span>`
             : ''
         }
       </div>
@@ -137,12 +209,12 @@ export function renderContribute(
 
   let issuesLoaded = false;
   let issuesPromise = null;
-  function ensureIssuesLoaded() {
+  function ensureIssuesLoaded({ bypassCache = false } = {}) {
     if (!issuesEnabled) {
       onIssuesLoaded?.({ ok: true, issues: [], disabled: true });
       return Promise.resolve();
     }
-    if (issuesLoaded) {
+    if (issuesLoaded && !bypassCache) {
       return Promise.resolve();
     }
     if (issuesPromise) {
@@ -150,10 +222,6 @@ export function renderContribute(
     }
 
     const streamEl = issuesNode.querySelector('#live-issues-stream');
-    if (streamEl) {
-      streamEl.innerHTML =
-        '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">[SCANNING_GOOD_FIRST_ISSUES...]</span>';
-    }
 
     const renderIssuesFailure = (msg) => {
       issuesLoaded = false;
@@ -168,54 +236,178 @@ export function renderContribute(
         stream.querySelector('#btn-retry-issues')?.addEventListener(
           'click',
           () => {
-            ensureIssuesLoaded();
+            ensureIssuesLoaded({ bypassCache: true });
           },
           signal ? { signal } : undefined
         );
       }
     };
 
-    const activeFetch = getRepoIssues(owner, repo, { label: 'good first issue', perPage: 4, signal, demoMode })
-      .then((res) => {
-        const stream = issuesNode.querySelector('#live-issues-stream');
-        if (res.ok) {
-          issuesLoaded = true;
-          if (!stream) return;
-          if (Array.isArray(res.data) && res.data.length > 0) {
-            stream.innerHTML = `
-            <div style="font-family: var(--font-mono); font-size: 10px; color: #10B981; font-weight: 700; margin-bottom: 0.35rem;">
-              LIVE_GOOD_FIRST_ISSUES [FOUND: ${res.data.length}]:
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 0.35rem;">
-              ${res.data
-                .map((issue) => {
-                  const safeIssueUrl = escapeHtml(sanitizeExternalUrl(issue.html_url, `${ghBase}/issues`));
-                  return `
+    const renderIssueListHtml = (items, { isCached = false, isStale = false, issueFetchedAt = null } = {}) => {
+      const headingHtml = demoMode
+        ? `<div style="font-family: var(--font-mono); font-size: 10px; color: #F59E0B; font-weight: 700; margin-bottom: 0.35rem;">
+             DEMO_FIXTURE_ISSUES [SAMPLE: ${items.length} // STATIC]:
+           </div>`
+        : isStale || isCached
+        ? `<div style="font-family: var(--font-mono); font-size: 10px; color: #F59E0B; font-weight: 700; margin-bottom: 0.35rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
+             <span>CACHED_ISSUES [FETCHED: ${escapeHtml(formatTimestamp(issueFetchedAt || fetchedAt))} // NOT CONFIRMED CURRENTLY OPEN]</span>
+             <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">REFRESH_LIVE_ISSUES</button>
+           </div>`
+        : `<div style="font-family: var(--font-mono); font-size: 10px; color: #10B981; font-weight: 700; margin-bottom: 0.35rem;">
+             LIVE_GOOD_FIRST_ISSUES [FOUND: ${items.length}]:
+           </div>`;
+
+      const staleWarningHtml =
+        (isStale || isCached) && !demoMode
+          ? `<p style="font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin: 0 0 0.4rem;">
+               Cached issue snapshots are not confirmed open and may have been closed or reassigned since fetch. Verify live status on GitHub or refresh when quota is available.
+             </p>`
+          : '';
+
+      return `
+        ${headingHtml}
+        ${staleWarningHtml}
+        <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+          ${items
+            .map((issue) => {
+              const safeIssueUrl = escapeHtml(sanitizeExternalUrl(issue.html_url, `${ghBase}/issues`));
+              return `
                 <a href="${safeIssueUrl}" target="_blank" rel="noopener noreferrer" class="live-issue-link" style="display: flex; align-items: center; justify-content: space-between; text-decoration: none; font-family: var(--font-mono); font-size: 11px; background-color: #030303; border: 1px solid var(--border-subtle); padding: 0.35rem 0.5rem; transition: all var(--duration-snap);">
                   <span style="color: #FFFFFF; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">#${escapeHtml(issue.number)} ${escapeHtml(issue.title)}</span>
                   <span class="badge-tag" style="font-size: 9px;">${escapeHtml(issue.comments ?? 0)} 💬</span>
                 </a>
               `;
-                })
-                .join('')}
-            </div>
-          `;
-            onIssuesLoaded?.({ ok: true, issues: res.data });
+            })
+            .join('')}
+        </div>
+      `;
+    };
+
+    // Never present stale cached issues as confirmed open issues without trying/refreshing or explicit warning
+    if (isStaleCache && !bypassCache && !demoMode) {
+      if (streamEl) {
+        if (cachedIssues && Array.isArray(cachedIssues.items) && cachedIssues.items.length > 0) {
+          streamEl.innerHTML = renderIssueListHtml(cachedIssues.items, {
+            isCached: true,
+            isStale: true,
+            issueFetchedAt: cachedIssues.fetchedAt,
+          });
+          streamEl.querySelector('#btn-retry-issues')?.addEventListener(
+            'click',
+            () => {
+              ensureIssuesLoaded({ bypassCache: true });
+            },
+            signal ? { signal } : undefined
+          );
+          const nextScore = updateScorecardDisplay({
+            issueScan: { status: 'loaded', items: cachedIssues.items, isCached: true, isStale: true },
+          });
+          onIssuesLoaded?.({
+            ok: true,
+            issues: cachedIssues.items,
+            isCached: true,
+            isStale: true,
+            fetchedAt: cachedIssues.fetchedAt,
+            beginnerScore: nextScore,
+          });
+        } else {
+          renderIssuesFailure(
+            `Viewing stale cached analysis (${formatTimestamp(fetchedAt)}). Live open issues are not confirmed while offline or rate-limited.`
+          );
+          const nextScore = updateScorecardDisplay({
+            issueScan: { status: 'error', isStale: true, error: { kind: 'rate-limit', message: 'Stale cached view' } },
+          });
+          onIssuesLoaded?.({
+            ok: false,
+            error: { kind: 'rate-limit', message: 'Stale cached view' },
+            issues: [],
+            isStale: true,
+            beginnerScore: nextScore,
+          });
+        }
+      }
+      return Promise.resolve();
+    }
+
+    updateScorecardDisplay({ issueScan: { status: 'loading' }, isLoadingIssues: true });
+
+    if (streamEl) {
+      streamEl.innerHTML =
+        '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">[SCANNING_GOOD_FIRST_ISSUES...]</span>';
+    }
+
+    const activeFetch = getRepoIssues(owner, repo, {
+      label: 'good first issue',
+      perPage: 4,
+      signal,
+      demoMode,
+      bypassCache,
+    })
+      .then((res) => {
+        const stream = issuesNode.querySelector('#live-issues-stream');
+        if (res.ok) {
+          issuesLoaded = true;
+          const issueFetchedAt = res.fetchedAt || Date.now();
+          if (!demoMode && Array.isArray(res.data)) {
+            recordCachedIssues(owner, repo, res.data, issueFetchedAt);
+          }
+          const isCachedIssueResp = Boolean(res.isCacheHit && !demoMode);
+          const nextScore = updateScorecardDisplay({
+            issueScan: {
+              status: 'loaded',
+              items: Array.isArray(res.data) ? res.data : [],
+              isCached: isCachedIssueResp,
+              isStale: false,
+            },
+          });
+          if (!stream) return;
+          if (Array.isArray(res.data) && res.data.length > 0) {
+            stream.innerHTML = renderIssueListHtml(res.data, {
+              isCached: isCachedIssueResp,
+              isStale: false,
+              issueFetchedAt,
+            });
+            stream.querySelector('#btn-retry-issues')?.addEventListener(
+              'click',
+              () => {
+                ensureIssuesLoaded({ bypassCache: true });
+              },
+              signal ? { signal } : undefined
+            );
+            onIssuesLoaded?.({
+              ok: true,
+              issues: res.data,
+              isCached: isCachedIssueResp,
+              fetchedAt: issueFetchedAt,
+              beginnerScore: nextScore,
+            });
           } else {
             stream.innerHTML =
               '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">No open tickets labeled "good first issue".</span>';
-            onIssuesLoaded?.({ ok: true, issues: [] });
+            onIssuesLoaded?.({
+              ok: true,
+              issues: [],
+              isCached: isCachedIssueResp,
+              fetchedAt: issueFetchedAt,
+              beginnerScore: nextScore,
+            });
           }
           return;
         }
 
         // Failed request: allow subsequent retries rather than permanently locking out
+        const nextScore = updateScorecardDisplay({
+          issueScan: { status: 'error', error: res.error },
+        });
         renderIssuesFailure(`Could not load beginner issues: ${res.error?.message || 'GitHub API unavailable'}`);
-        onIssuesLoaded?.({ ok: false, error: res.error, issues: [] });
+        onIssuesLoaded?.({ ok: false, error: res.error, issues: [], beginnerScore: nextScore });
       })
       .catch(() => {
+        const nextScore = updateScorecardDisplay({
+          issueScan: { status: 'error', error: { message: 'Could not retrieve issues from GitHub API.' } },
+        });
         renderIssuesFailure('Could not retrieve issues from GitHub API.');
-        onIssuesLoaded?.({ ok: false, issues: [] });
+        onIssuesLoaded?.({ ok: false, issues: [], beginnerScore: nextScore });
       })
       .finally(() => {
         if (issuesPromise === activeFetch) {
@@ -226,6 +418,8 @@ export function renderContribute(
     issuesPromise = activeFetch;
     return activeFetch;
   }
+
+  updateScorecardDisplay();
 
   if (!lazyIssues) {
     ensureIssuesLoaded();

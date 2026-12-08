@@ -21,12 +21,12 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   const consoleWrapper = document.createElement('div');
   consoleWrapper.className = 'landing-console';
 
-  // Section Blueprint Bar
+  // Section Header Bar
   const blueprintBar = document.createElement('div');
   blueprintBar.className = 'section-blueprint-bar';
   blueprintBar.innerHTML = `
-    <span class="blueprint-eyebrow">00 // PUBLIC_GITHUB_ORIENTATION</span>
-    <span class="blueprint-coords">[PUBLIC_REPOS_ONLY • READ_ONLY]</span>
+    <span class="blueprint-eyebrow">Public GitHub Explorer</span>
+    <span class="blueprint-coords">Read-only · Zero execution</span>
   `;
   consoleWrapper.appendChild(blueprintBar);
 
@@ -37,9 +37,9 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   const metaRow = document.createElement('div');
   metaRow.className = 'hero-header-meta';
   metaRow.innerHTML = `
-    <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>PUBLIC_REPOS_ONLY</span>
-    <span class="badge-tag">[NO_SIGN_IN]</span>
-    <span class="badge-tag">[ZERO_CODE_EXECUTION]</span>
+    <span class="badge-tag badge-tag-nominal">Public Repos Only</span>
+    <span class="badge-tag">No Sign-In</span>
+    <span class="badge-tag">Zero Code Execution</span>
   `;
   heroBlock.appendChild(metaRow);
 
@@ -75,7 +75,8 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
 
   const promptPrefix = document.createElement('span');
   promptPrefix.className = 'prompt-prefix';
-  promptPrefix.textContent = 'gh://github.com/';
+  promptPrefix.setAttribute('aria-hidden', 'true');
+  promptPrefix.textContent = 'github.com/';
 
   const input = document.createElement('input');
   input.id = 'repo-url-input';
@@ -90,13 +91,14 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
 
   const keycapHint = document.createElement('span');
   keycapHint.className = 'input-keycap-hint';
-  keycapHint.innerHTML = '<span class="keycap">ENTER ↵</span>';
+  keycapHint.setAttribute('aria-hidden', 'true');
+  keycapHint.innerHTML = '<span class="keycap">Enter</span>';
 
   const clearBtn = document.createElement('button');
   clearBtn.type = 'button';
   clearBtn.className = 'btn-input-clear';
   clearBtn.setAttribute('aria-label', 'Clear search input');
-  clearBtn.textContent = '✕';
+  clearBtn.innerHTML = '<span aria-hidden="true">✕</span>';
   clearBtn.style.display = initialValue ? 'inline-flex' : 'none';
   clearBtn.addEventListener('click', () => {
     input.value = '';
@@ -119,34 +121,70 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   prefixBox.appendChild(clearBtn);
   prefixBox.appendChild(keycapHint);
 
+  const actionsWrap = document.createElement('div');
+  actionsWrap.className = 'radar-input-actions';
+
   const submitBtn = document.createElement('button');
   submitBtn.type = 'submit';
   submitBtn.id = 'btn-explore-repo';
   submitBtn.className = 'btn btn-primary';
-  submitBtn.textContent = 'EXPLORE_REPO';
+  submitBtn.textContent = 'Analyze';
+  submitBtn.setAttribute('aria-label', 'Analyze GitHub repository');
+
+  const pasteBtn = document.createElement('button');
+  pasteBtn.type = 'button';
+  pasteBtn.id = 'btn-paste-repo';
+  pasteBtn.className = 'btn btn-secondary';
+  pasteBtn.textContent = 'Paste';
+  pasteBtn.setAttribute('aria-label', 'Paste GitHub repository URL from clipboard');
+  pasteBtn.title = 'Paste a repository URL from clipboard';
 
   const exampleBtn = document.createElement('button');
   exampleBtn.type = 'button';
   exampleBtn.id = 'btn-example-repo';
   exampleBtn.className = 'btn btn-secondary';
-  exampleBtn.textContent = 'TRY_EXAMPLE: vitejs/vite';
+  exampleBtn.textContent = 'Example: vitejs/vite';
   exampleBtn.title = 'Run a live GitHub API analysis on vitejs/vite';
   exampleBtn.addEventListener('click', () => {
     input.value = 'vitejs/vite';
+    clearBtn.style.display = 'inline-flex';
     errorEl.textContent = '';
     onSubmit('vitejs/vite');
   });
 
+  actionsWrap.appendChild(submitBtn);
+  actionsWrap.appendChild(pasteBtn);
+  actionsWrap.appendChild(exampleBtn);
+
   inputGroup.appendChild(prefixBox);
-  inputGroup.appendChild(submitBtn);
-  inputGroup.appendChild(exampleBtn);
+  inputGroup.appendChild(actionsWrap);
 
   const errorEl = document.createElement('div');
   errorEl.className = 'radar-error';
+  errorEl.setAttribute('role', 'alert');
   errorEl.setAttribute('aria-live', 'polite');
   if (initialError) {
-    errorEl.textContent = `[ERR] ${initialError}`;
+    errorEl.textContent = `Invalid repository: ${initialError}`;
   }
+
+  pasteBtn.addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard?.readText?.();
+      const trimmed = typeof text === 'string' ? text.trim() : '';
+      if (!trimmed) {
+        errorEl.textContent = 'Clipboard is empty. Paste a GitHub URL or owner/repo directly into the field.';
+        input.focus();
+        return;
+      }
+      input.value = trimmed;
+      clearBtn.style.display = 'inline-flex';
+      errorEl.textContent = '';
+      input.focus();
+    } catch {
+      errorEl.textContent = 'Clipboard access unavailable in this browser context. Paste manually into the search field.';
+      input.focus();
+    }
+  });
 
   const helperRow = document.createElement('div');
   helperRow.className = 'landing-helper-row';
@@ -175,7 +213,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
 
     const recentLabel = document.createElement('span');
     recentLabel.className = 'presets-label';
-    recentLabel.textContent = 'RECENT:';
+    recentLabel.textContent = 'Recent:';
     recentRow.appendChild(recentLabel);
 
     recentRepos.slice(0, 4).forEach((r) => {
@@ -203,7 +241,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
     e.preventDefault();
     const val = input.value.trim();
     if (!val) {
-      errorEl.textContent = '[ERR] Enter a GitHub repository URL or owner/repo, such as vitejs/vite.';
+      errorEl.textContent = 'Enter a GitHub repository URL or owner/repo, such as vitejs/vite.';
       input.focus();
       return;
     }

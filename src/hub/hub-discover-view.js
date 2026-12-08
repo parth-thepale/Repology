@@ -22,6 +22,7 @@ import {
 } from './hub-presenters.js';
 import { renderHubEmptyState, renderHubLoadingState } from './hub-states.js';
 import { normalizeIssueFilters, normalizeRepoFilters } from './hub-url.js';
+import { mountHubProgramsSection } from './hub-programs-view.js';
 
 const PREVIEW_MAX_ITEMS = 6;
 
@@ -70,6 +71,7 @@ export function mountHubDiscoverView(
   shell,
   {
     hubClient = defaultHubClient,
+    search = '',
     onNavigateHub,
     onNavigateCore,
     onInspectRepo,
@@ -386,8 +388,21 @@ export function mountHubDiscoverView(
   });
   presetsSection.append(presetsHead, presetsGrid);
 
+  const programsHost = document.createElement('div');
+  const stopPrograms = mountHubProgramsSection(programsHost, {
+    shell,
+    hubClient,
+    search,
+    mode: 'embedded',
+    onNavigateHub,
+    onNavigateCore,
+    onInspectRepo,
+    signal: viewAbort.signal,
+  });
+  shell.registerCleanup(stopPrograms);
+
   renderIdlePreview();
-  rootWrap.append(gatewaySection, presetsSection, previewSection);
+  rootWrap.append(programsHost, gatewaySection, presetsSection, previewSection);
   shell.slots.content.replaceChildren(rootWrap);
 
   return {

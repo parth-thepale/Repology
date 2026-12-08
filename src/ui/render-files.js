@@ -35,7 +35,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
     expandToggle.className = 'folder-tree-toggle';
     expandToggle.setAttribute('aria-expanded', 'false');
     expandToggle.setAttribute('aria-label', `Expand folder ${entry.name}`);
-    expandToggle.textContent = '+';
+    expandToggle.innerHTML = '<span aria-hidden="true">+</span>';
     leftGroup.appendChild(expandToggle);
   } else {
     const spacer = document.createElement('span');
@@ -108,7 +108,11 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
       e.stopPropagation();
       isExpanded = !isExpanded;
       expandToggle.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
-      expandToggle.textContent = isExpanded ? '-' : '+';
+      expandToggle.setAttribute(
+        'aria-label',
+        isExpanded ? `Collapse folder ${entry.name}` : `Expand folder ${entry.name}`
+      );
+      expandToggle.innerHTML = `<span aria-hidden="true">${isExpanded ? '−' : '+'}</span>`;
 
       if (isExpanded) {
         childrenContainer.style.display = 'block';
@@ -120,7 +124,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
           loadingRow.className = 'file-row-item';
           loadingRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
           loadingRow.innerHTML =
-            '<span class="text-muted" style="color: #666; font-size: 11px;">[FETCHING_CHILD_NODES...]</span>';
+            '<span class="text-muted" style="font-size: 12px;">Loading folder contents...</span>';
           childrenContainer.appendChild(loadingRow);
 
           const res = await getRepoContents(owner, repo, defaultBranch, basePath, {
@@ -151,18 +155,18 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
             emptyRow.className = 'file-row-item';
             emptyRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
             emptyRow.innerHTML =
-              '<span class="text-muted" style="color: #666; font-size: 11px;">[DIRECTORY_EMPTY]</span>';
+              '<span class="text-muted" style="font-size: 12px;">Empty directory</span>';
             childrenContainer.appendChild(emptyRow);
           } else {
             const errRow = document.createElement('div');
             errRow.className = 'file-row-item';
             errRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
             errRow.innerHTML =
-              '<span class="text-muted" style="color: #EF4444; font-size: 11px;">[ERR_FETCHING_CHILDREN — COLLAPSE & EXPAND OR RETRY]</span>';
+              '<span style="color: var(--color-critical); font-size: 12px;">[ERR_FETCHING_CHILDREN] Could not load folder contents.</span>';
             const retryBtn = document.createElement('button');
             retryBtn.type = 'button';
             retryBtn.className = 'btn btn-secondary btn-sm';
-            retryBtn.textContent = '[RETRY]';
+            retryBtn.textContent = 'Retry';
             retryBtn.addEventListener('click', (ev) => {
               ev.stopPropagation();
               isExpanded = false;
@@ -198,7 +202,20 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
  */
 export function renderFiles(
   container,
-  { entries = [], owner, repo, defaultBranch = 'main', error = null, demoMode = false, treeEntries = [], treeTruncated = false, isEmptyRepo = false, signal }
+  {
+    entries = [],
+    owner,
+    repo,
+    defaultBranch = 'main',
+    error = null,
+    treeError = null,
+    demoMode = false,
+    treeEntries = [],
+    treeTruncated = false,
+    isEmptyRepo = false,
+    onRetryRefresh = null,
+    signal,
+  }
 ) {
   container.innerHTML = '';
 
@@ -213,18 +230,45 @@ export function renderFiles(
   header.className = 'panel-header-bar';
   header.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 06_FILE_EXPLORER</span>
-      <span class="badge-tag">[DIRS: ${dirCount}]</span>
-      <span class="badge-tag">[FILES: ${fileCount}]</span>
-      ${treeTruncated ? '<span class="badge-tag badge-tag-warning">[TREE_TRUNCATED]</span>' : ''}
+      <span class="panel-id-label">File Explorer</span>
+      <span class="badge-tag">${dirCount} folders</span>
+      <span class="badge-tag">${fileCount} files</span>
+      ${treeTruncated ? '<span class="badge-tag badge-tag-warning">Tree Truncated</span>' : ''}
+      ${!treeTruncated && treeError ? '<span class="badge-tag badge-tag-warning">Root Only</span>' : ''}
     </div>
     <div class="panel-header-right">
+      <button type="button" id="btn-collapse-all-folders" class="btn btn-secondary btn-sm">Collapse Folders</button>
       <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${encodePathSegments(defaultBranch)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-        RAW_TREE ↗
+        Open Tree on GitHub <span aria-hidden="true">↗</span>
       </a>
     </div>
   `;
   panel.appendChild(header);
+
+  // Distinct Incomplete Tree Notice (Truncated tree or Recursive tree API failure with root fallback)
+  if (!error && (treeTruncated || treeError)) {
+    const incompleteBanner = document.createElement('div');
+    incompleteBanner.className = 'incomplete-tree-banner';
+    incompleteBanner.setAttribute('role', 'status');
+    incompleteBanner.innerHTML = `
+      <span class="badge-tag badge-tag-warning">[${treeTruncated ? 'INCOMPLETE_TREE // TRUNCATED' : 'INCOMPLETE_TREE // ROOT_ONLY'}]</span>
+      <span>${
+        treeTruncated
+          ? 'GitHub truncated the recursive file tree due to repository size. Root entries are listed below; expand individual folders to fetch nested paths on demand.'
+          : `Recursive file tree could not be retrieved (${escapeHtml(treeError.message || 'API error')}). Showing root-level directory entries only; expand folders to fetch children.`
+      }</span>
+    `;
+    if (treeError && typeof onRetryRefresh === 'function') {
+      const retryBannerBtn = document.createElement('button');
+      retryBannerBtn.type = 'button';
+      retryBannerBtn.id = 'btn-retry-tree';
+      retryBannerBtn.className = 'btn btn-secondary btn-sm';
+      retryBannerBtn.textContent = 'RETRY_FULL_TREE ↻';
+      retryBannerBtn.addEventListener('click', onRetryRefresh);
+      incompleteBanner.appendChild(retryBannerBtn);
+    }
+    panel.appendChild(incompleteBanner);
+  }
 
   // Search filter bar
   const filterBar = document.createElement('div');
@@ -233,13 +277,13 @@ export function renderFiles(
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
   searchInput.className = 'matrix-search-input';
-  searchInput.placeholder = 'FILTER_FILENAME...';
+  searchInput.placeholder = 'Filter files by name or extension...';
   searchInput.setAttribute('aria-label', 'Filter root files by name or extension');
 
   const countDisplay = document.createElement('span');
   countDisplay.className = 'text-dim';
   countDisplay.style.fontFamily = 'var(--font-mono)';
-  countDisplay.style.fontSize = '11px';
+  countDisplay.style.fontSize = '12px';
   countDisplay.textContent = `${entries.length} / ${entries.length} NODES`;
 
   const rowsContainer = document.createElement('div');
@@ -317,17 +361,35 @@ export function renderFiles(
   if (error) {
     const errorBox = document.createElement('div');
     errorBox.className = 'radar-telemetry-error';
+    const treeErrBadge =
+      error.kind === 'rate-limit'
+        ? 'ERR_TREE_RATE_LIMITED'
+        : error.kind === 'network'
+        ? 'ERR_TREE_NETWORK_FAILURE'
+        : error.kind === 'server'
+        ? 'ERR_TREE_GITHUB_UNAVAILABLE'
+        : 'ERR_FETCH_TREE';
     errorBox.innerHTML = `
-      <div class="error-headline">[ERR_FETCH_TREE]</div>
+      <div class="error-badge-row"><span class="badge-tag badge-tag-critical">[${escapeHtml(treeErrBadge)}]</span></div>
+      <div class="error-headline">Incomplete Repository Tree</div>
       <div class="error-log-stream">${escapeHtml(error.message || 'Could not load root directory entries from GitHub.')}</div>
     `;
+    if (typeof onRetryRefresh === 'function') {
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.id = 'btn-retry-tree';
+      retryBtn.className = 'btn btn-primary btn-sm';
+      retryBtn.textContent = 'RETRY_TREE_FETCH ↵';
+      retryBtn.addEventListener('click', onRetryRefresh);
+      errorBox.appendChild(retryBtn);
+    }
     panel.appendChild(errorBox);
   } else if (entries.length === 0) {
     const emptyBox = document.createElement('div');
     emptyBox.className = 'radar-telemetry-error';
     emptyBox.innerHTML = `
-      <div class="error-headline">${isEmptyRepo ? '[EMPTY_REPOSITORY]' : '[ROOT_DIRECTORY_EMPTY]'}</div>
-      <p style="color: #737373; font-size: 13px;">${
+      <div class="error-headline">${isEmptyRepo ? 'Empty Repository' : 'Root Directory Empty'}</div>
+      <p style="color: var(--text-muted); font-size: 13px;">${
         isEmptyRepo
           ? 'This repository has no commits or files yet.'
           : 'No files returned from GitHub API for this repository root.'
@@ -353,7 +415,21 @@ export function renderFiles(
       );
     });
 
-    panel.appendChild(rowsContainer);
+    const treeDrawer = document.createElement('details');
+    treeDrawer.className = 'file-tree-drawer';
+    treeDrawer.open = true;
+    const treeSummary = document.createElement('summary');
+    treeSummary.className = 'file-tree-drawer-summary';
+    treeSummary.textContent = `File tree (${entries.length} root entries)`;
+    treeDrawer.appendChild(treeSummary);
+    treeDrawer.appendChild(rowsContainer);
+    panel.appendChild(treeDrawer);
+
+    header.querySelector('#btn-collapse-all-folders')?.addEventListener('click', () => {
+      rowsContainer.querySelectorAll('.folder-tree-toggle[aria-expanded="true"]').forEach((toggle) => {
+        toggle.click();
+      });
+    });
   }
 
   container.appendChild(panel);

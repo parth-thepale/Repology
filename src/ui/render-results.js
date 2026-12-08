@@ -8,14 +8,19 @@ import {
   formatCompactNumber,
   formatNullable,
   formatDate,
+  formatTimestamp,
   escapeHtml,
   sanitizeExternalUrl,
   encodePathSegments,
   safeCssColor,
 } from '../core/formatters.js';
+import { formatResetCountdown, formatResetTime, sessionRateLimit } from '../services/github-api.js';
 import { generateMarkdownReport, generateJsonReport } from '../services/repository-service.js';
 import { generateHtmlDossier } from '../services/dossier-generator.js';
 import { explainRepository } from '../core/repo-explainer.js';
+import { summarizeRunCommands } from '../core/setup-guides.js';
+import { computeBeginnerFriendlinessScore } from '../core/beginner-score.js';
+import { buildBeginnerScoreSection } from './render-beginner-score.js';
 import { renderArchitecture } from './render-architecture.js';
 import { renderFiles } from './render-files.js';
 import { renderSetup } from './render-setup.js';
@@ -61,7 +66,7 @@ function getLanguageShares(languages = {}) {
  * @param {Object} params.data - Output from analyzeRepository
  * @param {() => void} params.onChangeRepo
  */
-export function renderResults(container, { data, onChangeRepo, onCompare, signal }) {
+export function renderResults(container, { data, onChangeRepo, onCompare, onRetryRefresh, staleError = null, signal }) {
   container.innerHTML = '';
 
   const {
@@ -82,6 +87,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
         metadata,
         readmeText,
         contents,
+        treeEntries: data.treeEntries || [],
+        treeError: data.treeError || null,
         packageJsonContent: null,
         owner,
         repo,
@@ -89,25 +96,182 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       }),
     isPartial,
     isCacheHit,
+    isStaleCache = false,
+    fetchedAt = null,
+    cachedIssues = null,
     isDemo,
     isEmptyRepo = false,
     treeEntries = [],
     treeTruncated = false,
+    treeError = null,
+    isIncompleteTree = false,
+    ciWorkflowPath = null,
+    beginnerScore = null,
     envData = data.envData || { hasEnvFile: false, entries: [] },
     depData = data.depData || { hasManifest: false, totalCount: 0 },
   } = data;
 
+  const isCachedNonDemo = Boolean((isCacheHit || isStaleCache || staleError) && !isDemo);
+  const scoreContext = {
+    contents,
+    contentsError,
+    treeEntries,
+    treeTruncated,
+    treeError,
+    readmeText,
+    readmeError,
+    ciWorkflow: ciWorkflowPath ? { path: ciWorkflowPath } : null,
+    isEmptyRepo,
+  };
+  let currentBeginnerScore =
+    beginnerScore ||
+    computeBeginnerFriendlinessScore({
+      owner,
+      repo,
+      defaultBranch,
+      metadata,
+      detection,
+      ...scoreContext,
+      isStaleCache: Boolean((isStaleCache || staleError) && !isDemo),
+      isCacheHit: Boolean(isCacheHit && !isDemo),
+      isDemo: Boolean(isDemo),
+      issueScan: null,
+    });
   const resultsConsole = document.createElement('div');
   resultsConsole.className = 'results-console';
 
-  // 1. Partial Telemetry Alert Banner
-  if (isPartial) {
-    const errorDetails = [];
-    if (readmeError) errorDetails.push('README_BUFFER');
-    if (contentsError) errorDetails.push('ROOT_DIRECTORY_TREE');
+  // 1a. Cached Results / Stale Rate-Limit Preserved Banner
+  if (isCachedNonDemo) {
+    const cacheBanner = document.createElement('div');
+    const isRateLimitFallback = staleError?.kind === 'rate-limit';
+    const isSecondaryLimit = isRateLimitFallback && staleError?.limitType === 'secondary';
+    cacheBanner.className = `cached-analysis-banner ${staleError ? 'cached-analysis-banner-stale' : ''}`;
+    cacheBanner.setAttribute('role', staleError ? 'alert' : 'status');
+    if (isRateLimitFallback) {
+      cacheBanner.dataset.rateLimitError = 'true';
+      cacheBanner.dataset.rateLimitKind = isSecondaryLimit ? 'secondary' : 'primary';
+    }
+
+    const fetchedLabel = formatTimestamp(fetchedAt);
+    const primaryResetEpoch = staleError?.primaryResetEpoch ?? staleError?.rateLimitReset ?? sessionRateLimit.resetEpoch;
+    const secondaryResetEpoch = staleError?.secondaryResetEpoch ?? sessionRateLimit.secondaryResetEpoch;
+    const retryAfterSec = staleError?.retryAfterSeconds ?? sessionRateLimit.retryAfterSeconds;
+
+    let statusDetail = `Showing cached repository analysis (last fetched ${fetchedLabel}, 0 API calls). Cached metrics and issues may have changed since fetch.`;
+    let countdownHtml = '';
+    if (isRateLimitFallback) {
+      if (isSecondaryLimit) {
+        const secCd = secondaryResetEpoch ? formatResetCountdown(secondaryResetEpoch) : '';
+        statusDetail = `GitHub secondary rate-limit cooldown active (${
+          retryAfterSec !== null ? `Retry-After ${retryAfterSec}s` : 'wait briefly'
+        }). Serving preserved cached analysis from ${fetchedLabel}.`;
+        if (secondaryResetEpoch) {
+          countdownHtml = `<span class="badge-tag badge-tag-warning">RETRY_IN: <span data-rate-limit-countdown="secondary" data-reset-epoch="${secondaryResetEpoch}">${escapeHtml(secCd)}</span></span>`;
+        }
+      } else {
+        const priCd = primaryResetEpoch ? formatResetCountdown(primaryResetEpoch) : '';
+        const priClock = staleError?.primaryResetFormatted || staleError?.resetTimeFormatted || (primaryResetEpoch ? formatResetTime(primaryResetEpoch) : null);
+        statusDetail = `GitHub API quota exhausted (0/${
+          staleError?.rateLimitLimit || sessionRateLimit.limit || (sessionRateLimit.hasCustomToken ? 5000 : 60)
+        }). Serving preserved cached analysis from ${fetchedLabel}.${
+          priClock ? ` Primary reset at ~${priClock}.` : ''
+        }`;
+        if (primaryResetEpoch) {
+          countdownHtml = `<span class="badge-tag badge-tag-critical">RESETS_IN: <span data-rate-limit-countdown="primary" data-reset-epoch="${primaryResetEpoch}">${escapeHtml(priCd)}</span></span>`;
+        }
+      }
+    } else if (staleError) {
+      statusDetail = `Live refresh unavailable (${staleError.message || staleError.kind}). Serving preserved cached analysis from ${fetchedLabel}.`;
+    }
+
+    cacheBanner.innerHTML = `
+      <div class="cached-banner-body">
+        <span class="badge-tag ${staleError ? 'badge-tag-warning' : 'badge-tag-info'}" data-cache-banner-badge="true">
+          [${staleError ? 'STALE_CACHE // LIVE_BLOCKED' : `CACHED_DATA // ${escapeHtml(fetchedLabel)}`}]
+        </span>
+        <span class="cached-banner-text" data-cache-banner-text="true">${escapeHtml(statusDetail)}</span>
+        ${countdownHtml}
+      </div>
+      <div class="cached-banner-actions"></div>
+    `;
+
+    const bannerActions = cacheBanner.querySelector('.cached-banner-actions');
+    if (isRateLimitFallback && !isSecondaryLimit) {
+      const patBtn = document.createElement('button');
+      patBtn.type = 'button';
+      patBtn.className = 'btn btn-secondary btn-sm';
+      patBtn.textContent = 'CONFIGURE_PAT_TOKEN ⚙';
+      patBtn.addEventListener('click', () => {
+        document.getElementById('header-rate-telemetry')?.click();
+      });
+      bannerActions?.appendChild(patBtn);
+    }
+
+    let refreshBtn = null;
+    if (typeof onRetryRefresh === 'function') {
+      refreshBtn = document.createElement('button');
+      refreshBtn.type = 'button';
+      refreshBtn.id = 'btn-cached-retry-refresh';
+      refreshBtn.className = 'btn btn-primary btn-sm';
+      const waitingPrimary = isRateLimitFallback && !isSecondaryLimit && sessionRateLimit.isLimited;
+      refreshBtn.textContent = waitingPrimary ? 'WAITING_FOR_QUOTA...' : staleError ? 'RETRY_LIVE_REFRESH ↵' : 'REFRESH_LIVE ↻';
+      refreshBtn.disabled = Boolean(waitingPrimary);
+      refreshBtn.addEventListener('click', onRetryRefresh);
+      bannerActions?.appendChild(refreshBtn);
+    }
+
+    if (isRateLimitFallback) {
+      cacheBanner.__onRateLimitRecovered = () => {
+        if (cacheBanner.dataset.rateLimitRecovered === 'true') return;
+        cacheBanner.dataset.rateLimitRecovered = 'true';
+        const b = cacheBanner.querySelector('[data-cache-banner-badge="true"]');
+        if (b) {
+          b.className = 'badge-tag badge-tag-nominal';
+          b.textContent = '[QUOTA_RECOVERED // READY]';
+        }
+        const t = cacheBanner.querySelector('[data-cache-banner-text="true"]');
+        if (t) {
+          t.textContent = `GitHub quota recovered. Cached snapshot from ${fetchedLabel} is still displayed -- click Retry to fetch live data.`;
+        }
+        cacheBanner.querySelectorAll('[data-rate-limit-countdown]').forEach((el) => {
+          el.textContent = 'READY';
+        });
+        if (refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = 'RETRY_LIVE_REFRESH ↵';
+        }
+      };
+    }
+
+    resultsConsole.appendChild(cacheBanner);
+  }
+
+  // 1b. Incomplete Tree & Partial Telemetry Alert Banners
+  if (!isEmptyRepo && (treeTruncated || treeError || contentsError)) {
+    const treeAlert = document.createElement('div');
+    treeAlert.className = 'incomplete-tree-banner';
+    treeAlert.setAttribute('role', 'status');
+    const badgeLabel = treeTruncated
+      ? '[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]'
+      : contentsError
+      ? '[INCOMPLETE_TREE // TREE_UNAVAILABLE]'
+      : '[INCOMPLETE_TREE // ROOT_ONLY_FALLBACK]';
+    const treeMsg = treeTruncated
+      ? 'GitHub truncated the recursive repository tree due to size. Root entries remain browsable via lazy folder expansion, while nested modules and CI paths may be incomplete.'
+      : contentsError
+      ? `Repository tree could not be loaded (${contentsError.message || 'API error'}). File Explorer and Architecture are limited.`
+      : `Recursive git tree failed (${treeError?.message || 'API unavailable'}). Showing root directory contents fallback only.`;
+    treeAlert.innerHTML = `
+      <span class="badge-tag badge-tag-warning">${escapeHtml(badgeLabel)}</span>
+      <span>${escapeHtml(treeMsg)}</span>
+    `;
+    resultsConsole.appendChild(treeAlert);
+  }
+
+  if (isPartial && readmeError) {
     renderPartialAlert(
       resultsConsole,
-      `[PARTIAL_TELEMETRY] ${errorDetails.join(' & ')} could not be loaded. Showing available data.`
+      `[PARTIAL_TELEMETRY] README_BUFFER could not be loaded (${readmeError.message || 'unavailable'}). Showing available data.`
     );
   }
 
@@ -125,7 +289,13 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   breadcrumbs.className = 'coords-breadcrumbs';
   breadcrumbs.innerHTML = `
     <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>ACTIVE</span>
-    ${isCacheHit ? '<span class="badge-tag badge-tag-info">[CACHE_HIT // 0_API_COST]</span>' : ''}
+    ${
+      isCachedNonDemo
+        ? `<span class="badge-tag ${isStaleCache || staleError ? 'badge-tag-warning' : 'badge-tag-info'}">[${
+            isStaleCache || staleError ? 'STALE_CACHE' : 'CACHE_HIT'
+          } // ${escapeHtml(formatTimestamp(fetchedAt))}]</span>`
+        : ''
+    }
     ${isDemo ? '<span class="badge-tag badge-tag-warning">[DEMO_SNAPSHOT // 0_API_COST]</span>' : ''}
     <span class="coords-owner">${escapeHtml(metadata.owner?.login || owner)}</span>
     <span class="coords-sep">/</span>
@@ -153,18 +323,18 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   copyMdBtn.type = 'button';
   copyMdBtn.id = 'btn-copy-md-report';
   copyMdBtn.className = 'btn btn-secondary btn-sm';
-  copyMdBtn.textContent = '[COPY_MD_REPORT]';
-  copyMdBtn.title = 'Copy executive markdown summary for PRs or documentation';
+  copyMdBtn.textContent = 'Copy Markdown';
+  copyMdBtn.title = 'Copy markdown summary for PRs or documentation';
   copyMdBtn.addEventListener('click', async () => {
     try {
       const md = generateMarkdownReport(data);
       await navigator.clipboard.writeText(md);
-      copyMdBtn.textContent = '[REPORT_COPIED ✓]';
+      copyMdBtn.textContent = 'Copied ✓';
       setTimeout(() => {
-        copyMdBtn.textContent = '[COPY_MD_REPORT]';
+        copyMdBtn.textContent = 'Copy Markdown';
       }, 2000);
     } catch {
-      copyMdBtn.textContent = '[COPY_FAILED]';
+      copyMdBtn.textContent = 'Copy Failed';
     }
   });
 
@@ -173,8 +343,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   exportJsonBtn.type = 'button';
   exportJsonBtn.id = 'btn-export-json';
   exportJsonBtn.className = 'btn btn-secondary btn-sm';
-  exportJsonBtn.textContent = '[EXPORT_JSON]';
-  exportJsonBtn.title = 'Download structured JSON telemetry file';
+  exportJsonBtn.textContent = 'Export JSON';
+  exportJsonBtn.title = 'Download structured JSON summary';
   exportJsonBtn.addEventListener('click', () => {
     const jsonStr = generateJsonReport(data);
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -193,18 +363,18 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   shareBtn.type = 'button';
   shareBtn.id = 'btn-share-url';
   shareBtn.className = 'btn btn-secondary btn-sm';
-  shareBtn.textContent = '[SHARE_URL]';
-  shareBtn.title = 'Copy direct shareable URL';
+  shareBtn.textContent = 'Share Link';
+  shareBtn.title = 'Copy direct shareable URL for this repository';
   shareBtn.addEventListener('click', async () => {
     try {
       const shareUrl = `${window.location.origin}/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
       await navigator.clipboard.writeText(shareUrl);
-      shareBtn.textContent = '[URL_COPIED ✓]';
+      shareBtn.textContent = 'Link Copied ✓';
       setTimeout(() => {
-        shareBtn.textContent = '[SHARE_URL]';
+        shareBtn.textContent = 'Share Link';
       }, 2000);
     } catch {
-      shareBtn.textContent = '[COPY_FAILED]';
+      shareBtn.textContent = 'Copy Failed';
     }
   });
 
@@ -212,7 +382,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   changeBtn.type = 'button';
   changeBtn.id = 'btn-change-target';
   changeBtn.className = 'btn btn-primary btn-sm';
-  changeBtn.innerHTML = '← CHANGE_TARGET <span class="keycap">ESC</span>';
+  changeBtn.textContent = '← Change Repo';
+  changeBtn.setAttribute('aria-label', 'Analyze a different repository');
   changeBtn.addEventListener('click', onChangeRepo);
 
   const ghLink = document.createElement('a');
@@ -223,15 +394,16 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   );
   ghLink.target = '_blank';
   ghLink.rel = 'noopener noreferrer';
-  ghLink.textContent = 'GH_SOURCE ↗';
+  ghLink.innerHTML = 'GitHub <span aria-hidden="true">↗</span>';
+  ghLink.setAttribute('aria-label', `Open ${owner}/${repo} on GitHub`);
 
   // Standalone HTML Dossier Button
   const exportHtmlBtn = document.createElement('button');
   exportHtmlBtn.type = 'button';
   exportHtmlBtn.id = 'btn-export-dossier';
   exportHtmlBtn.className = 'btn btn-secondary btn-sm';
-  exportHtmlBtn.textContent = '[HTML_DOSSIER]';
-  exportHtmlBtn.title = 'Download self-contained offline HTML architecture report';
+  exportHtmlBtn.textContent = 'HTML Report';
+  exportHtmlBtn.title = 'Download self-contained offline HTML report';
   exportHtmlBtn.addEventListener('click', () => {
     const htmlStr = generateHtmlDossier(data);
     const blob = new Blob([htmlStr], { type: 'text/html;charset=utf-8' });
@@ -250,18 +422,18 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   badgeBtn.type = 'button';
   badgeBtn.id = 'btn-readme-badge';
   badgeBtn.className = 'btn btn-secondary btn-sm';
-  badgeBtn.textContent = '[README_BADGE]';
-  badgeBtn.title = 'Copy dynamic Repology badge markdown for your repository README';
+  badgeBtn.textContent = 'README Badge';
+  badgeBtn.title = 'Copy static Markdown badge linking to this repository on Repology';
   badgeBtn.addEventListener('click', async () => {
-    const badgeSnippet = `[![Repology Radar](https://img.shields.io/badge/REPOLOGY-RADAR_ORIENTED-000000?style=for-the-badge&logo=radar)](https://repology.vercel.app/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)})`;
+    const badgeSnippet = `[![Explore on Repology](https://img.shields.io/badge/Repology-Open_Repository_Explorer-000000?style=flat-square)](https://repology.vercel.app/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)})`;
     try {
       await navigator.clipboard.writeText(badgeSnippet);
-      badgeBtn.textContent = '[BADGE_COPIED ✓]';
+      badgeBtn.textContent = 'Badge Copied ✓';
       setTimeout(() => {
-        badgeBtn.textContent = '[README_BADGE]';
+        badgeBtn.textContent = 'README Badge';
       }, 2000);
     } catch {
-      badgeBtn.textContent = '[COPY_FAILED]';
+      badgeBtn.textContent = 'Copy Failed';
     }
   });
 
@@ -315,14 +487,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   const cadenceWord = escapeHtml((pulse?.label || 'ACTIVE').split(' ')[0]);
 
   teleStrip.innerHTML = `
-    ${lang ? `<div class="tele-node"><span class="tele-key">LANG:</span><span class="tele-val">${escapeHtml(lang)}</span></div>` : ''}
-    <div class="tele-node"><span class="tele-key">STARS:</span><span class="tele-val">${escapeHtml(stars)}</span></div>
-    <div class="tele-node"><span class="tele-key">FORKS:</span><span class="tele-val">${escapeHtml(forks)}</span></div>
-    <div class="tele-node"><span class="tele-key">ISSUES_&_PRS:</span><span class="tele-val">${escapeHtml(issues)}</span></div>
-    <div class="tele-node"><span class="tele-key">BRANCH:</span><span class="tele-val"><code>${escapeHtml(defaultBranch)}</code></span></div>
-    <div class="tele-node"><span class="tele-key">LICENSE:</span><span class="tele-val">${escapeHtml(formatNullable(licenseName))}</span></div>
-    <div class="tele-node"><span class="tele-key">CADENCE:</span><span class="tele-val" style="color: ${safeCssColor(pulse?.color)};">${cadenceWord}</span></div>
-    <div class="tele-node"><span class="tele-key">LAST_PUSH:</span><span class="tele-val">${escapeHtml(lastUpdated)}</span></div>
+    ${lang ? `<div class="tele-node"><span class="tele-key">Language:</span><span class="tele-val">${escapeHtml(lang)}</span></div>` : ''}
+    <div class="tele-node"><span class="tele-key">Stars:</span><span class="tele-val">${escapeHtml(stars)}</span></div>
+    <div class="tele-node"><span class="tele-key">Forks:</span><span class="tele-val">${escapeHtml(forks)}</span></div>
+    <div class="tele-node"><span class="tele-key">${isCachedNonDemo ? 'Issues & PRs (Cached):' : 'Issues & PRs:'}</span><span class="tele-val">${escapeHtml(issues)}</span></div>
+    <div class="tele-node"><span class="tele-key">Branch:</span><span class="tele-val"><code>${escapeHtml(defaultBranch)}</code></span></div>
+    <div class="tele-node"><span class="tele-key">License:</span><span class="tele-val">${escapeHtml(formatNullable(licenseName))}</span></div>
+    <div class="tele-node"><span class="tele-key">Activity:</span><span class="tele-val" style="color: ${safeCssColor(pulse?.color)};">${cadenceWord}</span></div>
+    <div class="tele-node"><span class="tele-key">Last Push:</span><span class="tele-val">${escapeHtml(lastUpdated)}</span></div>
   `;
   flightDeck.appendChild(teleStrip);
 
@@ -333,12 +505,12 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   const launchGroup = document.createElement('div');
   launchGroup.className = 'launchpad-actions';
   launchGroup.innerHTML = `
-    <span class="launchpad-label">QUICK_LAUNCH:</span>
-    <a href="https://codespaces.new/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch instant cloud environment in GitHub Codespaces">CODESPACES ↗</a>
-    <a href="https://gitpod.io/#https://github.com/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch instant container in Gitpod">GITPOD ↗</a>
-    <a href="https://stackblitz.com/github/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch web sandbox in StackBlitz">STACKBLITZ ↗</a>
-    <a href="https://github.dev/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in GitHub.dev Web Editor">GITHUB.DEV ↗</a>
-    <a href="vscode://vscode.git/clone?url=https://github.com/${safeRepoSlug}.git" class="launch-chip" title="Clone directly into local VS Code">VS_CODE ↗</a>
+    <span class="launchpad-label">Open In:</span>
+    <a href="https://codespaces.new/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch in GitHub Codespaces">Codespaces <span aria-hidden="true">↗</span></a>
+    <a href="https://gitpod.io/#https://github.com/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch in Gitpod">Gitpod <span aria-hidden="true">↗</span></a>
+    <a href="https://stackblitz.com/github/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in StackBlitz">StackBlitz <span aria-hidden="true">↗</span></a>
+    <a href="https://github.dev/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in github.dev Editor">github.dev <span aria-hidden="true">↗</span></a>
+    <a href="vscode://vscode.git/clone?url=https://github.com/${safeRepoSlug}.git" class="launch-chip" title="Clone into VS Code">VS Code <span aria-hidden="true">↗</span></a>
   `;
 
   const cloneGroup = document.createElement('div');
@@ -354,11 +526,11 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     <div class="clone-protocol-toggles" role="group" aria-label="Clone protocol selection">
       <button type="button" class="clone-proto-btn active" data-proto="https">HTTPS</button>
       <button type="button" class="clone-proto-btn" data-proto="ssh">SSH</button>
-      <button type="button" class="clone-proto-btn" data-proto="cli">GH_CLI</button>
+      <button type="button" class="clone-proto-btn" data-proto="cli">GitHub CLI</button>
     </div>
     <div class="clone-input-wrap">
       <code class="clone-cmd-text" id="clone-cmd-display">${escapeHtml(cloneCommands.https)}</code>
-      <button type="button" class="btn-copy-clone" id="btn-copy-clone-cmd" title="Copy git clone command to clipboard">[COPY]</button>
+      <button type="button" class="btn-copy-clone" id="btn-copy-clone-cmd" aria-label="Copy git clone command" title="Copy git clone command to clipboard">Copy</button>
     </div>
   `;
 
@@ -379,12 +551,12 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   copyCloneBtn?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(cloneCommands[activeProto]);
-      copyCloneBtn.textContent = '[COPIED ✓]';
+      copyCloneBtn.textContent = 'Copied ✓';
       setTimeout(() => {
-        copyCloneBtn.textContent = '[COPY]';
+        copyCloneBtn.textContent = 'Copy';
       }, 2000);
     } catch {
-      copyCloneBtn.textContent = '[FAIL]';
+      copyCloneBtn.textContent = 'Failed';
     }
   });
 
@@ -393,24 +565,24 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   flightDeck.appendChild(launchpadStrip);
   resultsConsole.appendChild(flightDeck);
 
-  // 4. Hardware Switchboard Tab Navigation
+  // 4. Repository Section Tabs (WAI-ARIA Tablist)
   const switchboard = document.createElement('nav');
   switchboard.className = 'switchboard-nav';
   switchboard.setAttribute('role', 'tablist');
-  switchboard.setAttribute('aria-label', 'Repository telemetry modules');
+  switchboard.setAttribute('aria-label', 'Repository analysis sections');
 
   const envCount = envData.totalCount || 0;
   const depCount = depData.totalCount || 0;
 
   const tabs = [
-    { id: 'overview', label: '01 // OVERVIEW', badge: '[ROADMAP]' },
-    { id: 'architecture', label: '02 // ARCHITECTURE', badge: explainer.architecture?.available ? `[${explainer.architecture.modules?.length || 0}]` : '[LTD]' },
-    { id: 'setup', label: '03 // SETUP', badge: `[${setupGuides.length}]` },
-    { id: 'deps', label: '04 // DEPENDENCIES', badge: `[${depCount}]` },
-    { id: 'env', label: '05 // ENVIRONMENT', badge: `[${envCount}]` },
-    { id: 'files', label: '06 // FILE_EXPLORER', badge: `[${contents.length}]` },
-    { id: 'contribute', label: '07 // CONTRIBUTE', badge: '' },
-    { id: 'readme', label: '08 // README', badge: readmeText ? '[OK]' : '[NONE]' },
+    { id: 'overview', label: 'Overview', badge: 'Roadmap' },
+    { id: 'architecture', label: 'Architecture', badge: explainer.architecture?.available ? `${explainer.architecture.modules?.length || 0}` : 'Limited' },
+    { id: 'setup', label: 'Setup', badge: `${setupGuides.length}` },
+    { id: 'deps', label: 'Dependencies', badge: `${depCount}` },
+    { id: 'env', label: 'Environment', badge: `${envCount}` },
+    { id: 'files', label: 'Files', badge: `${contents.length}` },
+    { id: 'contribute', label: 'Contribute', badge: '' },
+    { id: 'readme', label: 'README', badge: readmeText ? 'Available' : 'None' },
   ];
 
   const panels = {};
@@ -425,7 +597,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     btn.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
     btn.setAttribute('tabindex', index === 0 ? '0' : '-1');
     btn.setAttribute('aria-controls', `panel-${tab.id}`);
-    btn.innerHTML = `<span>${tab.label}</span> <span class="tab-badge">${tab.badge}</span>`;
+    btn.innerHTML = tab.badge
+      ? `<span>${tab.label}</span> <span class="tab-badge">${tab.badge}</span>`
+      : `<span>${tab.label}</span>`;
 
     btn.addEventListener('click', () => {
       tabButtons.forEach((b) => {
@@ -438,7 +612,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       btn.setAttribute('tabindex', '0');
 
       Object.keys(panels).forEach((pId) => {
-        panels[pId].style.display = pId === tab.id ? 'block' : 'none';
+        const isActivePanel = pId === tab.id;
+        panels[pId].hidden = !isActivePanel;
+        panels[pId].style.display = isActivePanel ? 'block' : 'none';
       });
       if (tab.id === 'readme' && typeof ensureReadmeMounted === 'function') {
         ensureReadmeMounted();
@@ -481,18 +657,19 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   overviewPanel.id = 'panel-overview';
   overviewPanel.role = 'tabpanel';
   overviewPanel.setAttribute('aria-labelledby', 'tab-overview');
+  overviewPanel.hidden = false;
   overviewPanel.style.display = 'block';
 
   const ovHeader = document.createElement('div');
   ovHeader.className = 'panel-header-bar';
   ovHeader.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 01_OVERVIEW_&_CONTRIBUTION_PATH</span>
-      <span class="badge-tag" style="color: ${safeCssColor(pulse?.color)};">[CADENCE: ${escapeHtml(pulse?.label || 'ACTIVE')}]</span>
-      <span class="badge-tag">${escapeHtml(explainer.projectType?.badge || '[TYPE: GENERAL_REPOSITORY]')}</span>
+      <span class="panel-id-label">Overview & Contribution Path</span>
+      <span class="badge-tag" style="color: ${safeCssColor(pulse?.color)};">${escapeHtml(pulse?.label || 'ACTIVE')}</span>
+      <span class="badge-tag">${escapeHtml(explainer.projectType?.label || 'Repository')}</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
+      <span class="badge-tag">Shortcuts: 1–8</span>
     </div>
   `;
   overviewPanel.appendChild(ovHeader);
@@ -505,17 +682,53 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   }
 
   // 1. Executive Functionality Explainer Hero Card
+  const prov = explainer.provenance || {};
   const explainerCard = document.createElement('div');
   explainerCard.className = 'explainer-hero-card';
+
+  const overviewProvKind = prov.overview?.kind || 'parsed';
+  const overviewProvUrl = prov.overview?.url ? sanitizeExternalUrl(prov.overview.url, '') : '';
+  const structOverview = explainer.structuralOverview || null;
+  const isStructuralFallback = Boolean(structOverview && structOverview.readmeStatus !== 'sufficient');
+  const overviewBadgeClass = isStructuralFallback
+    ? structOverview.sourceMode === 'insufficient'
+      ? 'badge-tag-warning'
+      : 'badge-tag-info'
+    : overviewProvKind === 'parsed'
+    ? 'badge-tag-nominal'
+    : overviewProvKind === 'api-fact'
+    ? 'badge-tag-info'
+    : 'badge-tag-warning';
+  const overviewBadgeText = isStructuralFallback
+    ? structOverview.sourceMode === 'insufficient'
+      ? 'INSUFFICIENT_EVIDENCE'
+      : structOverview.readmeStatus === 'missing'
+      ? 'STRUCTURAL_OVERVIEW // README_MISSING'
+      : 'STRUCTURAL_OVERVIEW // README_INSUFFICIENT'
+    : overviewProvKind === 'parsed'
+    ? 'PARSED_FACT'
+    : overviewProvKind === 'api-fact'
+    ? 'GITHUB_API_FACT'
+    : 'FALLBACK';
+  const typeProvLinksHtml = (prov.projectType?.links || [])
+    .map((l) => `<a href="${escapeHtml(sanitizeExternalUrl(l.url))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(l.label)}</code> ↗</a>`)
+    .join(' ');
 
   const headlineRow = document.createElement('div');
   headlineRow.className = 'explainer-headline-row';
   headlineRow.innerHTML = `
     <div class="explainer-title-group">
       <span class="explainer-section-label">SYSTEM_MISSION // PLAIN_ENGLISH_EXPLANATION</span>
-      <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>SOURCE_GROUNDED</span>
+      <span class="badge-tag ${overviewBadgeClass}">
+        <span class="badge-led"></span>${overviewBadgeText}
+      </span>
+      ${
+        overviewProvUrl && prov.overview?.label
+          ? `<a href="${escapeHtml(overviewProvUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link">Source: ${escapeHtml(prov.overview.label)} ↗</a>`
+          : ''
+      }
     </div>
-    <span class="badge-tag badge-tag-info">${escapeHtml(explainer.projectType?.label || 'Software Repository')}</span>
+    <span class="badge-tag badge-tag-info" title="${escapeHtml(prov.projectType?.label || 'Inferred classification')}">[INFERRED] ${escapeHtml(explainer.projectType?.label || 'Software Repository')}</span>
   `;
   explainerCard.appendChild(headlineRow);
 
@@ -528,11 +741,48 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     'Open-source software repository.';
   explainerCard.appendChild(pitchPara);
 
+  if (isStructuralFallback && Array.isArray(structOverview?.bullets) && structOverview.bullets.length > 0) {
+    const bulletList = document.createElement('ul');
+    bulletList.className = 'structure-bullets-list';
+    structOverview.bullets.forEach((b) => {
+      const li = document.createElement('li');
+      const provBadge =
+        b.provenance === 'parsed'
+          ? '<span class="badge-tag badge-tag-nominal">[PARSED]</span>'
+          : '<span class="badge-tag badge-tag-info">[INFERRED]</span>';
+      const labelText = b.label ? `<strong>${escapeHtml(b.label)}:</strong> ` : '';
+      const valText = b.value ?? b.text ?? '';
+      li.innerHTML = `${provBadge} <span>${labelText}${escapeHtml(valText)}</span>`;
+      bulletList.appendChild(li);
+    });
+    explainerCard.appendChild(bulletList);
+  }
+
+  if (typeProvLinksHtml || prov.projectType?.label) {
+    const provNote = document.createElement('div');
+    provNote.className = 'provenance-inline-note';
+    provNote.innerHTML = `
+      <span class="badge-tag badge-tag-info">[INFERRED_CLASSIFICATION]</span>
+      <span>${escapeHtml(prov.projectType?.label || 'Classified from repository structure')}</span>
+      ${typeProvLinksHtml ? `<span class="provenance-links-inline">(${typeProvLinksHtml})</span>` : ''}
+    `;
+    explainerCard.appendChild(provNote);
+  }
+
   // Feature Capabilities Grid (if features extracted)
   if (explainer.features && explainer.features.length > 0) {
+    const featProvUrl = prov.features?.url ? sanitizeExternalUrl(prov.features.url, '') : '';
     const featHeader = document.createElement('div');
     featHeader.className = 'explainer-capabilities-heading';
-    featHeader.innerHTML = `<span>CORE_CAPABILITIES & HIGHLIGHTS</span> <span class="badge-tag">[${explainer.features.length}_EXTRACTED]</span>`;
+    featHeader.innerHTML = `
+      <span>CORE_CAPABILITIES & HIGHLIGHTS</span>
+      <span class="badge-tag badge-tag-nominal">[PARSED_FACT: ${explainer.features.length}]</span>
+      ${
+        featProvUrl && prov.features?.label
+          ? `<a href="${escapeHtml(featProvUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link">${escapeHtml(prov.features.label)} ↗</a>`
+          : ''
+      }
+    `;
     explainerCard.appendChild(featHeader);
 
     const featGrid = document.createElement('div');
@@ -579,7 +829,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       <article class="roadmap-step-card">
         <div class="roadmap-step-eyebrow">
           <span>STEP 01 // UNDERSTAND THE PROJECT</span>
-          <span class="badge-tag">${escapeHtml(explainer.projectType?.label || 'Codebase')}</span>
+          <span class="badge-tag ${explainer.entryPoint?.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${
+            explainer.entryPoint?.provenance === 'parsed' ? 'PARSED: package.json' : 'INFERRED'
+          }]</span>
         </div>
         <p class="roadmap-step-desc">
           Start reading at <code>${escapeHtml(explainer.entryPoint?.path || 'README.md')}</code>.
@@ -613,7 +865,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
           <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-setup">ALL_SETUP_STEPS →</button>
           ${
             topSetupGuide?.sourceUrl
-              ? `<a href="${escapeHtml(sanitizeExternalUrl(topSetupGuide.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">SOURCE_FILE ↗</a>`
+              ? `<a href="${escapeHtml(sanitizeExternalUrl(topSetupGuide.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${escapeHtml(topSetupGuide.sourceLabel || 'SOURCE_FILE')} ↗</a>`
               : ''
           }
         </div>
@@ -622,12 +874,20 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       <article class="roadmap-step-card">
         <div class="roadmap-step-eyebrow">
           <span>STEP 03 // FIRST CONTRIBUTION</span>
-          <span class="badge-tag">${issuesDisabled ? '[ISSUES_DISABLED]' : `${escapeHtml(issues)} OPEN_ISSUES_&_PRS`}</span>
+          <span class="badge-tag ${isCachedNonDemo ? 'badge-tag-warning' : ''}">${
+            issuesDisabled
+              ? '[ISSUES_DISABLED]'
+              : isCachedNonDemo
+              ? `[CACHED_COUNT: ${escapeHtml(issues)} // UNCONFIRMED]`
+              : `${escapeHtml(issues)} OPEN_ISSUES_&_PRS`
+          }</span>
         </div>
         <p class="roadmap-step-desc" id="roadmap-step3-status">
           ${
             issuesDisabled
               ? 'GitHub Issues are disabled on this repository. Check open Pull Requests or upstream contribution guidelines.'
+              : isStaleCache
+              ? `Viewing cached data from ${escapeHtml(formatTimestamp(fetchedAt))}. Open issue counts and tickets are NOT confirmed live.`
               : detection.contributingFile
               ? `Contribution rules found in <code>${escapeHtml(detection.contributingFile)}</code>. Scan live "good first issue" tickets below or inspect open issues on GitHub.`
               : 'No dedicated CONTRIBUTING file detected in root. Scan live beginner-friendly issues below or check README.'
@@ -654,6 +914,24 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   `;
   overviewPanel.appendChild(roadmapSection);
 
+  const overviewScoreSlot = document.createElement('div');
+  overviewScoreSlot.id = 'overview-beginner-score-slot';
+  const renderOverviewBeginnerScore = (scoreObj, { isLoadingIssues = false } = {}) => {
+    currentBeginnerScore = scoreObj;
+    overviewScoreSlot.replaceChildren(
+      buildBeginnerScoreSection(scoreObj, {
+        compact: true,
+        isLoadingIssues,
+        onScanIssues: () => {
+          renderOverviewBeginnerScore(currentBeginnerScore, { isLoadingIssues: true });
+          contributeController?.ensureIssuesLoaded?.();
+        },
+      })
+    );
+  };
+  renderOverviewBeginnerScore(currentBeginnerScore);
+  overviewPanel.appendChild(overviewScoreSlot);
+
   roadmapSection.querySelector('#roadmap-btn-arch')?.addEventListener('click', () => {
     switchboard.querySelector('#tab-architecture')?.click();
   });
@@ -666,27 +944,141 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     contributeController?.ensureIssuesLoaded?.();
   });
 
+  // 1d. Evidence-Backed Run Commands Strip (Install, Dev, Build, Test)
+  const runCmds = summarizeRunCommands(setupGuides);
+  const runCategories = [
+    { key: 'install', label: 'INSTALL' },
+    { key: 'dev', label: 'DEV' },
+    { key: 'build', label: 'BUILD' },
+    { key: 'test', label: 'TEST' },
+  ].filter((c) => runCmds[c.key] && runCmds[c.key].length > 0);
+
+  const runCommandsBlock = document.createElement('section');
+  runCommandsBlock.className = 'run-commands-section';
+  runCommandsBlock.setAttribute('aria-label', 'Detected Run Instructions');
+  runCommandsBlock.innerHTML = `
+    <div class="anatomy-block-title">
+      <span>RUN_COMMANDS // EVIDENCE_BACKED</span>
+      <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+        <span class="badge-tag ${runCategories.length > 0 ? 'badge-tag-nominal' : 'badge-tag-warning'}">[${runCategories.length}_OF_4_STAGES_DETECTED]</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-all-setup">ALL_SETUP_STEPS →</button>
+      </div>
+    </div>
+    ${
+      runCategories.length === 0
+        ? '<p class="text-muted" style="font-size: 12px; margin: 0;">No evidence-backed install, dev, build, or test commands detected from manifests or configuration files.</p>'
+        : `<div class="run-commands-grid">
+            ${runCategories
+              .map(({ key, label }) =>
+                runCmds[key]
+                  .slice(0, 2)
+                  .map((item) => {
+                    const safeSrcUrl = item.sourceUrl ? sanitizeExternalUrl(item.sourceUrl, '') : '';
+                    const isParsed = item.provenance === 'parsed';
+                    return `
+                  <article class="run-command-card">
+                    <div class="run-command-head">
+                      <span style="display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;">
+                        <span class="badge-tag">[${label}]</span>
+                        <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED_FACT' : 'INFERRED'}]</span>
+                      </span>
+                      ${
+                        safeSrcUrl
+                          ? `<a href="${escapeHtml(safeSrcUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(item.sourceLabel || 'source')}</code> ↗</a>`
+                          : ''
+                      }
+                    </div>
+                    <div class="run-command-title">${escapeHtml(item.title)}</div>
+                    <div class="command-bar run-command-bar">
+                      <code>${escapeHtml(item.command)}</code>
+                      <button type="button" class="btn btn-secondary btn-sm run-command-copy-btn" data-copy-cmd="${escapeHtml(item.command)}">[COPY_CMD]</button>
+                    </div>
+                    <div class="run-command-evidence">${escapeHtml(item.evidence)}</div>
+                  </article>
+                `;
+                  })
+                  .join('')
+              )
+              .join('')}
+          </div>`
+    }
+  `;
+  runCommandsBlock.querySelector('#overview-btn-all-setup')?.addEventListener('click', () => {
+    switchboard.querySelector('#tab-setup')?.click();
+  });
+  runCommandsBlock.querySelectorAll('.run-command-copy-btn').forEach((copyBtn) => {
+    copyBtn.addEventListener('click', async () => {
+      const cmd = copyBtn.getAttribute('data-copy-cmd') || '';
+      if (!cmd) return;
+      try {
+        await navigator.clipboard?.writeText(cmd);
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = '[COPIED]';
+        setTimeout(() => {
+          copyBtn.textContent = orig;
+        }, 1400);
+      } catch (_) {}
+    });
+  });
+  overviewPanel.appendChild(runCommandsBlock);
+
   // 2. Codebase Anatomy & Navigation Blueprint
   const anatomyBento = document.createElement('div');
   anatomyBento.className = 'anatomy-bento-grid';
 
-  // Left Cell: Where to start reading code
+  // Left Cell: Where to start reading code + Ordered Reading Path
   const entryBlock = document.createElement('div');
   entryBlock.className = 'anatomy-block';
+  const entryProv = explainer.entryPoint?.provenance || 'inferred';
+  const readingOrderItems = Array.isArray(explainer.readingOrder) ? explainer.readingOrder : [];
   entryBlock.innerHTML = `
     <div class="anatomy-block-title">
       <span>WHERE_TO_START_READING</span>
-      <span class="badge-tag badge-tag-nominal">START_HERE</span>
+      <span class="badge-tag ${entryProv === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">${
+        entryProv === 'parsed' ? 'PARSED_FROM_MANIFEST' : entryProv === 'fallback' ? 'DEFAULT_DOCS' : 'INFERRED_ENTRY'
+      }</span>
     </div>
     <div class="entry-point-card">
       <div class="entry-target-row">
         <code class="entry-target-code">${escapeHtml(explainer.entryPoint?.path || 'README.md')}</code>
-        <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-          OPEN_IN_GITHUB ↗
-        </a>
+        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+          ${
+            explainer.entryPoint?.sourcePath && explainer.entryPoint?.sourceUrl && explainer.entryPoint.sourcePath !== explainer.entryPoint.path
+              ? `<a href="${escapeHtml(sanitizeExternalUrl(explainer.entryPoint.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${escapeHtml(explainer.entryPoint.sourcePath)} ↗</a>`
+              : ''
+          }
+          <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+            OPEN_IN_GITHUB ↗
+          </a>
+        </div>
       </div>
       <p class="entry-reason-text">${escapeHtml(explainer.entryPoint?.reason || 'Primary repository entry point.')}</p>
     </div>
+    ${
+      readingOrderItems.length > 0
+        ? `<div class="arch-reading-order">
+            <div class="arch-reading-order-title">RECOMMENDED_READING_ORDER</div>
+            <ol class="reading-order-list">
+              ${readingOrderItems
+                .map((stepItem) => {
+                  const safeStepUrl = sanitizeExternalUrl(stepItem.url, '');
+                  const pathHtml = safeStepUrl
+                    ? `<a href="${escapeHtml(safeStepUrl)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(stepItem.path)}</code> ↗</a>`
+                    : `<code>${escapeHtml(stepItem.path)}</code>`;
+                  const isParsed = stepItem.provenance === 'parsed';
+                  return `<li>
+                    <div class="reading-order-row">
+                      <span>${pathHtml}</span>
+                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED' : 'INFERRED'}]</span>
+                    </div>
+                    <div class="reading-order-reason">${escapeHtml(stepItem.reason)}</div>
+                  </li>`;
+                })
+                .join('')}
+            </ol>
+          </div>`
+        : ''
+    }
   `;
   anatomyBento.appendChild(entryBlock);
 
@@ -725,12 +1117,70 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   dirBlock.innerHTML = `
     <div class="anatomy-block-title">
       <span>ROOT_DIRECTORY_ANATOMY</span>
-      <span class="badge-tag">[${explainer.directoryAnatomy?.length || 0}_DIRS]</span>
+      <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+        <span class="badge-tag badge-tag-info">[ROLES_INFERRED]</span>
+        <span class="badge-tag">[${explainer.directoryAnatomy?.length || 0}_DIRS]</span>
+      </span>
     </div>
     ${dirRowsHtml}
   `;
   anatomyBento.appendChild(dirBlock);
   overviewPanel.appendChild(anatomyBento);
+
+  // 2b. File-by-File Explanation Breakdown (Overview surface linking to full Architecture tab)
+  const fileRespItems = explainer.architecture?.fileResponsibilities || [];
+  if (fileRespItems.length > 0) {
+    const fileOverviewBlock = document.createElement('section');
+    fileOverviewBlock.className = 'overview-file-map-section';
+    fileOverviewBlock.setAttribute('aria-label', 'File-by-File Structure Breakdown');
+    fileOverviewBlock.innerHTML = `
+      <div class="anatomy-block-title">
+        <span>FILE_BY_FILE_EXPLANATION // KEY_FILES</span>
+        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+          <span class="badge-tag badge-tag-info">[PARSED_&_INFERRED]</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-full-arch">FULL_ARCHITECTURE_MAP →</button>
+        </div>
+      </div>
+      <div class="directory-anatomy-table-wrap">
+        <table class="directory-anatomy-table">
+          <thead>
+            <tr>
+              <th>File / Directory</th>
+              <th>Likely Responsibility</th>
+              <th>Evidence</th>
+              <th>Provenance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${fileRespItems
+              .slice(0, 8)
+              .map((item) => {
+                const safeItemUrl = sanitizeExternalUrl(item.url, '');
+                const labelHtml = safeItemUrl
+                  ? `<a href="${escapeHtml(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(item.path)}</code> ↗</a>`
+                  : `<code>${escapeHtml(item.path)}</code>`;
+                const isParsed = item.provenance === 'parsed';
+                return `
+                  <tr>
+                    <td class="dir-cell-name">${labelHtml}</td>
+                    <td class="dir-cell-purpose">${escapeHtml(item.role)}</td>
+                    <td class="dir-cell-evidence">${escapeHtml(item.evidence || 'Listed in repository tree')}</td>
+                    <td class="dir-cell-provenance">
+                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED' : 'INFERRED'}]</span>
+                    </td>
+                  </tr>
+                `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    fileOverviewBlock.querySelector('#overview-btn-full-arch')?.addEventListener('click', () => {
+      switchboard.querySelector('#tab-architecture')?.click();
+    });
+    overviewPanel.appendChild(fileOverviewBlock);
+  }
 
   // 3. Dependencies & Toolchain (if present)
   if (
@@ -842,58 +1292,58 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     <div class="inspection-trigger-list">
       <button type="button" class="inspection-trigger-btn" id="shortcut-architecture">
         <div class="trigger-left">
-          <span class="trigger-title">02 // SOURCE_ARCHITECTURE <span class="keycap">2</span></span>
+          <span class="trigger-title">Source Architecture <span class="keycap" aria-hidden="true">2</span></span>
           <span class="trigger-desc">Entry points, module layers, flow & file responsibilities</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-setup">
         <div class="trigger-left">
-          <span class="trigger-title">03 // SETUP_SIGNALS <span class="keycap">3</span></span>
+          <span class="trigger-title">Setup Commands <span class="keycap" aria-hidden="true">3</span></span>
           <span class="trigger-desc">${setupGuides.length} source-backed setup commands & confidence tiers</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-deps">
         <div class="trigger-left">
-          <span class="trigger-title">04 // DEPENDENCIES <span class="keycap">4</span></span>
+          <span class="trigger-title">Dependencies <span class="keycap" aria-hidden="true">4</span></span>
           <span class="trigger-desc">${depCount} manifest packages & toolchain signatures</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-env">
         <div class="trigger-left">
-          <span class="trigger-title">05 // ENV_&_CONFIG <span class="keycap">5</span></span>
+          <span class="trigger-title">Environment & Config <span class="keycap" aria-hidden="true">5</span></span>
           <span class="trigger-desc">${envCount} environment parameters & secrets detection</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-files">
         <div class="trigger-left">
-          <span class="trigger-title">06 // FILE_EXPLORER <span class="keycap">6</span></span>
-          <span class="trigger-desc">${contents.length} top-level entries with folder expansion</span>
+          <span class="trigger-title">File Explorer <span class="keycap" aria-hidden="true">6</span></span>
+          <span class="trigger-desc">${contents.length} top-level entries with collapsible folder tree</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-contribute">
         <div class="trigger-left">
-          <span class="trigger-title">07 // CONTRIBUTION_OPPORTUNITIES <span class="keycap">7</span></span>
+          <span class="trigger-title">Contribution Opportunities <span class="keycap" aria-hidden="true">7</span></span>
           <span class="trigger-desc">Beginner issues, PRs, and contributing guidelines</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
 
       <button type="button" class="inspection-trigger-btn" id="shortcut-readme">
         <div class="trigger-left">
-          <span class="trigger-title">08 // README_TERMINAL <span class="keycap">8</span></span>
+          <span class="trigger-title">README Preview <span class="keycap" aria-hidden="true">8</span></span>
           <span class="trigger-desc">Sanitized markdown preview with table of contents & raw toggle</span>
         </div>
-        <span class="trigger-arrow">→</span>
+        <span class="trigger-arrow" aria-hidden="true">→</span>
       </button>
     </div>
   `;
@@ -901,19 +1351,33 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
 
   overviewPanel.appendChild(overviewGrid);
 
-  // Analysis Confidence & Transparency Disclosure (Priority 3D)
+  // Analysis Confidence & Transparency Disclosure (Priority 3D + Phase A Provenance Links)
   const conf = explainer.architecture?.confidenceBreakdown;
   if (conf) {
     const confDetails = document.createElement('details');
     confDetails.className = 'confidence-disclosure';
+    const evidenceLinksHtml = Array.isArray(conf.evidenceLinks) && conf.evidenceLinks.length > 0
+      ? `<div class="confidence-links-row">
+           <span class="deps-label">SUPPORTING_FILES:</span>
+           <div class="deps-tags-list">
+             ${conf.evidenceLinks
+               .map(
+                 (item) =>
+                   `<a href="${escapeHtml(sanitizeExternalUrl(item.url))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(item.label)}</code> ↗</a>`
+               )
+               .join('')}
+           </div>
+         </div>`
+      : '';
     confDetails.innerHTML = `
       <summary class="confidence-summary">
-        <span>ANALYSIS_CONFIDENCE // OBSERVED_FACTS VS INFERENCES</span>
+        <span>ANALYSIS_PROVENANCE // PARSED_FACTS VS INFERENCES</span>
         <span class="badge-tag">[EXPAND_EVIDENCE_SCOPE]</span>
       </summary>
+      ${evidenceLinksHtml}
       <div class="confidence-grid">
         <div class="confidence-col">
-          <div class="deps-label">OBSERVED_IN_FILES</div>
+          <div class="deps-label">PARSED_FROM_FILES</div>
           <ul>${(conf.directlyObservedInFiles || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
         </div>
         <div class="confidence-col">
@@ -955,12 +1419,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   architecturePanel.id = 'panel-architecture';
   architecturePanel.role = 'tabpanel';
   architecturePanel.setAttribute('aria-labelledby', 'tab-architecture');
+  architecturePanel.hidden = true;
   architecturePanel.style.display = 'none';
   renderArchitecture(architecturePanel, {
     architecture: explainer.architecture,
     owner,
     repo,
     defaultBranch,
+    treeError,
   });
   panelsContainer.appendChild(architecturePanel);
   panels['architecture'] = architecturePanel;
@@ -970,6 +1436,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   setupPanel.id = 'panel-setup';
   setupPanel.role = 'tabpanel';
   setupPanel.setAttribute('aria-labelledby', 'tab-setup');
+  setupPanel.hidden = true;
   setupPanel.style.display = 'none';
   renderSetup(setupPanel, {
     guides: setupGuides,
@@ -984,11 +1451,13 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   depsPanel.id = 'panel-deps';
   depsPanel.role = 'tabpanel';
   depsPanel.setAttribute('aria-labelledby', 'tab-deps');
+  depsPanel.hidden = true;
   depsPanel.style.display = 'none';
   renderDependencies(depsPanel, {
     depData,
     owner,
     repo,
+    defaultBranch,
   });
   panelsContainer.appendChild(depsPanel);
   panels['deps'] = depsPanel;
@@ -998,11 +1467,13 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   envPanel.id = 'panel-env';
   envPanel.role = 'tabpanel';
   envPanel.setAttribute('aria-labelledby', 'tab-env');
+  envPanel.hidden = true;
   envPanel.style.display = 'none';
   renderEnv(envPanel, {
     envData,
     owner,
     repo,
+    defaultBranch,
   });
   panelsContainer.appendChild(envPanel);
   panels['env'] = envPanel;
@@ -1012,6 +1483,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   filesPanel.id = 'panel-files';
   filesPanel.role = 'tabpanel';
   filesPanel.setAttribute('aria-labelledby', 'tab-files');
+  filesPanel.hidden = true;
   filesPanel.style.display = 'none';
   renderFiles(filesPanel, {
     entries: contents,
@@ -1019,10 +1491,12 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     repo,
     defaultBranch,
     error: contentsError,
+    treeError,
     demoMode: Boolean(isDemo),
     treeEntries,
     treeTruncated,
     isEmptyRepo,
+    onRetryRefresh,
     signal,
   });
   panelsContainer.appendChild(filesPanel);
@@ -1033,6 +1507,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   contributePanel.id = 'panel-contribute';
   contributePanel.role = 'tabpanel';
   contributePanel.setAttribute('aria-labelledby', 'tab-contribute');
+  contributePanel.hidden = true;
   contributePanel.style.display = 'none';
   const contributeController = renderContribute(contributePanel, {
     owner,
@@ -1042,8 +1517,26 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
     defaultBranch,
     lazyIssues: true,
     demoMode: Boolean(isDemo),
+    isCacheHit: Boolean(isCacheHit && !isDemo),
+    isStaleCache: Boolean((isStaleCache || staleError) && !isDemo),
+    fetchedAt,
+    cachedIssues,
+    beginnerScore: currentBeginnerScore,
+    scoreContext,
     signal,
-    onIssuesLoaded: ({ ok, issues: loadedIssues, error: issuesErr, disabled }) => {
+    onIssuesLoaded: ({
+      ok,
+      issues: loadedIssues,
+      error: issuesErr,
+      disabled,
+      isCached,
+      isStale,
+      fetchedAt: issueFetchedAt,
+      beginnerScore: nextScore,
+    }) => {
+      if (nextScore) {
+        renderOverviewBeginnerScore(nextScore);
+      }
       const box = roadmapSection.querySelector('#roadmap-beginner-issues');
       const statusBox = roadmapSection.querySelector('#roadmap-step3-status');
       const scanBtn = roadmapSection.querySelector('#roadmap-btn-scan-issues');
@@ -1060,7 +1553,12 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       if (scanBtn) scanBtn.style.display = 'none';
       if (!box) return;
       if (Array.isArray(loadedIssues) && loadedIssues.length > 0) {
-        if (statusBox) statusBox.textContent = `Found ${loadedIssues.length} open issue(s) labeled "good first issue":`;
+        if (statusBox) {
+          statusBox.textContent =
+            (isCached || isStale) && !isDemo
+              ? `Cached ${loadedIssues.length} issue(s) from ${formatTimestamp(issueFetchedAt || fetchedAt)} (NOT confirmed currently open):`
+              : `Found ${loadedIssues.length} open issue(s) labeled "good first issue":`;
+        }
         box.innerHTML = loadedIssues
           .slice(0, 3)
           .map((item) => {
@@ -1081,6 +1579,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   readmePanel.id = 'panel-readme';
   readmePanel.role = 'tabpanel';
   readmePanel.setAttribute('aria-labelledby', 'tab-readme');
+  readmePanel.hidden = true;
   readmePanel.style.display = 'none';
 
   let readmeMounted = false;
@@ -1088,7 +1587,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
   function ensureReadmeMounted() {
     if (readmeMounted || readmeLoading) return;
     readmeLoading = true;
-    readmePanel.innerHTML = '<div class="skeleton-terminal" role="status"><div class="skeleton-stream-bar"><span class="radar-blip"></span><span class="loading-status-text">&gt; LOADING_README_SANITIZER...</span></div></div>';
+    readmePanel.innerHTML = '<div class="skeleton-terminal" role="status"><div class="skeleton-stream-bar"><span class="loading-status-text">Loading README preview...</span></div></div>';
     import('./render-readme.js')
       .then(({ renderReadme }) => {
         readmeMounted = true;
@@ -1102,7 +1601,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, signal
       })
       .catch(() => {
         readmeLoading = false;
-        readmePanel.innerHTML = '<div class="radar-telemetry-error" role="alert"><div class="error-headline">[README_RENDERER_LOAD_FAILED]</div></div>';
+        readmePanel.innerHTML = '<div class="radar-telemetry-error" role="alert"><div class="error-headline">Could not load README viewer</div></div>';
       });
   }
   if (window.location.hash === '#readme') {
