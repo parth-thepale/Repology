@@ -1,73 +1,147 @@
 # Repology
 
-**Understand any public GitHub repository before opening the code.**
+**Understand any public GitHub repository before diving into its code.**
 
-Repology is a free, open-source, static client-side orientation platform for **public GitHub repositories**. Paste a repository URL or `owner/repo` shorthand to get a three-step newcomer roadmap, source-tree architecture overview, source-backed setup guidance, dependency & environment analysis, navigable file explorer, sanitized README preview, and real beginner-friendly contribution opportunities.
+Repology is a free, open-source platform that helps developers understand public GitHub repositories before contributing to them. Built as a static, client-side application, it turns repository metadata and source structure into a practical starting point for exploring an unfamiliar project.
 
-> **Status:** Working v0.1.0 web application (Vite + vanilla JavaScript ES modules + CSS), verified with Vitest unit/security/UI tests and production Vite build. See [Name and brand status](#name-and-brand-status) before public promotion.
+Paste a GitHub repository URL or `owner/repo` shorthand to get a three-step newcomer roadmap, an architecture overview, source-backed setup guidance, dependency and environment analysis, a navigable file explorer, a sanitized README preview, and beginner-friendly contribution opportunities.
+
+> **Status:** Working v0.1.0 web application built with Vite, vanilla JavaScript ES modules, and CSS. The application is covered by Vitest unit, security, and UI regression tests, and the production Vite build has been verified. Review [Name and brand status](#name-and-brand-status) before public promotion.
 
 ## What Repology provides
 
-For a **public GitHub repository**, Repology delivers:
+For a **public GitHub repository**, Repology provides the following:
 
-1. **Your First Contribution Path (3-step newcomer guide):**
-   - **Understand the project:** Plain-English mission summary, entry-point identification, and architecture overview.
-   - **Set up and run:** Source-backed commands categorized as `Verified`, `Repository-confirmed`, `Suggested`, or `Not verified` (static analysis never claims execution `Verified`).
-   - **Make your first contribution:** Detected `CONTRIBUTING` guide, open issues/PR context, and lazy-loaded `good first issue` tickets from GitHub.
-2. **Source-code-based Architecture (`02 // ARCHITECTURE`):** Inspects the GitHub git tree, entry point, module layers, execution flow, file responsibility links, and optional entry-source imports/exports—alongside an explicit evidence/limitation breakdown.
-3. **Setup & Cross-Checked Signals (`03 // SETUP`):** Inspects `package.json` scripts, lockfiles (`npm`, `pnpm`, `yarn`, `bun`, `poetry`, `uv`, `cargo`, `go`), `.github/workflows/*.yml`, build/test configs, Docker manifests, and README code blocks.
-4. **Dependencies & Environment (`04 // DEPENDENCIES`, `05 // ENVIRONMENT`):** Parses `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, and `Cargo.toml` dependencies, plus `.env.example` / `.env.sample` / inferred environment variables with `.env.local` boilerplate export.
-5. **File Explorer & Sanitized README (`06 // FILE_EXPLORER`, `08 // README`):** Lazy folder expansion (reusing the pre-fetched tree when untruncated to save API calls) and `marked` + `DOMPurify`-sanitized Markdown preview.
-6. **Side-by-Side Comparison (`[VS_COMPARE]`) & Exports:** Compare two public repositories or export Markdown, JSON, and standalone offline HTML dossiers.
-7. **Explicit Offline Demo Mode (`?demo=1`):** Preview the UI with static fixture data without touching live repository routes.
+1. **Your First Contribution Path — a three-step newcomer guide**
+   - **Understand the project:** Get a plain-English summary of the project's purpose, identify its entry points, and explore its architecture.
+   - **Set up and run:** Review setup commands backed by repository evidence. Commands are classified as `Verified`, `Repository-confirmed`, `Suggested`, or `Not verified`. Static analysis does not execute commands, so it never labels a command `Verified`.
+   - **Make your first contribution:** Find the project's `CONTRIBUTING` guide, review open issues and pull request context, and explore lazily loaded `good first issue` opportunities from GitHub.
 
-## Local setup & verification
+2. **Source-code-based architecture overview**
+
+   Repology examines the GitHub repository tree to identify entry points, module layers, execution flow, and file responsibilities. It can also inspect imports and exports from selected entry-point source files. An evidence and limitations breakdown helps distinguish repository-backed findings from inferred information.
+
+3. **Setup and cross-checked repository signals**
+
+   The analyzer inspects `package.json` scripts, supported lockfiles, CI workflows, build and test configurations, Docker manifests, and README code blocks. Supported ecosystem files include:
+
+   - `npm`, `pnpm`, `yarn`, and `bun`
+   - `poetry` and `uv`
+   - `cargo` and `go`
+   - `.github/workflows/*.yml`
+
+4. **Dependencies and environment analysis**
+
+   Repology parses dependency information from `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, and `Cargo.toml`.
+
+   It also examines `.env.example` and `.env.sample` files, along with environment variables inferred from repository content. The environment view can provide `.env.local` boilerplate for developers to use as a starting point.
+
+5. **File explorer and sanitized README preview**
+
+   - **Files:** Explore repository folders lazily. When the initial Git tree is complete, Repology reuses the prefetched tree to avoid unnecessary API requests.
+   - **README:** View repository documentation as rendered Markdown using `marked` and `DOMPurify` sanitization.
+
+6. **Repository comparison and exports**
+
+   Compare two public repositories side by side. Export repository analysis as Markdown, JSON, or a standalone HTML dossier that can be viewed offline.
+
+7. **Offline demo mode**
+
+   Open `?demo=1` to explore the interface using static fixture data. Demo mode does not make requests to live repository analysis routes.
+
+## Local setup and verification
+
+### Requirements
+
+- Node.js
+- npm
+
+### Installation
 
 ```bash
 npm install
-npm run dev      # Start Vite dev server
-npm test         # Run Vitest unit, security, and UI regression suite
-npm run build    # Build static production assets to dist/
+```
+
+### Development and verification
+
+```bash
+npm run dev      # Start the Vite development server
+npm test         # Run Vitest unit, security, and UI regression tests
+npm run build    # Build production assets into dist/
 npm run preview  # Preview the production build locally
 ```
 
-No environment variables or backend secrets are required to run the Core Repository Analyzer under Vite.
+The Core Repository Analyzer runs as a client-side application under Vite. No environment variables or backend credentials are required.
 
-### Open Source Hub local setup (Vercel Serverless Functions)
+### Open Source Hub local setup
 
-Running only Vite (`npm run dev`) serves the static frontend and Core Analyzer, **not** the Vercel Serverless Functions under `api/` (Vite's SPA fallback does not execute `api/**/*.js` handlers). To test Hub serverless endpoints locally:
+The Open Source Hub uses Vercel Serverless Functions. Running `npm run dev` starts only the static frontend and Core Analyzer. It does not execute the serverless handlers under `api/`. Vite's SPA fallback does not run `api/**/*.js` functions.
 
-1. **Install Vercel CLI globally** (do not add `vercel` to project dependencies):
+To test Hub endpoints locally:
+
+1. Install and configure the Vercel CLI globally. It is not required as a project dependency.
+
    ```bash
    npm install -g vercel
    vercel login
    vercel link
    ```
-2. **Run the full-stack local dev server** (zero backend tokens or `GITHUB_HUB_TOKEN` required):
+
+2. Start the full-stack local development environment:
+
    ```bash
    vercel dev
    ```
 
-#### Unauthenticated Hub rate limits & serverless cache limitations
+No backend token or `GITHUB_HUB_TOKEN` is required for the unauthenticated Hub endpoints.
 
-- **Tokenless REST Search:** Hub serverless endpoints (`/api/hub/repos`, `/api/hub/issues`) call GitHub's public REST Search API (`GET /search/repositories`, `GET /search/issues`) without authentication or GraphQL. No server-side token is required or sent.
-- **IP-scoped Search quota & Vercel egress contention:** Unauthenticated GitHub Search is limited to **10 requests/minute per originating IP**. On Vercel, serverless instances sharing a regional egress NAT IP (and potentially neighboring Vercel deployments on shared IPs) contend for that same 10/min GitHub quota.
-- **Instance-local guards (not global):** Server-side L1 caching (`api/_lib/cache.js`) and per-instance IP miss / upstream dispatch guards (`api/_lib/rate-limit.js`, `8 req/min` local REST Search budget) are **instance-local and ephemeral**; they reduce bursts on warm Node.js instances but do **not** enforce globally synchronized quotas or share cache across Vercel regions or instances.
-- **Edge CDN caching & issue enrichment:** Vercel Edge CDN caching (`s-maxage=300` for repos, `s-maxage=120` for issues, with `stale-while-revalidate`) is region/PoP-scoped and mitigates upstream load without inventing a global quota. `/api/hub/issues` uses REST Search alone and performs **no** N+1 `/repos/{owner}/{repo}` hydration, so repository-level enrichment fields (`stargazersCount`, `primaryLanguage`, `pushedAt`, `isArchived`, `licenseSpdx`) remain `null` and `repoCadence` is `'UNKNOWN'`.
+### Unauthenticated Hub rate limits and serverless cache limitations
 
-## Architecture, caching & API rate-limit notes
+- **Tokenless REST Search:** The Hub endpoints, `/api/hub/repos` and `/api/hub/issues`, use GitHub's public REST Search API through `GET /search/repositories` and `GET /search/issues`. Requests are unauthenticated and do not use GraphQL or a server-side GitHub token.
 
-- **Static client-side SPA:** Built with Vite + vanilla ES modules + CSS (`vercel.json` enforces strict CSP headers on Vercel).
-- **Rate limits & quota efficiency:** Unauthenticated browser requests to `api.github.com` share GitHub's 60 requests/hour per-IP quota. Repology uses:
-  - Token-isolated in-memory caching (40 entries, 30-minute TTL) and in-flight request deduplication.
-  - Persistent `localStorage` caching (`30m` TTL, capped size) strictly for **unauthenticated public** JSON responses.
-  - Conditional `If-None-Match` / `ETag` revalidation (`304 Not Modified`) to refresh cached responses without consuming rate-limit quota.
-  - Lazy fetching for `/issues` and README renderer chunk splitting.
-- **Optional session PAT (`sessionStorage`):** Power users may enter an optional GitHub Personal Access Token in the quota modal to increase GitHub's quota to 5,000 requests/hour.
-  - The token is stored in browser `sessionStorage` for the current tab session and sent only to `https://api.github.com`.
-  - Because same-origin scripts or browser extensions can access `sessionStorage`, use a fine-grained **public-read-only token with zero private scopes** and clear it when done.
-  - Authenticated responses are isolated in memory by session token scope and are **never** written to `localStorage`.
-- **Public repositories only:** Private repositories (`metadata.private === true`) are explicitly rejected even when a PAT is configured.
+- **IP-scoped Search quota:** GitHub limits unauthenticated Search API requests to 10 requests per minute per originating IP address. On Vercel, serverless instances may share a regional egress NAT IP. As a result, requests from multiple deployments or instances can compete for the same upstream GitHub quota.
+
+- **Instance-local guards:** The server-side L1 cache (`api/_lib/cache.js`) and per-instance IP miss and upstream dispatch guards (`api/_lib/rate-limit.js`) use an 8 requests-per-minute local REST Search budget. These controls are instance-local and ephemeral. They help reduce bursts on warm instances but do not provide globally synchronized quotas or shared caching across Vercel regions and instances.
+
+- **Edge CDN caching:** Vercel Edge CDN caching uses `s-maxage=300` for repository results and `s-maxage=120` for issue results, with `stale-while-revalidate`. CDN caching is scoped to regions and points of presence, so it can reduce upstream requests but does not establish a global quota.
+
+- **Issue enrichment limitations:** `/api/hub/issues` uses REST Search alone and does not perform N+1 requests to `GET /repos/{owner}/{repo}`. Consequently, repository-level enrichment fields such as `stargazersCount`, `primaryLanguage`, `pushedAt`, `isArchived`, and `licenseSpdx` remain `null`. The `repoCadence` field remains `'UNKNOWN'`.
+
+## Architecture, caching, and API rate limits
+
+### Application architecture
+
+Repology's Core Analyzer is a static client-side application built with Vite, vanilla JavaScript ES modules, and CSS. The Vercel deployment uses `vercel.json` to configure strict Content Security Policy headers.
+
+The Core Analyzer and Open Source Hub are separate application areas with different request paths and authentication models.
+
+### GitHub API usage and quota efficiency
+
+Unauthenticated browser requests to `api.github.com` share GitHub's standard limit of 60 requests per hour per originating IP address.
+
+Repology uses several mechanisms to reduce unnecessary API traffic:
+
+- **In-memory caching:** Token-isolated LRU cache with 40 entries and a 30-minute TTL.
+- **Persistent caching:** `localStorage` caching with a 30-minute TTL and capped storage size. Only unauthenticated public JSON responses are eligible.
+- **In-flight request deduplication:** Concurrent requests for the same resource can share a single network request.
+- **Conditional requests:** `If-None-Match` and `ETag` support allow cached responses to be revalidated using `304 Not Modified` responses.
+- **Lazy loading:** Issues are fetched when needed, and the README renderer is split into a separate chunk to avoid loading it unnecessarily.
+
+### Optional GitHub Personal Access Token
+
+Power users can provide an optional GitHub Personal Access Token through the quota modal to increase the GitHub API quota from 60 requests per hour to up to 5,000 requests per hour for authenticated requests.
+
+The token handling model is intentionally browser-side:
+
+- The token is stored in browser `sessionStorage` for the current tab session.
+- It is sent only to `https://api.github.com`.
+- Same-origin JavaScript and browser extensions may be able to access `sessionStorage`. Use a fine-grained token with public-read-only permissions and no private repository scopes.
+- Clear the token when it is no longer needed.
+- Authenticated responses are isolated in memory by session token scope and are never written to `localStorage`.
+
+### Public repository restriction
+
+Repology is designed for public GitHub repositories. Private repositories are explicitly rejected when GitHub reports `metadata.private === true`, even when a PAT is configured.
 
 ## Documentation
 
@@ -77,13 +151,17 @@ Running only Vite (`npm run dev`) serves the static frontend and Core Analyzer, 
 - [Decision log](docs/DECISIONS.md)
 - [QA and acceptance tests](docs/QA_TEST_PLAN.md)
 - [Launch checklist](docs/LAUNCH_CHECKLIST.md)
-- [Brand/name review](docs/BRAND_NAME_REVIEW.md)
+- [Brand and name review](docs/BRAND_NAME_REVIEW.md)
 - [Contributing guide](CONTRIBUTING.md)
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Repology is licensed under the [MIT License](LICENSE).
 
 ## Name and brand status
 
-**Repology is a working project name, not a cleared public brand.** An established open-source package-version tracking service already operates at [[https://repology.vercel.app/](https://repology.vercel.app/)] and under [https://github.com/parth-thepale/repology](https://github.com/parth-thepale/repology). This project has a different purpose (GitHub repository orientation), but the exact name collision creates user confusion, search overlap, and trademark/brand risk. See [docs/BRAND_NAME_REVIEW.md](docs/BRAND_NAME_REVIEW.md) for the branding assessment and rename recommendation before public promotion.
+**Repology is a working project name and has not been cleared for public branding.**
+
+An established open-source package-version tracking service also uses the Repology name. Although the two projects serve different purposes, the shared name may cause confusion in search results, project discovery, and community references. It may also present trademark or brand-related risks.
+
+The current application and repository retain the Repology name for development purposes. Review [docs/BRAND_NAME_REVIEW.md](docs/BRAND_NAME_REVIEW.md) for the existing assessment and rename recommendation before public promotion.
