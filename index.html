@@ -210,7 +210,7 @@
       </main>
 
       <!-- Ephemeral PAT Token Modal -->
-      <dialog id="token-dialog" class="technical-modal" closedby="any" aria-labelledby="dialog-title">
+      <dialog id="token-dialog" class="technical-modal" closedby="any" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-privacy-summary">
         <div class="modal-box">
           <div class="modal-header">
             <span class="panel-id-label" id="dialog-title">Session GitHub Token (Optional)</span>
@@ -218,12 +218,10 @@
           </div>
           <div class="modal-body">
             <p class="modal-desc">
-              By default, Repology requires zero authentication (limited to GitHub's <strong>60 unauthenticated requests/hr per IP</strong>).
-            </p>
-            <p class="modal-desc">
-              Optionally provide a <strong>public-read-only</strong> Personal Access Token (PAT) to raise GitHub's quota to <strong>5,000 requests/hr</strong>. Private repositories remain blocked by policy.
+              By default, Repology analyzes public GitHub repositories with <strong>zero sign-in or token required</strong> (shared 60 requests/hr per IP from GitHub). An optional PAT raises GitHub's limit to <strong>5,000 requests/hr</strong> for large trees or rapid comparisons; private repositories remain blocked by policy.
             </p>
             <div id="token-dialog-quota" class="token-quota-box" aria-live="polite"></div>
+            <div id="token-dialog-status" class="badge-tag" aria-live="polite"></div>
             <div class="token-input-wrapper">
               <label for="input-pat-token" class="form-label">
                 GitHub Personal Access Token (Optional):
@@ -237,9 +235,16 @@
                 spellcheck="false"
               />
             </div>
-            <div class="token-security-callout">
-              <span class="badge-tag badge-tag-warning">Storage Note</span>
-              <span>Stored in browser <code>sessionStorage</code> for this tab session and sent only to <code>https://api.github.com</code>. Because any same-origin script or browser extension can read <code>sessionStorage</code>, use a minimal public-only PAT with zero private scopes and clear it when finished. Authenticated API responses are never saved to <code>localStorage</code>.</span>
+            <div id="token-dialog-error" class="radar-error" role="alert" aria-live="assertive" hidden></div>
+            <div id="dialog-privacy-summary" class="token-security-callout">
+              <span class="badge-tag badge-tag-warning">Security &amp; Storage Transparency</span>
+              <ul class="token-privacy-list">
+                <li><strong>Storage:</strong> Kept only in browser <code>sessionStorage</code> for this tab session and never echoed back into the input. Authenticated API responses are never written to <code>localStorage</code>.</li>
+                <li><strong>Destination:</strong> Sent directly from your browser to <code>https://api.github.com</code> only—never to Repology Hub APIs, Vercel functions, or any other domain.</li>
+                <li><strong>Recommended scope:</strong> Use a fine-grained GitHub PAT with <em>Public Repositories (read-only)</em> access and zero write or private scopes.</li>
+                <li><strong>How to clear:</strong> Click <em>Clear Token</em> below at any time, or close this browser tab.</li>
+                <li><strong>Browser limit:</strong> Any same-origin script or privileged browser extension can read <code>sessionStorage</code>, so treat shared computers cautiously and prefer minimal read-only tokens.</li>
+              </ul>
             </div>
           </div>
           <div class="modal-footer">

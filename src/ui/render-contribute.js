@@ -5,7 +5,17 @@
  */
 
 import { getRepoIssues, recordCachedIssues } from '../services/repository-service.js';
-import { escapeHtml, sanitizeExternalUrl, encodePathSegments, formatTimestamp } from '../core/formatters.js';
+import {
+  escapeHtml,
+  sanitizeExternalUrl,
+  encodePathSegments,
+  formatTimestamp,
+  formatDate,
+  safeCssColor,
+  copyTextToClipboard,
+  showButtonFeedback,
+  announceLiveStatus,
+} from '../core/formatters.js';
 import { computeBeginnerFriendlinessScore } from '../core/beginner-score.js';
 import { buildBeginnerScoreSection } from './render-beginner-score.js';
 
@@ -55,11 +65,9 @@ export function renderContribute(
   header.innerHTML = `
     <div class="panel-header-left">
       <span class="panel-id-label">MODULE // 07_CONTRIBUTION_OPPORTUNITIES</span>
-      <span class="badge-tag">[COMMUNITY_INTERFACE]</span>
-      <span class="badge-tag badge-tag-nominal">[CONTRIBUTOR_SCORECARD_READY]</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[KEYBINDS_ACTIVE: 1-8]</span>
+      <span class="badge-tag">${escapeHtml(owner)}/${escapeHtml(repo)}</span>
     </div>
   `;
   panel.appendChild(header);
@@ -229,7 +237,7 @@ export function renderContribute(
       if (stream) {
         stream.innerHTML = `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
-            <span style="color: var(--color-warning); font-family: var(--font-mono); font-size: 11px;">${escapeHtml(msg)}</span>
+            <span style="color: var(--color-warning); font-family: var(--font-sans); font-size: 12px;">${escapeHtml(msg)}</span>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">RETRY_ISSUES</button>
           </div>
         `;
@@ -243,39 +251,98 @@ export function renderContribute(
       }
     };
 
-    const renderIssueListHtml = (items, { isCached = false, isStale = false, issueFetchedAt = null } = {}) => {
+    const renderIssueListHtml = (
+      items,
+      { isCached = false, isStale = false, issueFetchedAt = null, queryKind = 'good-first-issue' } = {}
+    ) => {
       const headingHtml = demoMode
-        ? `<div style="font-family: var(--font-mono); font-size: 10px; color: #F59E0B; font-weight: 700; margin-bottom: 0.35rem;">
-             DEMO_FIXTURE_ISSUES [SAMPLE: ${items.length} // STATIC]:
+        ? `<div class="issue-stream-heading" style="color: #F59E0B;">
+             DEMO_FIXTURE_ISSUES [SAMPLE: ${items.length} // STATIC]
            </div>`
         : isStale || isCached
-        ? `<div style="font-family: var(--font-mono); font-size: 10px; color: #F59E0B; font-weight: 700; margin-bottom: 0.35rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
+        ? `<div class="issue-stream-heading" style="color: #F59E0B; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
              <span>CACHED_ISSUES [FETCHED: ${escapeHtml(formatTimestamp(issueFetchedAt || fetchedAt))} // NOT CONFIRMED CURRENTLY OPEN]</span>
              <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">REFRESH_LIVE_ISSUES</button>
            </div>`
-        : `<div style="font-family: var(--font-mono); font-size: 10px; color: #10B981; font-weight: 700; margin-bottom: 0.35rem;">
-             LIVE_GOOD_FIRST_ISSUES [FOUND: ${items.length}]:
+        : queryKind === 'recent-open'
+        ? `<div class="issue-stream-heading" style="color: var(--color-info, #60A5FA);">
+             RECENT_OPEN_ISSUES [UNFILTERED // ${items.length} — loaded on demand]
+           </div>`
+        : `<div class="issue-stream-heading" style="color: #10B981;">
+             LIVE_GOOD_FIRST_ISSUES [FOUND: ${items.length}]
            </div>`;
 
       const staleWarningHtml =
         (isStale || isCached) && !demoMode
-          ? `<p style="font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin: 0 0 0.4rem;">
+          ? `<p class="issue-stream-note">
                Cached issue snapshots are not confirmed open and may have been closed or reassigned since fetch. Verify live status on GitHub or refresh when quota is available.
              </p>`
           : '';
 
+      const fallbackRepoFull = `${owner}/${repo}`;
+
       return `
         ${headingHtml}
         ${staleWarningHtml}
-        <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+        <div class="issue-preview-list" style="display: flex; flex-direction: column; gap: 0.45rem;">
           ${items
             .map((issue) => {
               const safeIssueUrl = escapeHtml(sanitizeExternalUrl(issue.html_url, `${ghBase}/issues`));
+              const repoSlugMatch = typeof issue.repository_url === 'string'
+                ? issue.repository_url.match(/\/repos\/([^/]+\/[^/]+)$/i)
+                : null;
+              const repoSlug = repoSlugMatch ? repoSlugMatch[1] : fallbackRepoFull;
+              const rawState = typeof issue.state === 'string' ? issue.state.toUpperCase() : 'STATE_UNCONFIRMED';
+              const stateBadgeClass =
+                rawState === 'OPEN'
+                  ? 'badge-tag-nominal'
+                  : rawState === 'CLOSED'
+                  ? 'badge-tag-critical'
+                  : 'badge-tag-warning';
+              const updatedText = issue.updated_at ? formatDate(issue.updated_at) : 'Unavailable';
+              const labels = Array.isArray(issue.labels) ? issue.labels : [];
+              const labelHtml =
+                labels.length > 0
+                  ? `<div class="issue-labels-row">
+                       <span class="issue-labels-caption">GitHub labels:</span>
+                       ${labels
+                         .slice(0, 6)
+                         .map((lbl) => {
+                           const labelName = typeof lbl === 'string' ? lbl : lbl?.name || '';
+                           const rawHex = typeof lbl === 'object' && lbl?.color ? `#${String(lbl.color).replace(/^#/, '')}` : '';
+                           const safeDot = safeCssColor(rawHex, '');
+                           if (!labelName) return '';
+                           return `<span class="badge-tag issue-gh-label">${
+                             safeDot ? `<span class="issue-label-swatch" style="background-color:${escapeHtml(safeDot)};"></span>` : ''
+                           }${escapeHtml(labelName)}</span>`;
+                         })
+                         .join('')}
+                     </div>`
+                  : `<div class="issue-labels-row"><span class="issue-labels-caption">GitHub labels: None attached</span></div>`;
+
+              const repologyNote =
+                queryKind === 'recent-open'
+                  ? 'Repology classification: Recent open issue (no difficulty label guaranteed)'
+                  : 'Repology filter: Matched GitHub "good first issue" label (difficulty not independently verified)';
+
               return `
-                <a href="${safeIssueUrl}" target="_blank" rel="noopener noreferrer" class="live-issue-link" style="display: flex; align-items: center; justify-content: space-between; text-decoration: none; font-family: var(--font-mono); font-size: 11px; background-color: #030303; border: 1px solid var(--border-subtle); padding: 0.35rem 0.5rem; transition: all var(--duration-snap);">
-                  <span style="color: #FFFFFF; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">#${escapeHtml(issue.number)} ${escapeHtml(issue.title)}</span>
-                  <span class="badge-tag" style="font-size: 9px;">${escapeHtml(issue.comments ?? 0)} 💬</span>
-                </a>
+                <article class="issue-preview-card">
+                  <div class="issue-preview-top">
+                    <a href="${safeIssueUrl}" target="_blank" rel="noopener noreferrer" class="live-issue-link issue-preview-title">
+                      <span class="issue-preview-number">#${escapeHtml(issue.number)}</span>
+                      <span>${escapeHtml(issue.title)}</span>
+                      <span aria-hidden="true">↗</span>
+                    </a>
+                    <span class="badge-tag ${stateBadgeClass}">${escapeHtml(rawState)}</span>
+                  </div>
+                  <div class="issue-preview-meta">
+                    <span class="mono-val">${escapeHtml(repoSlug)}</span>
+                    <span>Updated: ${escapeHtml(updatedText)}</span>
+                    <span>${escapeHtml(issue.comments ?? 0)} comments</span>
+                  </div>
+                  ${labelHtml}
+                  <div class="issue-repology-note">${escapeHtml(repologyNote)}</div>
+                </article>
               `;
             })
             .join('')}
@@ -382,8 +449,48 @@ export function renderContribute(
               beginnerScore: nextScore,
             });
           } else {
-            stream.innerHTML =
-              '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">No open tickets labeled "good first issue".</span>';
+            const canLoadRecent = !demoMode && !isStaleCache && (openIssuesCount === null || openIssuesCount > 0);
+            stream.innerHTML = `
+              <div class="issue-empty-notice">
+                <span>No open issues currently carry GitHub's "good first issue" label.</span>
+                ${
+                  canLoadRecent
+                    ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-load-recent-issues">Load Recent Open Issues</button>'
+                    : ''
+                }
+              </div>
+            `;
+            const loadRecentBtn = stream.querySelector('#btn-load-recent-issues');
+            if (loadRecentBtn) {
+              loadRecentBtn.addEventListener(
+                'click',
+                async () => {
+                  loadRecentBtn.disabled = true;
+                  loadRecentBtn.textContent = 'Loading recent issues...';
+                  const recentRes = await getRepoIssues(owner, repo, {
+                    label: '',
+                    perPage: 5,
+                    signal,
+                    demoMode: false,
+                    bypassCache: false,
+                  });
+                  if (recentRes.ok && Array.isArray(recentRes.data) && recentRes.data.length > 0) {
+                    stream.innerHTML = renderIssueListHtml(recentRes.data, {
+                      isCached: Boolean(recentRes.isCacheHit),
+                      isStale: false,
+                      issueFetchedAt: recentRes.fetchedAt || Date.now(),
+                      queryKind: 'recent-open',
+                    });
+                  } else if (recentRes.ok) {
+                    stream.innerHTML =
+                      '<div class="issue-empty-notice"><span>No open issues returned by GitHub (remaining open items may be pull requests).</span></div>';
+                  } else {
+                    renderIssuesFailure(`Could not load recent open issues: ${recentRes.error?.message || 'GitHub API unavailable'}`);
+                  }
+                },
+                signal ? { signal } : undefined
+              );
+            }
             onIssuesLoaded?.({
               ok: true,
               issues: [],
@@ -545,19 +652,30 @@ export function renderContribute(
 ## Related Issues
 Closes #`;
 
-    try {
-      await navigator.clipboard.writeText(template);
-      copyPrBtn.textContent = '[CHECKLIST_COPIED ✓]';
-      setTimeout(() => {
-        copyPrBtn.textContent = '[COPY_PR_CHECKLIST]';
-      }, 2000);
-    } catch {
-      copyPrBtn.textContent = '[COPY_FAILED]';
+    const ok = await copyTextToClipboard(template);
+    if (ok) {
+      showButtonFeedback(copyPrBtn, '[CHECKLIST_COPIED ✓]', { resetText: '[COPY_PR_CHECKLIST]' });
+      announceLiveStatus('Copied PR checklist to clipboard.');
+    } else {
+      showButtonFeedback(copyPrBtn, '[COPY_FAILED]', { resetText: '[COPY_PR_CHECKLIST]', isError: true });
+      announceLiveStatus('Failed to copy PR checklist.');
     }
   });
 
   grid.appendChild(checklistCard);
   panel.appendChild(grid);
+
+  const methodDisclosure = document.createElement('details');
+  methodDisclosure.className = 'how-determined-disclosure';
+  methodDisclosure.innerHTML = `
+    <summary>How contribution opportunities & beginner signals were determined</summary>
+    <div class="how-determined-body">
+      <p><strong>Directly observed:</strong> Issue previews come from GitHub's REST Issues endpoint (filtering for <code>good first issue</code> on demand when opening this tab). GitHub's <code>open_issues_count</code> includes open pull requests, and issue labels shown are set by repository maintainers on GitHub.</p>
+      <p><strong>Repology classifications:</strong> The Beginner Friendliness Scorecard sums deterministic checks across observed files and lazy issue scans; items depending on unverified or stale data are marked <code>[UNAVAILABLE]</code> instead of penalized or guessed.</p>
+    </div>
+  `;
+  panel.appendChild(methodDisclosure);
+
   container.appendChild(panel);
 
   return { ensureIssuesLoaded };

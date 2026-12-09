@@ -58,10 +58,12 @@ let currentRequestId = 0;
 let lastSearchedRepo = '';
 let activeComparePair = null;
 let activeAbortController = null;
+let inFlightExploreTarget = '';
 let activeView = { kind: 'landing', target: '' };
 let coreRateLimitProbed = false;
 
 function cancelActiveRequests() {
+  inFlightExploreTarget = '';
   if (activeAbortController) {
     activeAbortController.abort();
     activeAbortController = null;
@@ -616,6 +618,10 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
   }
 
   const { owner, repo, fullName } = parsed.data;
+  if (!forceRefresh && activeAbortController && inFlightExploreTarget.toLowerCase() === fullName.toLowerCase()) {
+    return;
+  }
+
   lastSearchedRepo = fullName;
   activeComparePair = null;
   activateCoreSurface();
@@ -637,26 +643,37 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
   cancelActiveRequests();
   const abortController = new AbortController();
   activeAbortController = abortController;
+  inFlightExploreTarget = fullName;
   const thisRequestId = ++currentRequestId;
 
   // 2. Render accessible loading state and announce politely
   renderLoadingSkeleton(appContainer, `Analyzing ${fullName} via public GitHub API...`);
   announceStatus(`Analyzing public GitHub repository ${fullName}.`);
 
-  // 3. Fetch data via orchestrator
-  const result = await analyzeRepository(
-    owner,
-    repo,
-    (progress) => {
-      if (thisRequestId === currentRequestId) {
-        const statusEl = appContainer.querySelector('.loading-status-text');
-        if (statusEl) {
-          statusEl.textContent = `> ${progress.message.toUpperCase()}`;
+  let result;
+  try {
+    // 3. Fetch data via orchestrator
+    result = await analyzeRepository(
+      owner,
+      repo,
+      (progress) => {
+        if (thisRequestId === currentRequestId) {
+          const statusEl = appContainer.querySelector('.loading-status-text');
+          if (statusEl) {
+            statusEl.textContent = `> ${progress.message.toUpperCase()}`;
+          }
         }
+      },
+      { signal: abortController.signal, forceRefresh }
+    );
+  } finally {
+    if (thisRequestId === currentRequestId) {
+      inFlightExploreTarget = '';
+      if (activeAbortController === abortController) {
+        activeAbortController = null;
       }
-    },
-    { signal: abortController.signal, forceRefresh }
-  );
+    }
+  }
 
   // Sync header rate quota telemetry
   updateHeaderTelemetry();
@@ -774,14 +791,23 @@ function setupTokenDialog(signal) {
     tokenErrorEl = document.createElement('div');
     tokenErrorEl.id = 'token-dialog-error';
     tokenErrorEl.className = 'radar-error';
-    tokenErrorEl.setAttribute('aria-live', 'polite');
+    tokenErrorEl.setAttribute('role', 'alert');
+    tokenErrorEl.setAttribute('aria-live', 'assertive');
+    tokenErrorEl.hidden = true;
     modalBody?.appendChild(tokenErrorEl);
   }
+
+  const setTokenError = (message = '') => {
+    if (!tokenErrorEl) return;
+    tokenErrorEl.textContent = message;
+    tokenErrorEl.hidden = !message;
+  };
 
   let isValidating = false;
   let isClearing = false;
   let validationAbort = null;
   let dialogOpSeq = 0;
+  let tokenOpenerEl = null;
 
   const setControlsDisabled = (disabled) => {
     if (saveBtn) saveBtn.disabled = disabled;
@@ -831,14 +857,16 @@ function setupTokenDialog(signal) {
   triggerBtn.addEventListener(
     'click',
     () => {
+      tokenOpenerEl = document.activeElement;
       // Never prefill raw stored PAT into the DOM input
       if (tokenInput) {
         tokenInput.value = '';
       }
-      tokenErrorEl.textContent = '';
+      setTokenError('');
       syncDialogStatus();
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
+      tokenInput?.focus();
     },
     { signal }
   );
@@ -853,6 +881,10 @@ function setupTokenDialog(signal) {
     } else {
       dialog.removeAttribute('open');
     }
+    if (tokenOpenerEl && typeof tokenOpenerEl.focus === 'function' && tokenOpenerEl.isConnected && !dialog.contains(tokenOpenerEl)) {
+      tokenOpenerEl.focus();
+    }
+    tokenOpenerEl = null;
   };
 
   dialog.addEventListener(
@@ -892,7 +924,8 @@ function setupTokenDialog(signal) {
     const rawVal = tokenInput.value;
     const formatCheck = validateEphemeralToken(rawVal);
     if (!formatCheck.ok) {
-      tokenErrorEl.textContent = `[ERR] ${formatCheck.message}`;
+      setTokenError(`[ERR] ${formatCheck.message}`);
+      announceStatus(`Token validation failed: ${formatCheck.message}`);
       syncDialogStatus();
       return;
     }
@@ -902,7 +935,12 @@ function setupTokenDialog(signal) {
     validationAbort = abortCtrl;
     isValidating = true;
     setControlsDisabled(true);
-    tokenErrorEl.textContent = '';
+    const prevSaveText = saveBtn?.textContent || 'Save Token';
+    if (saveBtn) {
+      saveBtn.textContent = 'Verifying...';
+      saveBtn.setAttribute('aria-busy', 'true');
+    }
+    setTokenError('');
 
     try {
       const result = await activateValidatedToken(rawVal, {
@@ -917,18 +955,26 @@ function setupTokenDialog(signal) {
 
       if (!result.ok) {
         if (result.reason === 'aborted') return;
-        tokenErrorEl.textContent =
+        const errMsg =
           result.reason === 'storage-unavailable' ? `[ERR_STORAGE] ${result.message}` : result.message;
+        setTokenError(errMsg);
+        announceStatus(`Token save failed: ${result.message}`);
         syncDialogStatus();
         updateHeaderTelemetry();
         return;
       }
 
       tokenInput.value = '';
+      setTokenError('');
       syncDialogStatus();
       updateHeaderTelemetry();
+      announceStatus('Session GitHub token verified and saved in sessionStorage for this browser tab.');
       closeDialog();
     } finally {
+      if (saveBtn) {
+        saveBtn.textContent = prevSaveText;
+        saveBtn.removeAttribute('aria-busy');
+      }
       if (validationAbort === abortCtrl) {
         validationAbort = null;
       }
@@ -967,16 +1013,18 @@ function setupTokenDialog(signal) {
       try {
         const cleared = clearEphemeralToken();
         if (!cleared.ok) {
-          tokenErrorEl.textContent = `[ERR_STORAGE] ${cleared.message}`;
+          setTokenError(`[ERR_STORAGE] ${cleared.message}`);
+          announceStatus(`Could not clear token: ${cleared.message}`);
           syncDialogStatus();
           updateHeaderTelemetry();
           return;
         }
 
         if (tokenInput) tokenInput.value = '';
-        tokenErrorEl.textContent = '';
+        setTokenError('');
         syncDialogStatus();
         updateHeaderTelemetry();
+        announceStatus('Session GitHub token cleared.');
         closeDialog();
         const clearedGen = cleared.generation;
         await probeInitialRateLimit();
@@ -1310,6 +1358,7 @@ function init() {
       const tabBtn = document.getElementById(tabMap[e.key]);
       if (tabBtn) {
         tabBtn.click();
+        tabBtn.focus();
       }
     }
   };

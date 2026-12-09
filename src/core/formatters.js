@@ -205,12 +205,16 @@ export function encodePathSegments(path = '') {
 }
 
 /**
- * Formats an epoch millisecond timestamp into a readable local timestamp with relative age.
- * @param {number | null | undefined} epochMs
+ * Formats an epoch millisecond timestamp or ISO date string into a readable local timestamp with relative age.
+ * @param {number | string | null | undefined} timestampInput
  * @param {number} [nowMs=Date.now()]
  * @returns {string}
  */
-export function formatTimestamp(epochMs, nowMs = Date.now()) {
+export function formatTimestamp(timestampInput, nowMs = Date.now()) {
+  const epochMs =
+    typeof timestampInput === 'string' && timestampInput.trim()
+      ? Date.parse(timestampInput)
+      : timestampInput;
   if (typeof epochMs !== 'number' || !Number.isFinite(epochMs) || epochMs <= 0) {
     return 'Unknown';
   }
@@ -270,4 +274,122 @@ export function buildGithubFileUrl(owner, repo, defaultBranch = 'main', filePath
   const fileSeg = encodePathSegments(filePath);
   const cleanAnchor = anchor ? `#${anchor.replace(/^#+/, '')}` : '';
   return `${base}/blob/${branchSeg}/${fileSeg}${cleanAnchor}`;
+}
+
+/**
+ * Announces a concise status update to the primary screen-reader live region when mounted.
+ * @param {string} message
+ */
+export function announceLiveStatus(message) {
+  if (typeof document === 'undefined' || typeof message !== 'string') return;
+  const el = document.getElementById('app-live-announcer');
+  if (el) el.textContent = message;
+}
+
+/**
+ * Copies text via Clipboard API and returns true only after writeText resolves cleanly.
+ * Never returns true when clipboard access is unavailable or throws.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyTextToClipboard(text) {
+  if (typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(String(text ?? ''));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Temporarily updates a button label/style after an async action and restores its original state.
+ * @param {HTMLButtonElement | null} button
+ * @param {string} feedbackText
+ * @param {{
+ *   feedbackHtml?: string,
+ *   resetText?: string,
+ *   resetHtml?: string,
+ *   originalText?: string,
+ *   isSuccess?: boolean,
+ *   isError?: boolean,
+ *   timeoutMs?: number,
+ *   restoreMs?: number,
+ *   liveMessage?: string,
+ * }} [options]
+ */
+export function showButtonFeedback(
+  button,
+  feedbackText,
+  {
+    feedbackHtml = '',
+    resetText = '',
+    resetHtml = '',
+    originalText = '',
+    isSuccess = true,
+    isError = false,
+    timeoutMs,
+    restoreMs = 2000,
+    liveMessage = '',
+  } = {}
+) {
+  if (liveMessage) {
+    announceLiveStatus(liveMessage);
+  }
+  if (!button) return;
+  if (!button.dataset.origLabel) {
+    button.dataset.origLabel = resetText || originalText || button.textContent || '';
+  }
+  const prevTimer = Number(button.dataset.feedbackTimerId);
+  if (Number.isFinite(prevTimer) && prevTimer > 0) {
+    clearTimeout(prevTimer);
+  }
+  if (feedbackHtml) {
+    button.innerHTML = feedbackHtml;
+  } else {
+    button.textContent = feedbackText;
+  }
+  button.classList.toggle('btn-success', Boolean(isSuccess && !isError));
+  button.classList.toggle('btn-error-feedback', Boolean(isError));
+  const duration = Number.isFinite(timeoutMs) ? timeoutMs : restoreMs;
+  const timerId = setTimeout(() => {
+    if (resetHtml) {
+      button.innerHTML = resetHtml;
+    } else {
+      button.textContent = resetText || button.dataset.origLabel || originalText;
+    }
+    button.classList.remove('btn-success', 'btn-error-feedback');
+    delete button.dataset.feedbackTimerId;
+  }, duration);
+  button.dataset.feedbackTimerId = String(timerId);
+}
+
+/**
+ * Triggers a client-side file download from a Blob without external requests.
+ * Returns true if the download anchor was dispatched, false if unsupported or failed.
+ * @param {string} content
+ * @param {string} filename
+ * @param {string} mimeType
+ * @returns {boolean}
+ */
+export function triggerBlobDownload(content, filename, mimeType) {
+  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return false;
+  }
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL?.(url), 1000);
+    return true;
+  } catch {
+    return false;
+  }
 }

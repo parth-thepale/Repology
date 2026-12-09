@@ -1207,10 +1207,14 @@ export function normalizeApiError(errorOrResponse, contextMessage = '', extra = 
       };
     }
 
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     return {
       kind: 'network',
       status: 0,
-      message: 'Couldn’t reach GitHub. Check your internet connection and retry.',
+      isOffline,
+      message: isOffline
+        ? 'You appear to be offline. Reconnect to reach GitHub API, or inspect preserved cached / offline demo data.'
+        : 'Couldn’t reach GitHub. Check your internet connection and retry.',
       rateLimitReset: null,
       rateLimitRemaining: null,
       resetTimeFormatted: null,
@@ -1571,7 +1575,7 @@ export async function githubFetch(endpoint, options = {}) {
         // Promote entry to MRU tail
         responseCache.delete(cacheKey);
         responseCache.set(cacheKey, cached);
-        return { ok: true, data: cached.data, headers: cached.headers, isCacheHit: true, fetchedAt: cached.timestamp || null };
+        return { ok: true, data: cached.data, headers: cached.headers, isCacheHit: true, cacheSource: 'memory-lru', fetchedAt: cached.timestamp || null };
       }
       if (cached.etag) {
         staleEntry = { data: cached.data, etag: cached.etag, timestamp: cached.timestamp || null };
@@ -1590,7 +1594,7 @@ export async function githubFetch(endpoint, options = {}) {
             scope: authScope,
             timestamp: persisted.timestamp || Date.now(),
           });
-          return { ok: true, data: persisted.data, isCacheHit: true, fetchedAt: persisted.timestamp || null };
+          return { ok: true, data: persisted.data, isCacheHit: true, cacheSource: 'localStorage', fetchedAt: persisted.timestamp || null };
         }
         if (persisted.etag) {
           staleEntry = { data: persisted.data, etag: persisted.etag, timestamp: persisted.timestamp || null };
@@ -1737,7 +1741,7 @@ export async function githubFetch(endpoint, options = {}) {
         if (!token && !asRawText) {
           saveToPersistentCache(persistentKey, staleEntry.data, refreshedEtag, pathname);
         }
-        return { ok: true, data: staleEntry.data, headers: response.headers, isCacheHit: true, revalidated: true, fetchedAt: responseNowMs };
+        return { ok: true, data: staleEntry.data, headers: response.headers, isCacheHit: true, revalidated: true, cacheSource: 'etag-revalidated', fetchedAt: responseNowMs };
       }
 
       if (!response.ok) {
@@ -1793,7 +1797,7 @@ export async function githubFetch(endpoint, options = {}) {
         }
       }
 
-      return { ok: true, data, headers: response.headers, isCacheHit: false, fetchedAt: responseNowMs };
+      return { ok: true, data, headers: response.headers, isCacheHit: false, cacheSource: 'network', fetchedAt: responseNowMs };
     } catch (err) {
       if (requestAuthGen !== authState.generation) {
         return buildSupersededResult();

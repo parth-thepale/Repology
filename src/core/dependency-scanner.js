@@ -131,6 +131,8 @@ export function scanAdditionalManifests(extra = {}) {
           version: (m[2] || '*').trim(),
           type: 'prod',
           registry: 'pypi.org',
+          manifestFile: 'requirements.txt',
+          sourceSection: 'requirements.txt',
           npmUrl: `https://pypi.org/project/${encodeURIComponent(m[1].replace(/\[.*\]$/, ''))}/`,
         });
       }
@@ -158,6 +160,8 @@ export function scanAdditionalManifests(extra = {}) {
           version: parts[1],
           type: rawLine.includes('// indirect') ? 'dev' : 'prod',
           registry: 'pkg.go.dev',
+          manifestFile: 'go.mod',
+          sourceSection: 'require',
           npmUrl: `https://pkg.go.dev/${parts[0].split('/').map(encodeURIComponent).join('/')}`,
         });
       }
@@ -184,6 +188,8 @@ export function scanAdditionalManifests(extra = {}) {
             version: verMatch ? verMatch[1] : val.startsWith('{') ? 'workspace/table' : val,
             type: section === 'dev-dependencies' ? 'dev' : 'prod',
             registry: 'crates.io',
+            manifestFile: 'Cargo.toml',
+            sourceSection: `[${section}]`,
             npmUrl: `https://crates.io/crates/${encodeURIComponent(name)}`,
           });
         }
@@ -202,6 +208,8 @@ export function scanAdditionalManifests(extra = {}) {
             version: (m[2] || '*').trim(),
             type: 'prod',
             registry: 'pypi.org',
+            manifestFile: 'pyproject.toml',
+            sourceSection: '[project.dependencies]',
             npmUrl: `https://pypi.org/project/${encodeURIComponent(m[1].replace(/\[.*\]$/, ''))}/`,
           });
         }
@@ -226,6 +234,7 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
     devCount: 0,
     peerCount: 0,
     signatures: { framework: null, bundler: null, testRunner: null, styling: null },
+    signatureEvidence: { framework: null, bundler: null, testRunner: null, styling: null },
     categories: {},
     allDependencies: [],
   });
@@ -243,6 +252,7 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
         devCount,
         peerCount: 0,
         signatures: { framework: null, bundler: null, testRunner: null, styling: null },
+        signatureEvidence: { framework: null, bundler: null, testRunner: null, styling: null },
         categories: {},
         allDependencies: extra.deps,
       };
@@ -277,15 +287,39 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
   const allList = [];
 
   Object.entries(prodDeps).forEach(([name, version]) => {
-    allList.push({ name, version: formatVer(version), type: 'prod', registry: 'npmjs.com', npmUrl: toNpmUrl(name) });
+    allList.push({
+      name,
+      version: formatVer(version),
+      type: 'prod',
+      registry: 'npmjs.com',
+      manifestFile: 'package.json',
+      sourceSection: 'dependencies',
+      npmUrl: toNpmUrl(name),
+    });
   });
 
   Object.entries(devDeps).forEach(([name, version]) => {
-    allList.push({ name, version: formatVer(version), type: 'dev', registry: 'npmjs.com', npmUrl: toNpmUrl(name) });
+    allList.push({
+      name,
+      version: formatVer(version),
+      type: 'dev',
+      registry: 'npmjs.com',
+      manifestFile: 'package.json',
+      sourceSection: 'devDependencies',
+      npmUrl: toNpmUrl(name),
+    });
   });
 
   Object.entries(peerDeps).forEach(([name, version]) => {
-    allList.push({ name, version: formatVer(version), type: 'peer', registry: 'npmjs.com', npmUrl: toNpmUrl(name) });
+    allList.push({
+      name,
+      version: formatVer(version),
+      type: 'peer',
+      registry: 'npmjs.com',
+      manifestFile: 'package.json',
+      sourceSection: 'peerDependencies',
+      npmUrl: toNpmUrl(name),
+    });
   });
 
   // Categorize
@@ -305,10 +339,27 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
   let detectedBundler = null;
   let detectedTestRunner = null;
   let detectedStyling = null;
+  const signatureEvidence = { framework: null, bundler: null, testRunner: null, styling: null };
+
+  const getSection = (name) =>
+    Object.hasOwn(prodDeps, name)
+      ? 'dependencies'
+      : Object.hasOwn(devDeps, name)
+      ? 'devDependencies'
+      : 'peerDependencies';
 
   Object.entries(allMap).forEach(([name, version]) => {
     const isDev = Object.hasOwn(devDeps, name);
-    const pkgObj = { name, version: String(version), isDev };
+    const section = getSection(name);
+    const pkgObj = {
+      name,
+      version: String(version),
+      isDev,
+      registry: 'npmjs.com',
+      manifestFile: 'package.json',
+      sourceSection: section,
+      npmUrl: toNpmUrl(name),
+    };
 
     let matchedCategory = null;
 
@@ -336,6 +387,9 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
       else if (name === 'express') detectedFramework = `Express (${version})`;
       else if (name === 'fastify') detectedFramework = `Fastify (${version})`;
       else if (name === 'hono') detectedFramework = `Hono (${version})`;
+      if (detectedFramework) {
+        signatureEvidence.framework = { matchedPackage: name, manifestFile: 'package.json', section };
+      }
     }
 
     if (!detectedBundler) {
@@ -344,6 +398,9 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
       else if (name === 'rollup') detectedBundler = `Rollup (${version})`;
       else if (name === 'esbuild') detectedBundler = `esbuild (${version})`;
       else if (name === 'tsup') detectedBundler = `tsup (${version})`;
+      if (detectedBundler) {
+        signatureEvidence.bundler = { matchedPackage: name, manifestFile: 'package.json', section };
+      }
     }
 
     if (!detectedTestRunner) {
@@ -351,12 +408,18 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
       else if (name === 'jest') detectedTestRunner = `Jest (${version})`;
       else if (name === 'playwright' || name === '@playwright/test') detectedTestRunner = `Playwright (${version})`;
       else if (name === 'cypress') detectedTestRunner = `Cypress (${version})`;
+      if (detectedTestRunner) {
+        signatureEvidence.testRunner = { matchedPackage: name, manifestFile: 'package.json', section };
+      }
     }
 
     if (!detectedStyling) {
       if (name === 'tailwindcss') detectedStyling = `Tailwind CSS (${version})`;
       else if (name === 'styled-components') detectedStyling = `Styled Components (${version})`;
       else if (name.startsWith('@radix-ui/')) detectedStyling = `Radix UI Primitives`;
+      if (detectedStyling) {
+        signatureEvidence.styling = { matchedPackage: name, manifestFile: 'package.json', section };
+      }
     }
   });
 
@@ -373,6 +436,7 @@ export function scanDependencies(packageJsonInput, extraManifests = {}) {
       testRunner: detectedTestRunner,
       styling: detectedStyling,
     },
+    signatureEvidence,
     categories: categorized,
     allDependencies: allList,
   };

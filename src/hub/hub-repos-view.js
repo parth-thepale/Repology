@@ -278,6 +278,7 @@ export function mountHubReposView(
       resultsHeadingText: `PUBLIC REPOSITORIES • PAGE ${result.meta?.page ?? filters.page}`,
       preserveExistingOnRefreshError,
       hasRenderedResults,
+      wasRefreshed: bypassCache,
       emptyOptions: {
         title: 'NO MATCHING PUBLIC REPOSITORIES',
         description:

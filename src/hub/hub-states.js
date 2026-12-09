@@ -300,7 +300,7 @@ export function renderHubRateLimitState(
   const isBanner = mode === 'banner';
   const rootEl = document.createElement(isBanner ? 'div' : 'section');
   rootEl.className = isBanner
-    ? 'hub-banner hub-banner--warning'
+    ? 'hub-banner hub-state-banner hub-banner--warning'
     : 'hub-state-panel hub-state-panel--warning';
   rootEl.setAttribute('role', isBanner ? 'note' : 'alert');
   if (isBanner) {

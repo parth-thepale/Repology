@@ -389,6 +389,7 @@ export function createHubApiClient({
           aborted: false,
           stale: false,
           fromClientCache: true,
+          clientCachedAtMs: cached.cachedAtMs || null,
           url,
           source: cached.payload.source || 'github-rest-search',
           meta: cached.payload.meta || {},

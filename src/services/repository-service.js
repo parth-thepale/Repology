@@ -438,12 +438,34 @@ export function generateMarkdownReport(data) {
       '\n'
     : '';
 
+  const unavailableSections = [];
+  if (data.contentsError) unavailableSections.push(`Root contents (${data.contentsError.message || data.contentsError.kind})`);
+  if (data.readmeError) unavailableSections.push(`README (${data.readmeError.message || data.readmeError.kind})`);
+  if (data.treeError) unavailableSections.push(`Git tree (${data.treeError.message || data.treeError.kind})`);
+  else if (data.treeTruncated) unavailableSections.push('Git tree (truncated by GitHub)');
+  if (data.languagesError) unavailableSections.push(`Languages (${data.languagesError.message || data.languagesError.kind})`);
+  if (data.manifestError) unavailableSections.push(`Manifest (${data.manifestError.message || data.manifestError.kind})`);
+  else if (data.manifestSkippedReason) unavailableSections.push(`Manifest (${data.manifestSkippedReason})`);
+  if (data.envError) unavailableSections.push(`Environment template (${data.envError.message || data.envError.kind})`);
+  else if (data.envSkippedReason) unavailableSections.push(`Environment template (${data.envSkippedReason})`);
+
+  const sourceLine = data.isDemo
+    ? '\n*Data Source: Static offline demo snapshot (illustrative sample data).*'
+    : data.isStaleCache
+      ? `\n*Data Source: Cached analysis (last fetched ${formatTimestamp(data.fetchedAt)}, stale fallback — live refresh failed). Status may have changed since fetch.*`
+      : data.revalidated
+        ? `\n*Data Source: Cached analysis (last fetched ${formatTimestamp(data.fetchedAt)}, revalidated via HTTP 304). Status may have changed since fetch.*`
+        : data.isCacheHit
+          ? `\n*Data Source: Cached analysis (last fetched ${formatTimestamp(data.fetchedAt)} via ${data.cacheSource || 'local cache'}). Status may have changed since fetch.*`
+          : `\n*Data Source: Live GitHub REST API (${data.wasRefreshed ? 'manual refresh' : 'fresh fetch'}, ${formatTimestamp(data.fetchedAt)}).*`;
+
+  const caveatLine =
+    unavailableSections.length > 0
+      ? `\n*Incomplete / Unavailable Sections: ${unavailableSections.join('; ')}.*`
+      : '';
+
   return `# Repology Orientation Telemetry: ${owner}/${repo}
-*Generated at ${new Date().toISOString()} via Repology Control Plane*${
-    data.isCacheHit || data.isStaleCache
-      ? `\n*Data Source: Cached analysis (last fetched ${formatTimestamp(data.fetchedAt)}). Status may have changed since fetch.*`
-      : ''
-  }
+*Generated at ${new Date().toISOString()} via Repology Control Plane*${sourceLine}${caveatLine}
 
 ## Executive Summary
 - **Repository:** https://github.com/${owner}/${repo}
@@ -496,8 +518,20 @@ export function generateJsonReport(data) {
       provenance: {
         isCacheHit: Boolean(data.isCacheHit),
         isStaleCache: Boolean(data.isStaleCache),
+        wasRefreshed: Boolean(data.wasRefreshed),
+        revalidated: Boolean(data.revalidated),
+        cacheSource: data.cacheSource || (data.isDemo ? 'demo-snapshot' : data.isCacheHit ? 'local-cache' : 'network'),
         fetchedAt: data.fetchedAt || null,
+        isPartial: Boolean(data.isPartial),
         isIncompleteTree: Boolean(data.isIncompleteTree),
+        sectionErrors: {
+          contentsError: data.contentsError?.message || null,
+          readmeError: data.readmeError?.message || null,
+          treeError: data.treeError?.message || (data.treeTruncated ? 'Git tree truncated by GitHub' : null),
+          languagesError: data.languagesError?.message || null,
+          manifestError: data.manifestError?.message || data.manifestSkippedReason || null,
+          envError: data.envError?.message || data.envSkippedReason || null,
+        },
         liveIssuesConfirmed: Boolean(!data.isDemo && !data.isStaleCache && !data.isCacheHit),
       },
       metadata: data.metadata,
@@ -581,11 +615,20 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
           isPartial: true,
           isCacheHit: true,
           isStaleCache: true,
+          wasRefreshed: false,
+          revalidated: false,
+          cacheSource: 'stale-fallback',
           fetchedAt: metaRes.staleFallback.timestamp || null,
         };
         cachedAnalysis.beginnerScore = computeBeginnerFriendlinessScore(cachedAnalysis);
       } else if (cachedAnalysis) {
-        cachedAnalysis = { ...cachedAnalysis, isStaleCache: true };
+        cachedAnalysis = {
+          ...cachedAnalysis,
+          isStaleCache: true,
+          wasRefreshed: false,
+          revalidated: false,
+          cacheSource: cachedAnalysis.cacheSource || 'stale-fallback',
+        };
         cachedAnalysis.beginnerScore = computeBeginnerFriendlinessScore(cachedAnalysis);
       }
     }
@@ -616,6 +659,8 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
 
   const defaultBranch = metadata.default_branch || 'main';
   const isCacheHit = Boolean(metaRes.isCacheHit);
+  const revalidated = Boolean(metaRes.revalidated);
+  const cacheSource = metaRes.cacheSource || (isCacheHit ? 'memory-lru' : 'network');
   const fetchedAt = metaRes.fetchedAt || Date.now();
 
   onProgress?.({
@@ -628,6 +673,7 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
   let readmeText = null;
   let readmeError = null;
   let languages = {};
+  let languagesError = null;
   let treeEntries = [];
   let treeTruncated = false;
   let treeError = null;
@@ -673,6 +719,10 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
 
     if (languagesSettled.status === 'fulfilled' && languagesSettled.value.ok) {
       languages = languagesSettled.value.data || {};
+    } else if (languagesSettled.status === 'fulfilled' && !languagesSettled.value.ok) {
+      languagesError = languagesSettled.value.error || { kind: 'unknown', message: 'Could not load repository languages.' };
+    } else if (languagesSettled.status === 'rejected') {
+      languagesError = { kind: 'unknown', message: 'Could not load repository languages.' };
     }
 
     let needRootContentsFallback = false;
@@ -735,13 +785,21 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
   // 4. Inspect package.json (or primary secondary manifest) when present and quota permits
   let packageJsonContent = null;
   let extraManifests = {};
-  if (!isEmptyRepo && detection.manifests.includes('package.json') && hasQuotaHeadroom(2)) {
-    onProgress?.({ phase: 'manifest', message: 'Inspecting package.json for verified scripts...' });
-    const pkgRes = await getManifestContent(owner, repo, defaultBranch, 'package.json', fetchOpts);
-    if (pkgRes.ok && typeof pkgRes.data === 'string') {
-      packageJsonContent = pkgRes.data;
+  let manifestError = null;
+  let manifestSkippedReason = null;
+  if (!isEmptyRepo && detection.manifests.includes('package.json')) {
+    if (hasQuotaHeadroom(2)) {
+      onProgress?.({ phase: 'manifest', message: 'Inspecting package.json for verified scripts...' });
+      const pkgRes = await getManifestContent(owner, repo, defaultBranch, 'package.json', fetchOpts);
+      if (pkgRes.ok && typeof pkgRes.data === 'string') {
+        packageJsonContent = pkgRes.data;
+      } else if (!pkgRes.ok) {
+        manifestError = pkgRes.error || { kind: 'unknown', message: 'Could not fetch package.json.' };
+      }
+    } else {
+      manifestSkippedReason = 'Skipped package.json inspection to conserve low GitHub API quota.';
     }
-  } else if (!isEmptyRepo && hasQuotaHeadroom(4)) {
+  } else if (!isEmptyRepo) {
     const secondary = [
       { file: 'pyproject.toml', key: 'pyprojectToml' },
       { file: 'requirements.txt', key: 'requirementsTxt' },
@@ -749,10 +807,16 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
       { file: 'Cargo.toml', key: 'cargoToml' },
     ].find((m) => detection.manifests.includes(m.file));
     if (secondary) {
-      onProgress?.({ phase: 'manifest', message: `Inspecting ${secondary.file} manifest...` });
-      const secRes = await getManifestContent(owner, repo, defaultBranch, secondary.file, fetchOpts);
-      if (secRes.ok && typeof secRes.data === 'string') {
-        extraManifests[secondary.key] = secRes.data;
+      if (hasQuotaHeadroom(4)) {
+        onProgress?.({ phase: 'manifest', message: `Inspecting ${secondary.file} manifest...` });
+        const secRes = await getManifestContent(owner, repo, defaultBranch, secondary.file, fetchOpts);
+        if (secRes.ok && typeof secRes.data === 'string') {
+          extraManifests[secondary.key] = secRes.data;
+        } else if (!secRes.ok) {
+          manifestError = secRes.error || { kind: 'unknown', message: `Could not fetch ${secondary.file}.` };
+        }
+      } else {
+        manifestSkippedReason = `Skipped ${secondary.file} inspection to conserve low GitHub API quota.`;
       }
     }
     if (
@@ -771,11 +835,20 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
   // 5. Scan for configuration templates (.env.example / .env.sample) when not in compare mode and quota permits
   let envData = { hasEnvFile: false, fileName: '', entries: [], secretCount: 0, totalCount: 0 };
   const envCandidate = !isEmptyRepo ? contents.find((c) => ENV_FILE_CANDIDATES.includes(c.name)) : null;
-  if (!isCompareMode && envCandidate && hasQuotaHeadroom(4)) {
-    onProgress?.({ phase: 'env', message: `Decoding configuration template (${envCandidate.name})...` });
-    const envRes = await getManifestContent(owner, repo, defaultBranch, envCandidate.name, fetchOpts);
-    if (envRes.ok && typeof envRes.data === 'string') {
-      envData = parseEnvFile(envRes.data, envCandidate.name);
+  const envCandidateName = envCandidate?.name || null;
+  let envError = null;
+  let envSkippedReason = null;
+  if (!isCompareMode && envCandidate) {
+    if (hasQuotaHeadroom(4)) {
+      onProgress?.({ phase: 'env', message: `Decoding configuration template (${envCandidate.name})...` });
+      const envRes = await getManifestContent(owner, repo, defaultBranch, envCandidate.name, fetchOpts);
+      if (envRes.ok && typeof envRes.data === 'string') {
+        envData = parseEnvFile(envRes.data, envCandidate.name);
+      } else if (!envRes.ok) {
+        envError = envRes.error || { kind: 'unknown', message: `Could not load ${envCandidate.name}.` };
+      }
+    } else {
+      envSkippedReason = `Skipped ${envCandidate.name} inspection to conserve low GitHub API quota.`;
     }
   } else if (!isEmptyRepo && !isCompareMode) {
     const referencedKeys = extractReferencedEnvKeys(packageJsonContent, readmeText);
@@ -812,11 +885,19 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
 
   // 6. Inspect primary CI workflow & entry-point source file (budget-gated, skipped in compare mode)
   let ciWorkflow = null;
-  if (!isCompareMode && !isEmptyRepo && workflowFiles.length > 0 && hasQuotaHeadroom(6)) {
-    const preferredCi = workflowFiles.find((p) => /ci|test|build/i.test(p)) || workflowFiles[0];
-    const ciRes = await getManifestContent(owner, repo, defaultBranch, preferredCi, fetchOpts);
-    if (ciRes.ok && typeof ciRes.data === 'string') {
-      ciWorkflow = { path: preferredCi, content: ciRes.data };
+  let ciError = null;
+  let ciSkippedReason = null;
+  if (!isCompareMode && !isEmptyRepo && workflowFiles.length > 0) {
+    if (hasQuotaHeadroom(6)) {
+      const preferredCi = workflowFiles.find((p) => /ci|test|build/i.test(p)) || workflowFiles[0];
+      const ciRes = await getManifestContent(owner, repo, defaultBranch, preferredCi, fetchOpts);
+      if (ciRes.ok && typeof ciRes.data === 'string') {
+        ciWorkflow = { path: preferredCi, content: ciRes.data };
+      } else if (!ciRes.ok) {
+        ciError = ciRes.error || { kind: 'unknown', message: `Could not read workflow ${preferredCi}.` };
+      }
+    } else {
+      ciSkippedReason = 'Skipped CI workflow inspection to conserve low GitHub API quota.';
     }
   }
 
@@ -879,7 +960,9 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
 
   const pulse = calculatePulse(metadata);
   const isIncompleteTree = !isEmptyRepo && Boolean(treeTruncated || treeError || contentsError);
-  const isPartial = !isEmptyRepo && Boolean(contentsError || readmeError || treeTruncated || treeError);
+  const isPartial =
+    !isEmptyRepo &&
+    Boolean(contentsError || readmeError || treeTruncated || treeError || languagesError || manifestError || envError);
 
   const beginnerScore = computeBeginnerFriendlinessScore({
     owner,
@@ -915,11 +998,19 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     isIncompleteTree,
     isEmptyRepo,
     ciWorkflowPath: ciWorkflow?.path || null,
+    ciError,
+    ciSkippedReason,
     readmeText,
     readmeError,
     detection,
     setupGuides,
     languages,
+    languagesError,
+    manifestError,
+    manifestSkippedReason,
+    envCandidateName,
+    envError,
+    envSkippedReason,
     pulse,
     explainer,
     envData,
@@ -927,6 +1018,9 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     beginnerScore,
     isPartial,
     isCacheHit,
+    revalidated,
+    wasRefreshed: Boolean(forceRefresh),
+    cacheSource,
     fetchedAt,
   };
 

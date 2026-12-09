@@ -221,6 +221,8 @@ export function parseEnvFile(rawContent, fileName = '.env.example') {
         comment: inlineComment || pendingComment,
         type,
         required: isRequired,
+        lineNumber: i + 1,
+        sourceFile: fileName,
       });
 
       pendingComment = '';

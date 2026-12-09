@@ -5,7 +5,14 @@
  */
 
 import { generateEnvLocalBoilerplate } from '../core/env-decoder.js';
-import { escapeHtml, sanitizeExternalUrl, buildGithubFileUrl } from '../core/formatters.js';
+import {
+  escapeHtml,
+  sanitizeExternalUrl,
+  buildGithubFileUrl,
+  copyTextToClipboard,
+  showButtonFeedback,
+  announceLiveStatus,
+} from '../core/formatters.js';
 
 /**
  * Render the Environment & Secrets Radar into the provided panel container.
@@ -15,8 +22,24 @@ import { escapeHtml, sanitizeExternalUrl, buildGithubFileUrl } from '../core/for
  * @param {string} params.owner
  * @param {string} params.repo
  * @param {string} [params.defaultBranch='main']
+ * @param {object|null} [params.envError=null]
+ * @param {string|null} [params.envSkippedReason=null]
+ * @param {string|null} [params.envCandidateName=null]
+ * @param {Function|null} [params.onRetryRefresh=null]
  */
-export function renderEnv(container, { envData, owner, repo, defaultBranch = 'main' }) {
+export function renderEnv(
+  container,
+  {
+    envData,
+    owner,
+    repo,
+    defaultBranch = 'main',
+    envError = null,
+    envSkippedReason = null,
+    envCandidateName = null,
+    onRetryRefresh = null,
+  }
+) {
   container.innerHTML = '';
 
   const {
@@ -101,15 +124,14 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
   genBtn.disabled = entries.length === 0;
 
   genBtn.addEventListener('click', async () => {
-    try {
-      const boilerplate = generateEnvLocalBoilerplate(entries, `${owner}/${repo}`);
-      await navigator.clipboard.writeText(boilerplate);
-      genBtn.innerHTML = '✓ .env.local COPIED!';
-      setTimeout(() => {
-        genBtn.innerHTML = '⚡ GENERATE .env.local';
-      }, 2500);
-    } catch {
-      genBtn.innerHTML = 'COPY_FAILED';
+    const boilerplate = generateEnvLocalBoilerplate(entries, `${owner}/${repo}`);
+    const ok = await copyTextToClipboard(boilerplate);
+    if (ok) {
+      showButtonFeedback(genBtn, '✓ .env.local COPIED!', { feedbackHtml: '✓ .env.local COPIED!', resetHtml: '⚡ GENERATE .env.local', timeoutMs: 2500 });
+      announceLiveStatus('Copied .env.local template to clipboard.');
+    } else {
+      showButtonFeedback(genBtn, 'COPY_FAILED', { resetHtml: '⚡ GENERATE .env.local', isError: true, timeoutMs: 2500 });
+      announceLiveStatus('Could not copy .env.local template to clipboard.');
     }
   });
   actionButtons.appendChild(genBtn);
@@ -124,15 +146,14 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
   copyKeysBtn.disabled = entries.length === 0;
 
   copyKeysBtn.addEventListener('click', async () => {
-    try {
-      const keysText = entries.map((e) => e.key).join('\n');
-      await navigator.clipboard.writeText(keysText);
-      copyKeysBtn.textContent = '[KEYS_COPIED ✓]';
-      setTimeout(() => {
-        copyKeysBtn.textContent = '[COPY_KEY_LIST]';
-      }, 2000);
-    } catch {
-      copyKeysBtn.textContent = '[COPY_FAILED]';
+    const keysText = entries.map((e) => e.key).join('\n');
+    const ok = await copyTextToClipboard(keysText);
+    if (ok) {
+      showButtonFeedback(copyKeysBtn, '[KEYS_COPIED ✓]', { resetText: '[COPY_KEY_LIST]' });
+      announceLiveStatus('Copied environment variable keys to clipboard.');
+    } else {
+      showButtonFeedback(copyKeysBtn, '[COPY_FAILED]', { resetText: '[COPY_KEY_LIST]', isError: true });
+      announceLiveStatus('Could not copy environment variable keys to clipboard.');
     }
   });
   actionButtons.appendChild(copyKeysBtn);
@@ -153,6 +174,7 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
           <th>VARIABLE_KEY</th>
           <th>TYPE_CLASSIFICATION</th>
           <th>SAMPLE_DEFAULT</th>
+          <th>SOURCE</th>
           <th>NOTES & PURPOSE</th>
           <th style="text-align: right;">QUICK_COPY</th>
         </tr>
@@ -167,6 +189,26 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
               ? escapeHtml(entry.value)
               : '<span class="text-muted">&lt;unset&gt;</span>';
 
+            let sourceCellHtml = '<span class="text-muted">Unknown</span>';
+            if (hasEnvFile) {
+              const srcFile = entry.sourceFile || fileName;
+              const baseUrl = owner && repo && srcFile ? buildGithubFileUrl(owner, repo, defaultBranch, srcFile) : '';
+              const lineAnchor = entry.lineNumber ? `#L${entry.lineNumber}` : '';
+              const labelText = entry.lineNumber ? `${srcFile}#L${entry.lineNumber}` : srcFile;
+              sourceCellHtml = baseUrl
+                ? `<a href="${escapeHtml(sanitizeExternalUrl(`${baseUrl}${lineAnchor}`))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(labelText)}</code> ↗</a>`
+                : `<code>${escapeHtml(labelText)}</code>`;
+            } else if (Array.isArray(entry.sources) && entry.sources.length > 0) {
+              sourceCellHtml = entry.sources
+                .map((src) => {
+                  const url = owner && repo ? buildGithubFileUrl(owner, repo, defaultBranch, src) : '';
+                  return url
+                    ? `<a href="${escapeHtml(sanitizeExternalUrl(url))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(src)}</code> ↗</a>`
+                    : `<code>${escapeHtml(src)}</code>`;
+                })
+                .join(' ');
+            }
+
             return `
               <tr>
                 <td class="env-key-cell">
@@ -177,6 +219,9 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
                 </td>
                 <td class="env-val-cell">
                   <code>${displayVal}</code>
+                </td>
+                <td class="env-source-cell">
+                  ${sourceCellHtml}
                 </td>
                 <td class="env-notes-cell">
                   ${escapeHtml(entry.comment || (isSecret ? 'Required authentication secret' : 'Configuration parameter'))}
@@ -199,20 +244,48 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
         const idx = parseInt(btn.getAttribute('data-index'), 10);
         const item = entries[idx];
         if (!item) return;
-        try {
-          await navigator.clipboard.writeText(`${item.key}=${item.value || ''}`);
-          btn.textContent = 'COPIED';
-          setTimeout(() => {
-            btn.textContent = 'COPY';
-          }, 1500);
-        } catch {
-          btn.textContent = 'ERR';
+        const ok = await copyTextToClipboard(`${item.key}=${item.value || ''}`);
+        if (ok) {
+          showButtonFeedback(btn, 'COPIED', { resetText: 'COPY', timeoutMs: 1500 });
+        } else {
+          showButtonFeedback(btn, 'ERR', { resetText: 'COPY', isError: true, timeoutMs: 1500 });
         }
       });
     });
 
     tableWrapper.appendChild(table);
     envConsole.appendChild(tableWrapper);
+  } else if (envCandidateName && (envError || envSkippedReason)) {
+    const candidateUrl = owner && repo ? buildGithubFileUrl(owner, repo, defaultBranch, envCandidateName) : '';
+    const emptyState = document.createElement('div');
+    emptyState.className = 'env-empty-state';
+    emptyState.innerHTML = `
+      <div class="env-empty-icon">⚠</div>
+      <div class="env-empty-title">CONFIGURATION_TEMPLATE_UNAVAILABLE</div>
+      <p class="env-empty-desc">
+        Found ${
+          candidateUrl
+            ? `<a href="${escapeHtml(sanitizeExternalUrl(candidateUrl))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(envCandidateName)}</code> ↗</a>`
+            : `<code>${escapeHtml(envCandidateName)}</code>`
+        } in the repository root, but could not load its contents: ${escapeHtml(
+          envSkippedReason || envError?.message || 'Request did not complete.'
+        )}
+      </p>
+      ${
+        typeof onRetryRefresh === 'function'
+          ? '<div style="margin-top:0.75rem;"><button type="button" class="btn btn-secondary btn-sm" id="btn-retry-env">Retry Full Analysis</button></div>'
+          : ''
+      }
+    `;
+    const retryBtn = emptyState.querySelector('#btn-retry-env');
+    if (retryBtn && typeof onRetryRefresh === 'function') {
+      retryBtn.addEventListener('click', () => {
+        retryBtn.disabled = true;
+        retryBtn.textContent = 'Retrying...';
+        onRetryRefresh();
+      });
+    }
+    envConsole.appendChild(emptyState);
   } else {
     // Clean Technical Empty State
     const emptyState = document.createElement('div');
@@ -233,6 +306,17 @@ export function renderEnv(container, { envData, owner, repo, defaultBranch = 'ma
     `;
     envConsole.appendChild(emptyState);
   }
+
+  const methodDisclosure = document.createElement('details');
+  methodDisclosure.className = 'how-determined-disclosure';
+  methodDisclosure.innerHTML = `
+    <summary>How environment variables were determined</summary>
+    <div class="how-determined-body">
+      <p><strong>Directly observed / Parsed:</strong> When a root template such as <code>.env.example</code> or <code>.env.sample</code> is fetched, key names, line numbers, and sample placeholders are parsed line by line.</p>
+      <p><strong>Inferred:</strong> When no root template file is present, Repology scans scripts in <code>package.json</code> and commands/code blocks in the README for variable references. Secret/type classifications are heuristic from variable names only.</p>
+    </div>
+  `;
+  envConsole.appendChild(methodDisclosure);
 
   container.appendChild(envConsole);
 }

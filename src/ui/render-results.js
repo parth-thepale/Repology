@@ -13,6 +13,11 @@ import {
   sanitizeExternalUrl,
   encodePathSegments,
   safeCssColor,
+  buildGithubFileUrl,
+  copyTextToClipboard,
+  showButtonFeedback,
+  triggerBlobDownload,
+  announceLiveStatus,
 } from '../core/formatters.js';
 import { formatResetCountdown, formatResetTime, sessionRateLimit } from '../services/github-api.js';
 import { generateMarkdownReport, generateJsonReport } from '../services/repository-service.js';
@@ -81,6 +86,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     detection,
     setupGuides,
     languages = {},
+    languagesError = null,
+    manifestError = null,
+    manifestSkippedReason = null,
+    envCandidateName = null,
+    envError = null,
+    envSkippedReason = null,
+    ciError = null,
+    ciSkippedReason = null,
     pulse,
     explainer = data.explainer ||
       explainRepository({
@@ -96,6 +109,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       }),
     isPartial,
     isCacheHit,
+    revalidated = false,
+    wasRefreshed = false,
+    cacheSource = null,
     isStaleCache = false,
     fetchedAt = null,
     cachedIssues = null,
@@ -268,11 +284,30 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     resultsConsole.appendChild(treeAlert);
   }
 
-  if (isPartial && readmeError) {
-    renderPartialAlert(
-      resultsConsole,
-      `[PARTIAL_TELEMETRY] README_BUFFER could not be loaded (${readmeError.message || 'unavailable'}). Showing available data.`
-    );
+  if (isPartial) {
+    const failedParts = [];
+    if (readmeError) {
+      failedParts.push(`README_BUFFER (${readmeError.message || 'unavailable'})`);
+    }
+    if (languagesError) {
+      failedParts.push(`Languages breakdown (${languagesError.message || 'unavailable'})`);
+    }
+    if (manifestError) {
+      failedParts.push(`Package manifest (${manifestError.message || 'unavailable'})`);
+    }
+    if (envError) {
+      failedParts.push(`Environment template (${envError.message || 'unavailable'})`);
+    }
+    if (ciError) {
+      failedParts.push(`CI workflow (${ciError.message || 'unavailable'})`);
+    }
+    if (failedParts.length > 0) {
+      renderPartialAlert(
+        resultsConsole,
+        `[PARTIAL_TELEMETRY] ${failedParts.join('; ')} could not be loaded. Showing available data.`,
+        typeof onRetryRefresh === 'function' ? onRetryRefresh : null
+      );
+    }
   }
 
   // 2. Flight-Deck Header
@@ -288,7 +323,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   const breadcrumbs = document.createElement('div');
   breadcrumbs.className = 'coords-breadcrumbs';
   breadcrumbs.innerHTML = `
-    <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>ACTIVE</span>
+    <span class="badge-tag badge-tag-nominal">ACTIVE</span>
     ${
       isCachedNonDemo
         ? `<span class="badge-tag ${isStaleCache || staleError ? 'badge-tag-warning' : 'badge-tag-info'}">[${
@@ -312,6 +347,41 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     coordsGroup.appendChild(desc);
   }
 
+  const freshnessBar = document.createElement('div');
+  freshnessBar.className = 'freshness-status-bar';
+  const freshnessStateLabel = isDemo
+    ? 'Static offline demo snapshot (sample data)'
+    : isStaleCache || staleError
+      ? 'Stale cache fallback — refresh failed'
+      : revalidated
+        ? 'Cached snapshot (HTTP 304 revalidated)'
+        : isCacheHit
+          ? `Cached response (${cacheSource || 'local cache'})`
+          : wasRefreshed
+            ? 'Live GitHub REST API (Refreshed)'
+            : 'Live GitHub REST API (Fresh fetch)';
+  freshnessBar.innerHTML = `
+    <span><strong>Source:</strong> ${escapeHtml(freshnessStateLabel)}</span>
+    <span aria-hidden="true">·</span>
+    <span><strong>Fetched:</strong> <span class="mono-val">${escapeHtml(isDemo ? 'Static fixture' : formatTimestamp(fetchedAt))}</span></span>
+    ${
+      typeof onRetryRefresh === 'function' && !isDemo
+        ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-analysis" aria-label="Refresh analysis from GitHub API">Refresh ↻</button>'
+        : ''
+    }
+  `;
+  const refreshAnalysisBtn = freshnessBar.querySelector('#btn-refresh-analysis');
+  if (refreshAnalysisBtn && typeof onRetryRefresh === 'function') {
+    refreshAnalysisBtn.addEventListener('click', () => {
+      refreshAnalysisBtn.disabled = true;
+      refreshAnalysisBtn.setAttribute('aria-busy', 'true');
+      refreshAnalysisBtn.textContent = 'Refreshing...';
+      announceLiveStatus(`Refreshing analysis for ${owner}/${repo} from GitHub API.`);
+      onRetryRefresh();
+    });
+  }
+  coordsGroup.appendChild(freshnessBar);
+
   deckTop.appendChild(coordsGroup);
 
   // Deck Action Buttons & Export Triggers
@@ -326,15 +396,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   copyMdBtn.textContent = 'Copy Markdown';
   copyMdBtn.title = 'Copy markdown summary for PRs or documentation';
   copyMdBtn.addEventListener('click', async () => {
-    try {
-      const md = generateMarkdownReport(data);
-      await navigator.clipboard.writeText(md);
-      copyMdBtn.textContent = 'Copied ✓';
-      setTimeout(() => {
-        copyMdBtn.textContent = 'Copy Markdown';
-      }, 2000);
-    } catch {
-      copyMdBtn.textContent = 'Copy Failed';
+    const md = generateMarkdownReport(data);
+    const ok = await copyTextToClipboard(md);
+    if (ok) {
+      showButtonFeedback(copyMdBtn, 'Copied ✓', { resetText: 'Copy Markdown' });
+      announceLiveStatus('Copied repository Markdown summary to clipboard.');
+    } else {
+      showButtonFeedback(copyMdBtn, 'Copy Failed', { resetText: 'Copy Markdown', isError: true });
+      announceLiveStatus('Could not copy Markdown summary to clipboard.');
     }
   });
 
@@ -347,15 +416,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   exportJsonBtn.title = 'Download structured JSON summary';
   exportJsonBtn.addEventListener('click', () => {
     const jsonStr = generateJsonReport(data);
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `repology-${owner}-${repo}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const ok = triggerBlobDownload(jsonStr, `repology-${owner}-${repo}.json`, 'application/json');
+    if (ok) {
+      showButtonFeedback(exportJsonBtn, 'Exported ✓', { resetText: 'Export JSON' });
+      announceLiveStatus(`Exported JSON report repology-${owner}-${repo}.json.`);
+    } else {
+      showButtonFeedback(exportJsonBtn, 'Export Failed', { resetText: 'Export JSON', isError: true });
+      announceLiveStatus('Failed to export JSON report.');
+    }
   });
 
   // Share link trigger
@@ -366,15 +434,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   shareBtn.textContent = 'Share Link';
   shareBtn.title = 'Copy direct shareable URL for this repository';
   shareBtn.addEventListener('click', async () => {
-    try {
-      const shareUrl = `${window.location.origin}/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-      await navigator.clipboard.writeText(shareUrl);
-      shareBtn.textContent = 'Link Copied ✓';
-      setTimeout(() => {
-        shareBtn.textContent = 'Share Link';
-      }, 2000);
-    } catch {
-      shareBtn.textContent = 'Copy Failed';
+    const shareUrl = `${window.location.origin}/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
+      showButtonFeedback(shareBtn, 'Link Copied ✓', { resetText: 'Share Link' });
+      announceLiveStatus('Copied shareable repository URL to clipboard.');
+    } else {
+      showButtonFeedback(shareBtn, 'Copy Failed', { resetText: 'Share Link', isError: true });
+      announceLiveStatus('Could not copy shareable URL.');
     }
   });
 
@@ -406,15 +473,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   exportHtmlBtn.title = 'Download self-contained offline HTML report';
   exportHtmlBtn.addEventListener('click', () => {
     const htmlStr = generateHtmlDossier(data);
-    const blob = new Blob([htmlStr], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `repology-dossier-${owner}-${repo}.html`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const ok = triggerBlobDownload(htmlStr, `repology-dossier-${owner}-${repo}.html`, 'text/html;charset=utf-8');
+    if (ok) {
+      showButtonFeedback(exportHtmlBtn, 'Downloaded ✓', { resetText: 'HTML Report' });
+      announceLiveStatus(`Downloaded HTML report repology-dossier-${owner}-${repo}.html.`);
+    } else {
+      showButtonFeedback(exportHtmlBtn, 'Export Failed', { resetText: 'HTML Report', isError: true });
+      announceLiveStatus('Failed to download HTML report.');
+    }
   });
 
   // README Badge Snippet Button
@@ -426,14 +492,13 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   badgeBtn.title = 'Copy static Markdown badge linking to this repository on Repology';
   badgeBtn.addEventListener('click', async () => {
     const badgeSnippet = `[![Explore on Repology](https://img.shields.io/badge/Repology-Open_Repository_Explorer-000000?style=flat-square)](https://repology.vercel.app/?target=${encodeURIComponent(owner)}/${encodeURIComponent(repo)})`;
-    try {
-      await navigator.clipboard.writeText(badgeSnippet);
-      badgeBtn.textContent = 'Badge Copied ✓';
-      setTimeout(() => {
-        badgeBtn.textContent = 'README Badge';
-      }, 2000);
-    } catch {
-      badgeBtn.textContent = 'Copy Failed';
+    const ok = await copyTextToClipboard(badgeSnippet);
+    if (ok) {
+      showButtonFeedback(badgeBtn, 'Badge Copied ✓', { resetText: 'README Badge' });
+      announceLiveStatus('Copied README Markdown badge snippet to clipboard.');
+    } else {
+      showButtonFeedback(badgeBtn, 'Copy Failed', { resetText: 'README Badge', isError: true });
+      announceLiveStatus('Could not copy README Markdown badge snippet.');
     }
   });
 
@@ -549,14 +614,13 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   });
 
   copyCloneBtn?.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(cloneCommands[activeProto]);
-      copyCloneBtn.textContent = 'Copied ✓';
-      setTimeout(() => {
-        copyCloneBtn.textContent = 'Copy';
-      }, 2000);
-    } catch {
-      copyCloneBtn.textContent = 'Failed';
+    const ok = await copyTextToClipboard(cloneCommands[activeProto]);
+    if (ok) {
+      showButtonFeedback(copyCloneBtn, 'Copied ✓', { resetText: 'Copy' });
+      announceLiveStatus(`Copied ${activeProto.toUpperCase()} clone command to clipboard.`);
+    } else {
+      showButtonFeedback(copyCloneBtn, 'Failed', { resetText: 'Copy', isError: true });
+      announceLiveStatus('Failed to copy clone command.');
     }
   });
 
@@ -669,7 +733,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       <span class="badge-tag">${escapeHtml(explainer.projectType?.label || 'Repository')}</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">Shortcuts: 1–8</span>
+      <span class="badge-tag">${escapeHtml(defaultBranch)}</span>
     </div>
   `;
   overviewPanel.appendChild(ovHeader);
@@ -719,9 +783,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   headlineRow.innerHTML = `
     <div class="explainer-title-group">
       <span class="explainer-section-label">SYSTEM_MISSION // PLAIN_ENGLISH_EXPLANATION</span>
-      <span class="badge-tag ${overviewBadgeClass}">
-        <span class="badge-led"></span>${overviewBadgeText}
-      </span>
+      <span class="badge-tag ${overviewBadgeClass}">${overviewBadgeText}</span>
       ${
         overviewProvUrl && prov.overview?.label
           ? `<a href="${escapeHtml(overviewProvUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link">Source: ${escapeHtml(prov.overview.label)} ↗</a>`
@@ -830,7 +892,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
         <div class="roadmap-step-eyebrow">
           <span>STEP 01 // UNDERSTAND THE PROJECT</span>
           <span class="badge-tag ${explainer.entryPoint?.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${
-            explainer.entryPoint?.provenance === 'parsed' ? 'PARSED: package.json' : 'INFERRED'
+            explainer.entryPoint?.provenance === 'parsed'
+              ? `PARSED: ${escapeHtml(explainer.entryPoint.sourcePath || detection?.manifests?.[0] || 'manifest')}`
+              : 'INFERRED'
           }]</span>
         </div>
         <p class="roadmap-step-desc">
@@ -932,11 +996,19 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   renderOverviewBeginnerScore(currentBeginnerScore);
   overviewPanel.appendChild(overviewScoreSlot);
 
+  const activateTabFromOverview = (tabId) => {
+    const targetTab = switchboard.querySelector(`#${tabId}`);
+    if (targetTab) {
+      targetTab.click();
+      targetTab.focus();
+    }
+  };
+
   roadmapSection.querySelector('#roadmap-btn-arch')?.addEventListener('click', () => {
-    switchboard.querySelector('#tab-architecture')?.click();
+    activateTabFromOverview('tab-architecture');
   });
   roadmapSection.querySelector('#roadmap-btn-setup')?.addEventListener('click', () => {
-    switchboard.querySelector('#tab-setup')?.click();
+    activateTabFromOverview('tab-setup');
   });
   roadmapSection.querySelector('#roadmap-btn-scan-issues')?.addEventListener('click', () => {
     const statusBox = roadmapSection.querySelector('#roadmap-step3-status');
@@ -1004,20 +1076,21 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     }
   `;
   runCommandsBlock.querySelector('#overview-btn-all-setup')?.addEventListener('click', () => {
-    switchboard.querySelector('#tab-setup')?.click();
+    activateTabFromOverview('tab-setup');
   });
   runCommandsBlock.querySelectorAll('.run-command-copy-btn').forEach((copyBtn) => {
     copyBtn.addEventListener('click', async () => {
       const cmd = copyBtn.getAttribute('data-copy-cmd') || '';
       if (!cmd) return;
-      try {
-        await navigator.clipboard?.writeText(cmd);
-        const orig = copyBtn.textContent;
-        copyBtn.textContent = '[COPIED]';
-        setTimeout(() => {
-          copyBtn.textContent = orig;
-        }, 1400);
-      } catch (_) {}
+      const orig = copyBtn.textContent;
+      const ok = await copyTextToClipboard(cmd);
+      if (ok) {
+        showButtonFeedback(copyBtn, '[COPIED]', { resetText: orig, timeoutMs: 1400 });
+        announceLiveStatus(`Copied command: ${cmd}`);
+      } else {
+        showButtonFeedback(copyBtn, '[FAILED]', { resetText: orig, isError: true, timeoutMs: 1400 });
+        announceLiveStatus('Failed to copy command to clipboard.');
+      }
     });
   });
   overviewPanel.appendChild(runCommandsBlock);
@@ -1187,9 +1260,20 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     (explainer.runtimeDeps && explainer.runtimeDeps.length > 0) ||
     (explainer.devToolchain && explainer.devToolchain.length > 0)
   ) {
+    const manifestName = depData?.manifestType || detection?.manifests?.[0] || 'package.json';
+    const manifestHref = owner && repo && manifestName ? buildGithubFileUrl(owner, repo, defaultBranch, manifestName) : '';
     const depsBlock = document.createElement('div');
     depsBlock.className = 'deps-strip-block';
-    let depsHtml = '';
+    let depsHtml = `
+      <div class="anatomy-block-title" style="margin-bottom:0.5rem;">
+        <span>DETECTED_DEPENDENCIES // ${
+          manifestHref
+            ? `<a href="${escapeHtml(sanitizeExternalUrl(manifestHref))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(manifestName)}</code> ↗</a>`
+            : `<code>${escapeHtml(manifestName)}</code>`
+        }</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-all-deps">FULL_DEPENDENCY_AUDIT →</button>
+      </div>
+    `;
     if (explainer.runtimeDeps && explainer.runtimeDeps.length > 0) {
       depsHtml += `
         <div class="deps-group">
@@ -1211,6 +1295,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       `;
     }
     depsBlock.innerHTML = depsHtml;
+    depsBlock.querySelector('#overview-btn-all-deps')?.addEventListener('click', () => {
+      activateTabFromOverview('tab-deps');
+    });
     overviewPanel.appendChild(depsBlock);
   }
 
@@ -1403,7 +1490,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   // Shortcut navigation (immediate, synchronous binding)
   const wireShortcut = (btnId, tabId) => {
     triggersBlock.querySelector(`#${btnId}`)?.addEventListener('click', () => {
-      switchboard.querySelector(`#${tabId}`)?.click();
+      activateTabFromOverview(tabId);
     });
   };
   wireShortcut('shortcut-architecture', 'tab-architecture');
@@ -1427,6 +1514,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     repo,
     defaultBranch,
     treeError,
+    onRetryRefresh,
   });
   panelsContainer.appendChild(architecturePanel);
   panels['architecture'] = architecturePanel;
@@ -1442,6 +1530,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     guides: setupGuides,
     owner,
     repo,
+    manifestError,
+    manifestSkippedReason,
+    onRetryRefresh,
   });
   panelsContainer.appendChild(setupPanel);
   panels['setup'] = setupPanel;
@@ -1458,6 +1549,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     owner,
     repo,
     defaultBranch,
+    detection,
+    manifestError,
+    manifestSkippedReason,
+    onRetryRefresh,
   });
   panelsContainer.appendChild(depsPanel);
   panels['deps'] = depsPanel;
@@ -1474,6 +1569,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     owner,
     repo,
     defaultBranch,
+    envError,
+    envSkippedReason,
+    envCandidateName,
+    onRetryRefresh,
   });
   panelsContainer.appendChild(envPanel);
   panels['env'] = envPanel;
@@ -1563,7 +1662,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
           .slice(0, 3)
           .map((item) => {
             const safeUrl = escapeHtml(sanitizeExternalUrl(item.html_url, `${ghRepoBase}/issues`));
-            return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="roadmap-issue-chip">#${escapeHtml(item.number)} ${escapeHtml(item.title)} ↗</a>`;
+            const stateSuffix = item.state ? `[${String(item.state).toUpperCase()}] ` : '';
+            const updatedSuffix = item.updated_at ? ` · Updated ${formatDate(item.updated_at)}` : '';
+            return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="roadmap-issue-chip">${escapeHtml(stateSuffix)}#${escapeHtml(item.number)} ${escapeHtml(item.title)}${escapeHtml(updatedSuffix)} ↗</a>`;
           })
           .join('');
       } else {
@@ -1597,6 +1698,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
           repo,
           defaultBranch,
           error: readmeError,
+          onRetryRefresh,
         });
       })
       .catch(() => {

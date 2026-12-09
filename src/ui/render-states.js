@@ -134,12 +134,19 @@ export function renderErrorState(
       ? 'Your session PAT was rejected by GitHub. Clear or replace it in the quota dialog before retrying.'
       : 'GitHub denied access to this resource. Verify repository visibility or token permissions.';
   } else if (error.kind === 'network') {
-    codeBadge = error.isTimeout ? 'NET_REQUEST_TIMEOUT' : 'NET_CONNECTION_FAILURE';
-    headlineText = error.isTimeout ? 'GITHUB API REQUEST TIMED OUT' : 'NETWORK CONNECTION FAILURE';
+    const isOffline = Boolean(error.isOffline) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    codeBadge = error.isTimeout ? 'NET_REQUEST_TIMEOUT' : isOffline ? 'NET_OFFLINE' : 'NET_CONNECTION_FAILURE';
+    headlineText = error.isTimeout
+      ? 'GITHUB API REQUEST TIMED OUT'
+      : isOffline
+        ? 'OFFLINE MODE DETECTED'
+        : 'NETWORK CONNECTION FAILURE';
     showDemoFallback = Boolean(onLoadDemo);
     nextStepGuidance = error.isTimeout
       ? 'The request to api.github.com timed out before GitHub finished responding. Check connectivity and retry, or inspect cached/demo data.'
-      : 'Unable to reach api.github.com. Check your internet connection, proxy, or firewall settings and retry, or preview a preserved/demo snapshot.';
+      : isOffline
+        ? 'Your browser reports an offline network state. Reconnect to reach GitHub, open a cached analysis below, or inspect the offline demo snapshot.'
+        : 'Unable to reach api.github.com. Check your internet connection, proxy, or firewall settings and retry, or preview a preserved/demo snapshot.';
   } else if (error.kind === 'server') {
     codeBadge = `${error.status || 503}_GITHUB_API_UNAVAILABLE`;
     headlineText = 'GITHUB API TEMPORARILY UNAVAILABLE';
@@ -332,8 +339,9 @@ export function renderLoadingSkeleton(container, statusMessage = 'STREAMING_GITH
 /**
  * @param {HTMLElement} container
  * @param {string} message
+ * @param {(() => void) | null} [onRetry=null]
  */
-export function renderPartialAlert(container, message) {
+export function renderPartialAlert(container, message, onRetry = null) {
   const alert = document.createElement('div');
   alert.className = 'partial-telemetry-banner';
   alert.setAttribute('role', 'status');
@@ -341,5 +349,20 @@ export function renderPartialAlert(container, message) {
     <span class="badge-tag badge-tag-warning">[ALERT]</span>
     <span>${escapeHtml(message)}</span>
   `;
+  if (typeof onRetry === 'function') {
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn-secondary btn-sm';
+    retryBtn.id = 'btn-partial-retry-refresh';
+    retryBtn.textContent = 'Retry Refresh';
+    retryBtn.style.marginLeft = 'auto';
+    retryBtn.addEventListener('click', () => {
+      retryBtn.disabled = true;
+      retryBtn.setAttribute('aria-busy', 'true');
+      retryBtn.textContent = 'Retrying...';
+      onRetry();
+    });
+    alert.appendChild(retryBtn);
+  }
   container.prepend(alert);
 }

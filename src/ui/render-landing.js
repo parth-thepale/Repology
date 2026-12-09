@@ -139,6 +139,28 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   pasteBtn.setAttribute('aria-label', 'Paste GitHub repository URL from clipboard');
   pasteBtn.title = 'Paste a repository URL from clipboard';
 
+  let isSubmitting = false;
+  async function runSubmit(target) {
+    if (isSubmitting) return;
+    isSubmitting = true;
+    const prevText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.setAttribute('aria-busy', 'true');
+    submitBtn.textContent = 'Analyzing...';
+    exampleBtn.disabled = true;
+    try {
+      await Promise.resolve(onSubmit(target));
+    } finally {
+      isSubmitting = false;
+      if (submitBtn.isConnected) {
+        submitBtn.disabled = false;
+        submitBtn.removeAttribute('aria-busy');
+        submitBtn.textContent = prevText;
+        exampleBtn.disabled = false;
+      }
+    }
+  }
+
   const exampleBtn = document.createElement('button');
   exampleBtn.type = 'button';
   exampleBtn.id = 'btn-example-repo';
@@ -149,7 +171,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
     input.value = 'vitejs/vite';
     clearBtn.style.display = 'inline-flex';
     errorEl.textContent = '';
-    onSubmit('vitejs/vite');
+    runSubmit('vitejs/vite');
   });
 
   actionsWrap.appendChild(submitBtn);
@@ -225,7 +247,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
       chip.addEventListener('click', () => {
         input.value = r;
         errorEl.textContent = '';
-        onSubmit(r);
+        runSubmit(r);
       });
       recentRow.appendChild(chip);
     });
@@ -246,7 +268,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
       return;
     }
     errorEl.textContent = '';
-    onSubmit(val);
+    runSubmit(val);
   });
 
   input.addEventListener('input', () => {

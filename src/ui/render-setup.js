@@ -4,7 +4,13 @@
  * terminal command bars with gutter numbers, and one-click copy triggers.
  */
 
-import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
+import {
+  escapeHtml,
+  sanitizeExternalUrl,
+  copyTextToClipboard,
+  showButtonFeedback,
+  announceLiveStatus,
+} from '../core/formatters.js';
 
 /**
  * @param {HTMLElement} container
@@ -12,8 +18,14 @@ import { escapeHtml, sanitizeExternalUrl } from '../core/formatters.js';
  * @param {import('../core/setup-guides.js').SetupGuideCard[]} params.guides
  * @param {string} params.owner
  * @param {string} params.repo
+ * @param {object|null} [params.manifestError=null]
+ * @param {string|null} [params.manifestSkippedReason=null]
+ * @param {Function|null} [params.onRetryRefresh=null]
  */
-export function renderSetup(container, { guides = [], owner, repo }) {
+export function renderSetup(
+  container,
+  { guides = [], owner, repo, manifestError = null, manifestSkippedReason = null, onRetryRefresh = null }
+) {
   container.innerHTML = '';
 
   const panel = document.createElement('div');
@@ -48,6 +60,26 @@ export function renderSetup(container, { guides = [], owner, repo }) {
     </span>
   `;
   panel.appendChild(safetyStrip);
+
+  if (manifestError || manifestSkippedReason) {
+    const partialNotice = document.createElement('div');
+    partialNotice.className = 'partial-banner';
+    partialNotice.style.marginBottom = '1rem';
+    partialNotice.innerHTML = `
+      <span aria-hidden="true">⚠</span>
+      <span>Manifest contents were unavailable (${escapeHtml(manifestSkippedReason || manifestError?.message || 'request failed')}); commands below rely on detected root filenames, CI workflows, or README sections where available.</span>
+      ${typeof onRetryRefresh === 'function' ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-retry-setup" style="margin-left:auto;">Retry Refresh</button>' : ''}
+    `;
+    const retrySetupBtn = partialNotice.querySelector('#btn-retry-setup');
+    if (retrySetupBtn && typeof onRetryRefresh === 'function') {
+      retrySetupBtn.addEventListener('click', () => {
+        retrySetupBtn.disabled = true;
+        retrySetupBtn.textContent = 'Retrying...';
+        onRetryRefresh();
+      });
+    }
+    panel.appendChild(partialNotice);
+  }
 
   // Cards Stack
   const stack = document.createElement('div');
@@ -99,7 +131,7 @@ export function renderSetup(container, { guides = [], owner, repo }) {
         : 'badge-tag-warning';
 
     confTag.className = `badge-tag ${confClass}`;
-    confTag.innerHTML = `<span class="badge-led"></span>[${escapeHtml(guide.confidence.toUpperCase().replace(/\s+/g, '_'))}]`;
+    confTag.textContent = `[${guide.confidence.toUpperCase().replace(/\s+/g, '_')}]`;
     badgeWrap.appendChild(confTag);
 
     blockHeader.appendChild(badgeWrap);
@@ -124,19 +156,19 @@ export function renderSetup(container, { guides = [], owner, repo }) {
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'btn btn-secondary btn-sm';
-      copyBtn.innerHTML = '[COPY_CMD]';
+      copyBtn.textContent = '[COPY_CMD]';
 
       copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(guide.command);
-          copyBtn.innerHTML = '<span style="color: #10B981;">[COPIED_OK ✓]</span>';
-          copyBtn.classList.add('btn-success');
-          setTimeout(() => {
-            copyBtn.innerHTML = '[COPY_CMD]';
-            copyBtn.classList.remove('btn-success');
-          }, 2000);
-        } catch {
-          copyBtn.textContent = '[COPY_FAILED]';
+        const ok = await copyTextToClipboard(guide.command);
+        if (ok) {
+          showButtonFeedback(copyBtn, '[COPIED_OK ✓]', {
+            feedbackHtml: '<span style="color: #10B981;">[COPIED_OK ✓]</span>',
+            resetText: '[COPY_CMD]',
+          });
+          announceLiveStatus(`Copied ${guide.title} command to clipboard.`);
+        } else {
+          showButtonFeedback(copyBtn, '[COPY_FAILED]', { resetText: '[COPY_CMD]', isError: true });
+          announceLiveStatus(`Failed to copy ${guide.title} command.`);
         }
       });
 
@@ -152,6 +184,12 @@ export function renderSetup(container, { guides = [], owner, repo }) {
       const evSpan = document.createElement('span');
       evSpan.innerHTML = `EVIDENCE: <span class="setup-evidence-val">${escapeHtml(guide.evidence)}</span>`;
       metaRow.appendChild(evSpan);
+    }
+
+    if (guide.scriptBody) {
+      const scriptSpan = document.createElement('span');
+      scriptSpan.innerHTML = `SCRIPT_BODY: <code>${escapeHtml(guide.scriptBody)}</code>`;
+      metaRow.appendChild(scriptSpan);
     }
 
     if (guide.note) {
@@ -197,5 +235,18 @@ export function renderSetup(container, { guides = [], owner, repo }) {
   });
 
   panel.appendChild(stack);
+
+  const methodDisclosure = document.createElement('details');
+  methodDisclosure.className = 'how-determined-disclosure';
+  methodDisclosure.innerHTML = `
+    <summary>How setup commands were determined</summary>
+    <div class="how-determined-body">
+      <p><strong>Repository-confirmed / Directly observed:</strong> Commands tagged <code>[PARSED_FACT]</code> come straight from manifest script entries (such as <code>package.json -> scripts</code>), CI workflow <code>run:</code> steps, or explicit build targets.</p>
+      <p><strong>Inferred / Suggested:</strong> Commands tagged <code>[INFERRED]</code> or <code>[SUGGESTED]</code> combine lockfiles or detected files (like <code>Dockerfile</code>) with ecosystem conventions when explicit scripts are absent.</p>
+      <p><strong>Not verified:</strong> README code blocks and fallback suggestions have not been executed locally or in CI by Repology.</p>
+    </div>
+  `;
+  panel.appendChild(methodDisclosure);
+
   container.appendChild(panel);
 }

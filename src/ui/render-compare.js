@@ -5,7 +5,15 @@
  */
 
 import { calculateComparisonMetrics, generateComparisonMarkdown } from '../services/repository-service.js';
-import { formatCompactNumber, escapeHtml, safeCssColor } from '../core/formatters.js';
+import {
+  formatCompactNumber,
+  formatTimestamp,
+  escapeHtml,
+  safeCssColor,
+  copyTextToClipboard,
+  showButtonFeedback,
+  announceLiveStatus,
+} from '../core/formatters.js';
 
 /**
  * Renders the side-by-side comparison console.
@@ -36,15 +44,29 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
 
   const titleGroup = document.createElement('div');
   titleGroup.className = 'deck-repo-coords';
+  const describeSideFreshness = (d) => {
+    if (d.isDemo) return 'Static Demo';
+    const ts = formatTimestamp(d.fetchedAt);
+    if (d.isStaleCache) return `Stale Cache (${ts})`;
+    if (d.revalidated) return `304 Revalidated (${ts})`;
+    if (d.isCacheHit) return `Cached (${d.cacheSource || 'local'}, ${ts})`;
+    return `Live API (${ts})`;
+  };
+
   titleGroup.innerHTML = `
     <div class="coords-breadcrumbs">
-      <span class="badge-tag badge-tag-nominal"><span class="badge-led"></span>RADAR_DOGFIGHT</span>
+      <span class="badge-tag badge-tag-nominal">RADAR_DOGFIGHT</span>
       <span class="badge-tag">[DUAL_TELEMETRY_BENCHMARK]</span>
       <h1 class="coords-repo" style="font-size: 1.1rem;">
         <span style="color: #FFFFFF;">${escapeHtml(repoA)}</span>
         <span style="color: #F59E0B; margin: 0 0.5rem;">VS</span>
         <span style="color: #FFFFFF;">${escapeHtml(repoB)}</span>
       </h1>
+    </div>
+    <div class="freshness-status-bar" style="margin-top:0.4rem;">
+      <span><strong>${escapeHtml(repoA)}:</strong> ${escapeHtml(describeSideFreshness(dataA))}</span>
+      <span aria-hidden="true">·</span>
+      <span><strong>${escapeHtml(repoB)}:</strong> ${escapeHtml(describeSideFreshness(dataB))}</span>
     </div>
   `;
   deckTop.appendChild(titleGroup);
@@ -60,15 +82,14 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   copyMdBtn.textContent = '[COPY_BENCHMARK_MD]';
   copyMdBtn.title = 'Copy executive comparison benchmark markdown';
   copyMdBtn.addEventListener('click', async () => {
-    try {
-      const md = generateComparisonMarkdown(dataA, dataB, metrics);
-      await navigator.clipboard.writeText(md);
-      copyMdBtn.textContent = '[MD_COPIED ✓]';
-      setTimeout(() => {
-        copyMdBtn.textContent = '[COPY_BENCHMARK_MD]';
-      }, 2000);
-    } catch {
-      copyMdBtn.textContent = '[COPY_FAILED]';
+    const md = generateComparisonMarkdown(dataA, dataB, metrics);
+    const ok = await copyTextToClipboard(md);
+    if (ok) {
+      showButtonFeedback(copyMdBtn, '[MD_COPIED ✓]', { resetText: '[COPY_BENCHMARK_MD]' });
+      announceLiveStatus('Copied comparison markdown to clipboard.');
+    } else {
+      showButtonFeedback(copyMdBtn, '[COPY_FAILED]', { resetText: '[COPY_BENCHMARK_MD]', isError: true });
+      announceLiveStatus('Failed to copy comparison markdown.');
     }
   });
   actionsGroup.appendChild(copyMdBtn);
@@ -93,15 +114,14 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   shareBtn.textContent = '[SHARE_URL]';
   shareBtn.title = 'Copy direct comparison URL';
   shareBtn.addEventListener('click', async () => {
-    try {
-      const url = `${window.location.origin}/?target=${encodeURIComponent(repoA)}&vs=${encodeURIComponent(repoB)}`;
-      await navigator.clipboard.writeText(url);
-      shareBtn.textContent = '[URL_COPIED ✓]';
-      setTimeout(() => {
-        shareBtn.textContent = '[SHARE_URL]';
-      }, 2000);
-    } catch {
-      shareBtn.textContent = '[COPY_FAILED]';
+    const url = `${window.location.origin}/?target=${encodeURIComponent(repoA)}&vs=${encodeURIComponent(repoB)}`;
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      showButtonFeedback(shareBtn, '[URL_COPIED ✓]', { resetText: '[SHARE_URL]' });
+      announceLiveStatus('Copied comparison link to clipboard.');
+    } else {
+      showButtonFeedback(shareBtn, '[COPY_FAILED]', { resetText: '[SHARE_URL]', isError: true });
+      announceLiveStatus('Failed to copy comparison link.');
     }
   });
   actionsGroup.appendChild(shareBtn);

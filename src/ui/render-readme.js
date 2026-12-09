@@ -6,7 +6,13 @@
 
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { escapeHtml, encodePathSegments } from '../core/formatters.js';
+import {
+  escapeHtml,
+  encodePathSegments,
+  copyTextToClipboard,
+  showButtonFeedback,
+  announceLiveStatus,
+} from '../core/formatters.js';
 
 marked.setOptions({
   gfm: true,
@@ -123,8 +129,12 @@ export function extractHeadings(html) {
  * @param {string} params.repo
  * @param {string} [params.defaultBranch='main']
  * @param {import('../services/github-api.js').ApiError | null} [params.error]
+ * @param {Function | null} [params.onRetryRefresh=null]
  */
-export function renderReadme(container, { readmeText, owner, repo, defaultBranch = 'main', error = null }) {
+export function renderReadme(
+  container,
+  { readmeText, owner, repo, defaultBranch = 'main', error = null, onRetryRefresh = null }
+) {
   container.innerHTML = '';
 
   const panel = document.createElement('div');
@@ -156,14 +166,13 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
     copyBtn.className = 'btn btn-secondary btn-sm';
     copyBtn.textContent = '[COPY_RAW]';
     copyBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(readmeText);
-        copyBtn.textContent = '[COPIED_OK ✓]';
-        setTimeout(() => {
-          copyBtn.textContent = '[COPY_RAW]';
-        }, 2000);
-      } catch {
-        copyBtn.textContent = '[COPY_FAILED]';
+      const ok = await copyTextToClipboard(readmeText);
+      if (ok) {
+        showButtonFeedback(copyBtn, '[COPIED_OK ✓]', { resetText: '[COPY_RAW]' });
+        announceLiveStatus('Copied raw README markdown to clipboard.');
+      } else {
+        showButtonFeedback(copyBtn, '[COPY_FAILED]', { resetText: '[COPY_RAW]', isError: true });
+        announceLiveStatus('Failed to copy README markdown.');
       }
     });
 
@@ -210,7 +219,11 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
           const resolvedTarget = target ||
             Array.from(panel.querySelectorAll('h1, h2, h3')).find((el) => el.textContent.trim() === h.text);
           if (resolvedTarget) {
-            resolvedTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const prefersReduced =
+              typeof window !== 'undefined' &&
+              typeof window.matchMedia === 'function' &&
+              window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            resolvedTarget.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
             resolvedTarget.setAttribute('tabindex', '-1');
             resolvedTarget.focus();
           }
@@ -259,23 +272,41 @@ export function renderReadme(container, { readmeText, owner, repo, defaultBranch
     viewport.appendChild(rawPre);
     panel.appendChild(viewport);
   } else {
-    // Missing README
+    // Missing or unavailable README
     header.appendChild(actions);
     panel.appendChild(header);
 
+    const isMissing404 = Boolean(error && error.status === 404);
     const emptyBox = document.createElement('div');
     emptyBox.className = 'radar-telemetry-error';
     emptyBox.innerHTML = `
-      <div class="error-headline">${error && error.status === 404 ? '[README_BUFFER_NOT_FOUND]' : '[README_UNAVAILABLE]'}</div>
+      <div class="error-headline">${isMissing404 ? '[README_BUFFER_NOT_FOUND]' : '[README_UNAVAILABLE]'}</div>
       <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 1rem;">
-        ${error && error.status === 404
-          ? 'No README file was detected in the root of the default branch.'
-          : 'Could not retrieve README stream from GitHub REST API.'}
+        ${
+          isMissing404
+            ? 'No README file was detected in the root of the default branch (GitHub returned 404).'
+            : `Could not retrieve README stream from GitHub REST API (${escapeHtml(error?.message || 'request failed')})${error?.resetTimeFormatted ? `. Reset around ${escapeHtml(error.resetTimeFormatted)}` : ''}.`
+        }
       </p>
-      <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-        INSPECT_REPO_ROOT ↗
-      </a>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        ${
+          !isMissing404 && typeof onRetryRefresh === 'function'
+            ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-retry-readme">Retry Refresh</button>'
+            : ''
+        }
+        <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+          INSPECT_REPO_ROOT ↗
+        </a>
+      </div>
     `;
+    const retryBtn = emptyBox.querySelector('#btn-retry-readme');
+    if (retryBtn && typeof onRetryRefresh === 'function') {
+      retryBtn.addEventListener('click', () => {
+        retryBtn.disabled = true;
+        retryBtn.textContent = 'Retrying...';
+        onRetryRefresh();
+      });
+    }
     panel.appendChild(emptyBox);
   }
 

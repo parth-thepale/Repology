@@ -388,7 +388,43 @@ export const DEMO_DIRECTORY_CONTENTS = {
 };
 
 export const DEMO_ISSUES = [
-  { number: 18420, title: 'fix(hmr): preserve state during style-only reload', comments: 3, html_url: 'https://github.com/vitejs/vite/issues/18420' },
-  { number: 18395, title: 'docs: clarify optimizeDeps.include pattern matching', comments: 5, html_url: 'https://github.com/vitejs/vite/issues/18395' },
-  { number: 18312, title: 'feat: add support for modern browser baseline targets', comments: 8, html_url: 'https://github.com/vitejs/vite/issues/18312' },
+  {
+    number: 18420,
+    title: 'fix(hmr): preserve state during style-only reload',
+    state: 'open',
+    comments: 3,
+    updated_at: '2026-04-06T12:10:00Z',
+    repository_url: 'https://api.github.com/repos/vitejs/vite',
+    labels: [
+      { name: 'good first issue', color: '7057ff' },
+      { name: 'feat: hmr', color: '1d76db' },
+    ],
+    html_url: 'https://github.com/vitejs/vite/issues/18420',
+  },
+  {
+    number: 18395,
+    title: 'docs: clarify optimizeDeps.include pattern matching',
+    state: 'open',
+    comments: 5,
+    updated_at: '2026-04-04T09:30:00Z',
+    repository_url: 'https://api.github.com/repos/vitejs/vite',
+    labels: [
+      { name: 'good first issue', color: '7057ff' },
+      { name: 'documentation', color: '0075ca' },
+    ],
+    html_url: 'https://github.com/vitejs/vite/issues/18395',
+  },
+  {
+    number: 18312,
+    title: 'feat: add support for modern browser baseline targets',
+    state: 'open',
+    comments: 8,
+    updated_at: '2026-04-01T16:45:00Z',
+    repository_url: 'https://api.github.com/repos/vitejs/vite',
+    labels: [
+      { name: 'good first issue', color: '7057ff' },
+      { name: 'enhancement', color: 'a2eeef' },
+    ],
+    html_url: 'https://github.com/vitejs/vite/issues/18312',
+  },
 ];

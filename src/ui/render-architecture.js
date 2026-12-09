@@ -14,8 +14,12 @@ import { escapeHtml, sanitizeExternalUrl, buildGithubFileUrl } from '../core/for
  * @param {string} params.repo
  * @param {string} [params.defaultBranch='main']
  * @param {object | null} [params.treeError=null]
+ * @param {Function | null} [params.onRetryRefresh=null]
  */
-export function renderArchitecture(container, { architecture, owner, repo, defaultBranch = 'main', treeError = null }) {
+export function renderArchitecture(
+  container,
+  { architecture, owner, repo, defaultBranch = 'main', treeError = null, onRetryRefresh = null }
+) {
   container.innerHTML = '';
 
   const panel = document.createElement('div');
@@ -29,7 +33,7 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
     <div class="panel-header-left">
       <span class="panel-id-label">MODULE // 02_SOURCE_ARCHITECTURE</span>
       <span class="badge-tag ${arch.available ? 'badge-tag-nominal' : 'badge-tag-warning'}">
-        <span class="badge-led"></span>${arch.available ? '[TREE_GROUNDED]' : '[LIMITED_DATA]'}
+        ${arch.available ? '[TREE_GROUNDED]' : '[LIMITED_DATA]'}
       </span>
       ${arch.treeTruncated ? '<span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]</span>' : ''}
       ${!arch.treeTruncated && treeError ? '<span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE // ROOT_ONLY_FALLBACK]</span>' : ''}
@@ -48,10 +52,25 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
       <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 1rem;">
         ${escapeHtml(arch.limitation || 'Source file tree could not be retrieved from GitHub.')}
       </p>
-      <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-        INSPECT_ON_GITHUB ↗
-      </a>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        ${
+          typeof onRetryRefresh === 'function'
+            ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-retry-arch">Retry Tree Scan</button>'
+            : ''
+        }
+        <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+          INSPECT_ON_GITHUB ↗
+        </a>
+      </div>
     `;
+    const retryArchBtn = empty.querySelector('#btn-retry-arch');
+    if (retryArchBtn && typeof onRetryRefresh === 'function') {
+      retryArchBtn.addEventListener('click', () => {
+        retryArchBtn.disabled = true;
+        retryArchBtn.textContent = 'Retrying...';
+        onRetryRefresh();
+      });
+    }
     panel.appendChild(empty);
     container.appendChild(panel);
     return;
@@ -74,6 +93,7 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
         ? `<div class="safety-strip" style="margin-top: 0.75rem; border: 1px solid var(--color-warning-border); color: var(--color-warning);">
             <span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE]</span>
             <span>Recursive git tree failed (${escapeHtml(treeError.message || 'GitHub tree API unavailable')}). Showing root-level fallback only.</span>
+            ${typeof onRetryRefresh === 'function' ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-retry-arch-partial" style="margin-left:auto;">Retry Refresh</button>' : ''}
           </div>`
         : ''
     }
@@ -86,7 +106,48 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
         : ''
     }
   `;
+  const retryArchPartialBtn = summaryCard.querySelector('#btn-retry-arch-partial');
+  if (retryArchPartialBtn && typeof onRetryRefresh === 'function') {
+    retryArchPartialBtn.addEventListener('click', () => {
+      retryArchPartialBtn.disabled = true;
+      retryArchPartialBtn.textContent = 'Retrying...';
+      onRetryRefresh();
+    });
+  }
   panel.appendChild(summaryCard);
+
+  // Entry Points Links Block
+  if (Array.isArray(arch.entryPoints) && arch.entryPoints.length > 0) {
+    const epBlock = document.createElement('div');
+    epBlock.className = 'deps-strip-block';
+    epBlock.innerHTML = `
+      <div class="anatomy-block-title">
+        <span>ENTRY_POINTS // SOURCE_LINKS</span>
+        <span class="badge-tag">[${arch.entryPoints.length}_DETECTED]</span>
+      </div>
+      <div class="arch-entry-links-list" style="display:flex;flex-direction:column;gap:0.4rem;">
+        ${arch.entryPoints
+          .map((ep) => {
+            const safeEpUrl = sanitizeExternalUrl(ep.url || buildGithubFileUrl(owner, repo, defaultBranch, ep.path), '');
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;padding:0.4rem 0.6rem;border:1px solid var(--border-subtle);background:var(--bg-surface-2);">
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  ${
+                    safeEpUrl
+                      ? `<a href="${escapeHtml(safeEpUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(ep.path)}</code> ↗</a>`
+                      : `<code>${escapeHtml(ep.path)}</code>`
+                  }
+                  <span style="font-size:12px;color:var(--text-secondary);">${escapeHtml(ep.reason || 'Detected entry candidate')}</span>
+                </div>
+                <span class="badge-tag ${ep.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${ep.provenance === 'parsed' ? 'PARSED' : 'INFERRED'}]</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+    panel.appendChild(epBlock);
+  }
 
   // Entry source inspection (if fetched)
   if (arch.entryInspection) {
@@ -285,6 +346,18 @@ export function renderArchitecture(container, { architecture, owner, repo, defau
   grid.appendChild(respBlock);
 
   panel.appendChild(grid);
+
+  const methodDisclosure = document.createElement('details');
+  methodDisclosure.className = 'how-determined-disclosure';
+  methodDisclosure.innerHTML = `
+    <summary>How architecture paths & roles were determined</summary>
+    <div class="how-determined-body">
+      <p><strong>Directly observed / Parsed:</strong> File paths and directory hierarchy come from GitHub's Git Tree API (or root Contents fallback). Entry-point imports and exported symbols are regex-matched from a single fetched entry file when quota allows.</p>
+      <p><strong>Inferred:</strong> Architectural layers, stage flow, responsibility labels, and reading order are deterministic heuristics derived from directory names and file extensions—not full AST compilation or call-graph analysis.</p>
+    </div>
+  `;
+  panel.appendChild(methodDisclosure);
+
   container.appendChild(panel);
 }
 

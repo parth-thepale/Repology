@@ -362,6 +362,7 @@ export function generateSetupGuides({
             title: `Run Script: ${scriptName}`,
             category: scriptCategory,
             command: runCmd,
+            scriptBody: scriptCmd,
             confidence: 'Repository-confirmed',
             provenance: 'parsed',
             evidence: `package.json -> scripts["${scriptName}"]`,
@@ -403,11 +404,30 @@ export function generateSetupGuides({
     typeof pyprojectContent === 'string' &&
     (/\[tool\.pytest(?:\.ini_options)?\]/i.test(pyprojectContent) || /["']pytest(?:[=<>!~;[\s"']|$)/i.test(pyprojectContent));
 
+  const buildCrossCheckLinks = (matchKeywords = [], readmeCmd = '') => {
+    const crossChecks = [];
+    const crossCheckLinks = [];
+    if (ciWorkflow?.path && matchKeywords.some((kw) => ciMatchesCommand(kw))) {
+      crossChecks.push(`CI (${ciWorkflow.path})`);
+      if (fileUrl(ciWorkflow.path)) crossCheckLinks.push({ label: ciWorkflow.path, url: fileUrl(ciWorkflow.path) });
+    }
+    const rmMatch = readmeCmd ? findReadmeMatch(readmeCmd) : null;
+    if (rmMatch) {
+      crossChecks.push('README');
+      const rUrl = readmeSectionUrl(rmMatch.sectionHeading);
+      if (rUrl) {
+        crossCheckLinks.push({
+          label: rmMatch.sectionHeading ? `${readmeFile} § ${rmMatch.sectionHeading}` : readmeFile,
+          url: rUrl,
+        });
+      }
+    }
+    return { crossChecks, crossCheckLinks };
+  };
+
   if (detection.manifests.includes('requirements.txt')) {
     const cmd = 'python -m pip install -r requirements.txt';
-    const crossChecks = [];
-    if (ciMatchesCommand('requirements.txt')) crossChecks.push(`CI (${ciWorkflow.path})`);
-    if (readmeMatchesCommand(cmd)) crossChecks.push('README');
+    const { crossChecks, crossCheckLinks } = buildCrossCheckLinks(['requirements.txt'], cmd);
     cards.push({
       title: 'Python Dependencies',
       category: 'install',
@@ -419,6 +439,7 @@ export function generateSetupGuides({
       sourceUrl: fileUrl('requirements.txt'),
       sourceLabel: 'requirements.txt',
       crossChecks,
+      crossCheckLinks,
     });
   }
 
@@ -524,6 +545,7 @@ export function generateSetupGuides({
   // 4. Go module
   if (detection.manifests.includes('go.mod')) {
     const cmd = 'go build ./...';
+    const goBuildChecks = buildCrossCheckLinks(['go build', 'go test'], cmd);
     cards.push({
       title: 'Build Go Module',
       category: 'build',
@@ -534,9 +556,11 @@ export function generateSetupGuides({
       note: 'Requires Go toolchain. Refer to README for specific binary targets.',
       sourceUrl: fileUrl('go.mod'),
       sourceLabel: 'go.mod',
+      ...goBuildChecks,
     });
     const hasGoTests = Array.from(treePaths).some((p) => p.endsWith('_test.go')) || ciMatchesCommand('go test');
     if (hasGoTests) {
+      const goTestChecks = buildCrossCheckLinks(['go test'], 'go test ./...');
       cards.push({
         title: 'Run Go Tests',
         category: 'test',
@@ -547,12 +571,14 @@ export function generateSetupGuides({
         note: 'Runs Go test suite across module packages.',
         sourceUrl: fileUrl(ciMatchesCommand('go test') ? ciWorkflow.path : 'go.mod'),
         sourceLabel: ciMatchesCommand('go test') ? ciWorkflow.path : 'go.mod',
+        ...goTestChecks,
       });
     }
   }
 
   // 5. Rust Cargo
   if (detection.manifests.includes('Cargo.toml')) {
+    const cargoBuildChecks = buildCrossCheckLinks(['cargo build', 'cargo test'], 'cargo build');
     cards.push({
       title: 'Build Cargo Package',
       category: 'build',
@@ -563,8 +589,10 @@ export function generateSetupGuides({
       note: 'Requires Rust toolchain (rustc / cargo).',
       sourceUrl: fileUrl('Cargo.toml'),
       sourceLabel: 'Cargo.toml',
+      ...cargoBuildChecks,
     });
     if (ciMatchesCommand('cargo test') || Array.from(treePaths).some((p) => /^tests\/.+\.rs$/i.test(p))) {
+      const cargoTestChecks = buildCrossCheckLinks(['cargo test'], 'cargo test');
       cards.push({
         title: 'Run Cargo Tests',
         category: 'test',
@@ -575,6 +603,7 @@ export function generateSetupGuides({
         note: 'Executes Cargo unit and integration tests.',
         sourceUrl: fileUrl(ciMatchesCommand('cargo test') ? ciWorkflow.path : 'Cargo.toml'),
         sourceLabel: ciMatchesCommand('cargo test') ? ciWorkflow.path : 'Cargo.toml',
+        ...cargoTestChecks,
       });
     }
   }
@@ -584,11 +613,14 @@ export function generateSetupGuides({
     const hasWrapper = detection.rootFiles.some((f) => f.name === 'mvnw');
     cards.push({
       title: 'Maven Build',
+      category: 'build',
+      provenance: 'inferred',
       command: hasWrapper ? './mvnw clean install' : 'mvn clean install',
       confidence: hasWrapper ? 'Repository-confirmed' : 'Suggested',
       evidence: hasWrapper ? 'pom.xml + mvnw wrapper' : 'pom.xml',
       note: 'Requires Java Development Kit (JDK).',
       sourceUrl: fileUrl(hasWrapper ? 'mvnw' : 'pom.xml'),
+      sourceLabel: hasWrapper ? 'mvnw' : 'pom.xml',
     });
   } else if (
     detection.manifests.includes('build.gradle') ||
@@ -600,11 +632,14 @@ export function generateSetupGuides({
       : 'build.gradle';
     cards.push({
       title: 'Gradle Build',
+      category: 'build',
+      provenance: 'inferred',
       command: hasWrapper ? './gradlew build' : 'gradle build',
       confidence: hasWrapper ? 'Repository-confirmed' : 'Suggested',
       evidence: hasWrapper ? `${manifest} + gradlew wrapper` : manifest,
       note: 'Requires JDK. Gradle wrapper automatically handles the configured Gradle runtime.',
       sourceUrl: fileUrl(hasWrapper ? 'gradlew' : manifest),
+      sourceLabel: hasWrapper ? 'gradlew' : manifest,
     });
   }
 
@@ -612,11 +647,14 @@ export function generateSetupGuides({
   if (detection.manifests.includes('Makefile')) {
     cards.push({
       title: 'Make Targets',
+      category: 'build',
+      provenance: 'inferred',
       command: 'make',
       confidence: 'Suggested',
       evidence: 'Makefile',
       note: 'Inspect Makefile targets or README before running default make.',
       sourceUrl: fileUrl('Makefile'),
+      sourceLabel: 'Makefile',
     });
   }
 
@@ -643,21 +681,27 @@ export function generateSetupGuides({
       if (/compose/i.test(primaryDocker)) {
         cards.push({
           title: 'Docker Compose',
+          category: 'dev',
+          provenance: 'inferred',
           command: 'docker compose up',
           confidence: 'Suggested',
           evidence: primaryDocker,
           note: 'Starts multi-container environment defined in compose specification.',
           sourceUrl: fileUrl(primaryDocker),
+          sourceLabel: primaryDocker,
         });
       } else {
         const safeTag = (repo || 'app').toLowerCase().replace(/[^a-z0-9._-]/g, '-');
         cards.push({
           title: 'Docker Container Build',
+          category: 'build',
+          provenance: 'inferred',
           command: `docker build -t ${safeTag} .`,
           confidence: 'Suggested',
           evidence: primaryDocker,
           note: `Builds container image according to root ${primaryDocker} instructions.`,
           sourceUrl: fileUrl(primaryDocker),
+          sourceLabel: primaryDocker,
         });
       }
     }

@@ -329,6 +329,7 @@ export function mountHubDiscoverView(
       maxItems: PREVIEW_MAX_ITEMS,
       preserveExistingOnRefreshError,
       hasRenderedResults: hasPreviewResults,
+      wasRefreshed: bypassCache,
       emptyOptions: {
         title: `NO PREVIEW MATCHES FOR ${preset.label.toUpperCase()}`,
         description: 'No public GitHub entries matched this preset right now. Open the full directory to adjust filters.',

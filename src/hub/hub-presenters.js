@@ -4,7 +4,7 @@
  * onto Batch 2C card, state, and chip primitives without fabricating missing fields.
  */
 
-import { formatDate } from '../core/formatters.js';
+import { formatDate, formatTimestamp } from '../core/formatters.js';
 import { createHubCard, createHubList } from './hub-cards.js';
 import {
   ISSUE_ACTIVITY_LABELS,
@@ -340,6 +340,7 @@ export function renderHubSearchOutcome({
   emptyOptions = {},
   preserveExistingOnRefreshError = false,
   hasRenderedResults = false,
+  wasRefreshed = false,
   maxItems = null,
   headerNote = null,
   onRetry,
@@ -362,16 +363,55 @@ export function renderHubSearchOutcome({
       result.error?.code === 'SECONDARY_RATE_LIMIT' ||
       result.error?.code === 'SERVICE_UNAVAILABLE';
 
-    if (preserveExistingOnRefreshError && hasRenderedResults && isCooldownOrRateLimit && banner) {
-      const rlBanner = renderHubRateLimitState(banner, {
-        mode: 'banner',
-        error: result.error,
-        cooldown: result.cooldown,
-        onRetry: onRefresh || onRetry,
-        onOpenAnalyzer,
-        signal,
-      });
-      trackCleanup(rlBanner.destroy);
+    if (preserveExistingOnRefreshError && hasRenderedResults && banner) {
+      if (isCooldownOrRateLimit) {
+        const rlBanner = renderHubRateLimitState(banner, {
+          mode: 'banner',
+          error: result.error,
+          cooldown: result.cooldown,
+          onRetry: onRefresh || onRetry,
+          onOpenAnalyzer,
+          signal,
+        });
+        trackCleanup(rlBanner.destroy);
+      } else {
+        const errBanner = document.createElement('div');
+        errBanner.className = 'hub-state-banner hub-state-banner-warning';
+        errBanner.setAttribute('role', 'alert');
+
+        const badge = document.createElement('span');
+        badge.className = 'badge-tag badge-tag-warning';
+        badge.textContent = '[REFRESH_FAILED // PRESERVING_PREVIOUS_RESULTS]';
+
+        const msg = document.createElement('span');
+        msg.className = 'hub-state-banner-text';
+        const errDetail = result.error?.message || 'Unable to reach Hub Search API.';
+        msg.textContent = `${errDetail} Previously loaded results remain visible below.`;
+
+        errBanner.append(badge, msg);
+
+        const retryTarget = onRefresh || onRetry;
+        if (typeof retryTarget === 'function') {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'btn btn-secondary btn-sm';
+          retryBtn.textContent = 'RETRY_REFRESH';
+          retryBtn.addEventListener(
+            'click',
+            () => {
+              retryBtn.disabled = true;
+              retryBtn.setAttribute('aria-busy', 'true');
+              retryBtn.textContent = 'REFRESHING...';
+              retryTarget();
+            },
+            signal ? { signal } : undefined
+          );
+          errBanner.appendChild(retryBtn);
+        }
+
+        banner.replaceChildren(errBanner);
+        emitAnnouncement(`Refresh failed: ${errDetail}. Showing previously loaded results.`);
+      }
       return { renderedResults: hasRenderedResults };
     }
 
@@ -447,6 +487,9 @@ export function renderHubSearchOutcome({
   const resultsBar = document.createElement('div');
   resultsBar.className = 'hub-results-header';
 
+  const titleGroup = document.createElement('div');
+  titleGroup.className = 'hub-results-title-group';
+
   const headingEl = document.createElement('h2');
   headingEl.id = 'hub-results-heading';
   headingEl.className = 'hub-results-title';
@@ -455,7 +498,51 @@ export function renderHubSearchOutcome({
     resultsHeadingText ||
     `SHOWING ${cardNodes.length} RESULT${cardNodes.length === 1 ? '' : 'S'}`;
 
-  resultsBar.appendChild(headingEl);
+  const cacheCode = String(result.meta?.cache || '');
+  const fetchedMs = result.clientCachedAtMs || result.meta?.generatedAt || null;
+  const freshnessLabel = result.isStaleFallback
+    ? 'Stale cache fallback'
+    : result.fromClientCache
+      ? 'Client cache'
+      : cacheCode === 'L1_HIT'
+        ? 'Server cache'
+        : wasRefreshed
+          ? 'Refreshed live response'
+          : 'Live response';
+
+  const freshnessMeta = document.createElement('div');
+  freshnessMeta.className = 'hub-freshness-row';
+  const sourceSpan = document.createElement('span');
+  sourceSpan.textContent = `Source: ${result.source || 'GitHub REST Search (/api/hub/*)'}`;
+  const statusSpan = document.createElement('span');
+  statusSpan.textContent = `Status: ${freshnessLabel}`;
+  const timeSpan = document.createElement('span');
+  timeSpan.textContent = `Fetched: ${fetchedMs ? formatTimestamp(fetchedMs) : 'Unavailable'}`;
+  freshnessMeta.append(sourceSpan, statusSpan, timeSpan);
+
+  titleGroup.append(headingEl, freshnessMeta);
+  resultsBar.appendChild(titleGroup);
+
+  if (typeof onRefresh === 'function') {
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'btn btn-secondary btn-sm hub-results-refresh-btn';
+    refreshBtn.dataset.hubRefresh = 'true';
+    refreshBtn.textContent = 'REFRESH ↻';
+    refreshBtn.disabled = Boolean(result.cooldown?.active);
+    refreshBtn.addEventListener(
+      'click',
+      () => {
+        refreshBtn.disabled = true;
+        refreshBtn.setAttribute('aria-busy', 'true');
+        refreshBtn.textContent = 'REFRESHING...';
+        onRefresh();
+      },
+      signal ? { signal } : undefined
+    );
+    resultsBar.appendChild(refreshBtn);
+  }
+
   resultsWrapper.appendChild(resultsBar);
   resultsWrapper.appendChild(
     createHubList({

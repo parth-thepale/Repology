@@ -26,6 +26,7 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
   dialog.id = 'command-palette-dialog';
   dialog.className = 'technical-modal command-palette-dialog';
   dialog.setAttribute('closedby', 'any');
+  dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-label', 'Command Palette');
 
   dialog.innerHTML = `
@@ -38,13 +39,17 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
           class="palette-input"
           placeholder="Type a repository (e.g. vitejs/vite), module (1-8), or action..."
           aria-label="Search commands, tabs, or repositories"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-results"
+          aria-autocomplete="list"
           style="background: transparent; border: none; color: #FFFFFF; font-family: var(--font-mono); font-size: 13px; width: 100%; outline: none;"
           autocomplete="off"
           spellcheck="false"
         />
         <span class="keycap" style="font-size: 10px;">ESC</span>
       </div>
-      <div class="palette-results-list" id="palette-results" style="max-height: 340px; overflow-y: auto; background-color: var(--bg-surface-1);"></div>
+      <div class="palette-results-list" id="palette-results" role="listbox" aria-label="Command results" style="max-height: 340px; overflow-y: auto; background-color: var(--bg-surface-1);"></div>
       <div class="palette-footer" style="padding: 0.5rem 0.75rem; border-top: 1px solid var(--border-subtle); background-color: #020202; display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);">
         <span>↑↓ NAVIGATE • ↵ SELECT</span>
         <span>REPOLOGY // CONTROL_PALETTE</span>
@@ -95,6 +100,13 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
 
   let selectedIndex = 0;
   let currentFiltered = [];
+  let previousFocus = null;
+
+  dialog.addEventListener('cancel', () => {
+    if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+      queueMicrotask(() => previousFocus.focus());
+    }
+  });
 
   function renderList(query = '') {
     resultsContainer.innerHTML = '';
@@ -134,6 +146,7 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
     }
 
     if (currentFiltered.length === 0) {
+      input.removeAttribute('aria-activedescendant');
       const empty = document.createElement('div');
       empty.style.padding = '1.5rem';
       empty.style.textAlign = 'center';
@@ -151,6 +164,9 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
 
     currentFiltered.forEach((cmd, idx) => {
       const row = document.createElement('div');
+      row.id = `palette-opt-${idx}`;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', idx === selectedIndex ? 'true' : 'false');
       row.className = `palette-row ${idx === selectedIndex ? 'selected' : ''}`;
       row.style.padding = '0.55rem 0.85rem';
       row.style.display = 'flex';
@@ -176,8 +192,13 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
     });
 
     const selectedRow = resultsContainer.querySelector('.palette-row.selected');
-    if (selectedRow && typeof selectedRow.scrollIntoView === 'function') {
-      selectedRow.scrollIntoView({ block: 'nearest' });
+    if (selectedRow) {
+      input.setAttribute('aria-activedescendant', selectedRow.id);
+      if (typeof selectedRow.scrollIntoView === 'function') {
+        selectedRow.scrollIntoView({ block: 'nearest' });
+      }
+    } else {
+      input.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -219,6 +240,7 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
   });
 
   function open() {
+    previousFocus = document.activeElement;
     input.value = '';
     selectedIndex = 0;
     renderList('');
@@ -236,6 +258,10 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
     } else {
       dialog.removeAttribute('open');
     }
+    if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected && !dialog.contains(previousFocus)) {
+      previousFocus.focus();
+    }
+    previousFocus = null;
   }
 
   return { open, close };

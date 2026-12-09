@@ -235,18 +235,20 @@ export function mountHubProgramsSection(
 
     const queryFilters = normalizeRepoFilters(rawFilters);
 
-    renderHubLoadingState(liveResultsHost, {
-      message: `SEARCHING HUB REPOSITORIES FOR ${program.shortName.toUpperCase()}...`,
-      variant: 'cards',
-      count: 3,
-      onCancel: () => {
-        cancelLiveSearch();
-        renderIdleLiveSearch();
-        announce('Cancelled program repository search.');
-      },
-      signal: combinedSignal,
-    });
-    liveBannerHost.replaceChildren();
+    if (!bypassCache || !hasLiveResults) {
+      renderHubLoadingState(liveResultsHost, {
+        message: `SEARCHING HUB REPOSITORIES FOR ${program.shortName.toUpperCase()}...`,
+        variant: 'cards',
+        count: 3,
+        onCancel: () => {
+          cancelLiveSearch();
+          renderIdleLiveSearch();
+          announce('Cancelled program repository search.');
+        },
+        signal: combinedSignal,
+      });
+      liveBannerHost.replaceChildren();
+    }
     shell?.setBusy?.(true);
     announce(`Searching repositories related to ${program.name}...`);
 
@@ -321,6 +323,8 @@ export function mountHubProgramsSection(
         ? 'LIVE TOPIC-TAGGED REPOSITORIES (SELF-TAGGED // UNVERIFIED)'
         : 'LIVE HUB SEARCH RESULTS (KEYWORD MATCH // UNVERIFIED ELIGIBILITY)',
       hasRenderedResults: hasLiveResults,
+      preserveExistingOnRefreshError: Boolean(bypassCache),
+      wasRefreshed: Boolean(bypassCache),
       emptyOptions: {
         title: `NO LIVE HUB REPOSITORIES MATCHED`,
         description: `No public repositories matched ${program.shortName} search filters${validHubLanguage ? ` for ${validHubLanguage}` : ''}. Broaden language or beginner-friendly filters and retry.`,

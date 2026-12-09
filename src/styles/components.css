@@ -104,6 +104,12 @@
   border-color: var(--color-nominal) !important;
 }
 
+.btn-error-feedback {
+  background-color: #2A0A0A !important;
+  color: var(--color-critical) !important;
+  border-color: var(--color-critical-border) !important;
+}
+
 /* Keycap Badge */
 .keycap {
   display: inline-flex;
@@ -2490,8 +2496,8 @@ summary:focus-visible,
   justify-content: space-between;
   gap: 0.5rem 1rem;
   margin-top: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -2528,11 +2534,11 @@ summary:focus-visible,
 }
 
 .roadmap-title {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-base);
   font-weight: 700;
   color: #FFFFFF;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .roadmap-steps-grid {
@@ -2969,14 +2975,16 @@ summary:focus-visible,
 
 .beginner-score-method {
   margin: 0.65rem 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--text-secondary);
 }
 
 .beginner-score-caveats {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--color-warning);
   background-color: #090702;
   border: 1px solid var(--border-subtle);
@@ -3008,7 +3016,7 @@ summary:focus-visible,
 }
 
 .beginner-criterion-label {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-xs);
   color: #FFFFFF;
   font-weight: 600;
@@ -3470,5 +3478,204 @@ summary:focus-visible,
   }
   .hub-milestone-row dd {
     white-space: normal;
+  }
+}
+
+/* ==========================================================================
+   Trust-First UX: Freshness Strip, Method Disclosures, Issue Previews, PAT Privacy
+   ========================================================================== */
+
+.mono-val {
+  font-family: var(--font-mono);
+}
+
+.freshness-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.how-determined-disclosure {
+  margin-top: 1rem;
+  border: 1px solid var(--border-default);
+  background-color: #040404;
+}
+
+.how-determined-disclosure > summary {
+  padding: 0.55rem 0.85rem;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.how-determined-body {
+  padding: 0.65rem 0.85rem 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.how-determined-body p {
+  margin: 0;
+}
+
+.dep-sig-evidence {
+  margin-top: 0.35rem;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.issue-stream-heading {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+
+.issue-stream-note {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0 0 0.45rem;
+  line-height: 1.45;
+}
+
+.issue-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #030303;
+}
+
+.issue-preview-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.issue-preview-title {
+  color: #FFFFFF;
+  text-decoration: none;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.issue-preview-title:hover {
+  text-decoration: underline;
+}
+
+.issue-preview-number {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  margin-right: 0.25rem;
+}
+
+.issue-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.issue-labels-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.issue-labels-caption {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.issue-label-swatch {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+}
+
+.issue-repology-note {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.issue-empty-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.token-privacy-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.file-folder-wrapper.is-expanded > .file-row-item {
+  background-color: #090909;
+  border-left: 2px solid var(--border-accent);
+}
+
+.partial-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--color-warning-border);
+  background-color: #080602;
+  color: var(--color-warning);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-inline-demo-btn,
+  .live-issue-link,
+  .btn,
+  .switch-tab {
+    transition: none !important;
   }
 }

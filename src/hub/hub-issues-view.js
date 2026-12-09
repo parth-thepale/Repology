@@ -286,6 +286,7 @@ export function mountHubIssuesView(
       headerNote: buildRestProvenanceDisclosure(),
       preserveExistingOnRefreshError,
       hasRenderedResults,
+      wasRefreshed: bypassCache,
       emptyOptions: {
         title: 'NO MATCHING PUBLIC ISSUES',
         description:

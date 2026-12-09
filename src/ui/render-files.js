@@ -4,7 +4,7 @@
  * extension filter chips, entry node indicators, and lazy child directory expansion.
  */
 
-import { formatFileSize, getFileIconInfo, escapeHtml, encodePathSegments } from '../core/formatters.js';
+import { formatFileSize, getFileIconInfo, escapeHtml, encodePathSegments, announceLiveStatus } from '../core/formatters.js';
 import { getRepoContents } from '../services/repository-service.js';
 
 /**
@@ -113,6 +113,9 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
         isExpanded ? `Collapse folder ${entry.name}` : `Expand folder ${entry.name}`
       );
       expandToggle.innerHTML = `<span aria-hidden="true">${isExpanded ? '−' : '+'}</span>`;
+      wrapper.dataset.expanded = isExpanded ? 'true' : 'false';
+      wrapper.classList.toggle('is-expanded', isExpanded);
+      row.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
 
       if (isExpanded) {
         childrenContainer.style.display = 'block';
@@ -161,8 +164,9 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
             const errRow = document.createElement('div');
             errRow.className = 'file-row-item';
             errRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
+            const errMsg = res?.error?.message || 'Could not load folder contents.';
             errRow.innerHTML =
-              '<span style="color: var(--color-critical); font-size: 12px;">[ERR_FETCHING_CHILDREN] Could not load folder contents.</span>';
+              `<span style="color: var(--color-critical); font-size: 12px;">[ERR_FETCHING_CHILDREN] ${escapeHtml(errMsg)}</span>`;
             const retryBtn = document.createElement('button');
             retryBtn.type = 'button';
             retryBtn.className = 'btn btn-secondary btn-sm';
@@ -183,6 +187,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'file-folder-wrapper';
+    wrapper.dataset.expanded = 'false';
     wrapper.appendChild(row);
     wrapper.appendChild(childrenContainer);
     return wrapper;
@@ -426,9 +431,11 @@ export function renderFiles(
     panel.appendChild(treeDrawer);
 
     header.querySelector('#btn-collapse-all-folders')?.addEventListener('click', () => {
-      rowsContainer.querySelectorAll('.folder-tree-toggle[aria-expanded="true"]').forEach((toggle) => {
+      const expanded = rowsContainer.querySelectorAll('.folder-tree-toggle[aria-expanded="true"]');
+      expanded.forEach((toggle) => {
         toggle.click();
       });
+      announceLiveStatus(`Collapsed ${expanded.length} expanded folders.`);
     });
   }
 
