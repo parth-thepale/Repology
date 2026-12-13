@@ -70,15 +70,15 @@ const HUB_ROUTE_DEFINITIONS = Object.freeze({
     code: '04 // PROGRAMS_EXPLORER',
     headline: 'OPEN SOURCE HUB // PROGRAMS EXPLORER',
     summary:
-      'Browse Google Summer of Code (GSoC), Hacktoberfest, and Outreachy timelines, eligibility, participating organizations, and verified repositories.',
+      'Browse Google Summer of Code (GSoC 2027), GirlScript Summer of Code (GSSoC 2027), Hacktoberfest, and Outreachy by year and status with official sources.',
     seo: Object.freeze({
       title: 'HUB // PROGRAMS // REPOLOGY',
       description:
-        'Explore open-source program eligibility, timelines, participating organizations, and beginner-friendly repositories for GSoC, Hacktoberfest, and Outreachy.',
+        'Explore 2027 and 2026 open-source program eligibility, official timelines, source links, and beginner-friendly repositories for GSoC, GSSoC, Hacktoberfest, and Outreachy.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs`,
       ogTitle: 'REPOLOGY_HUB // PROGRAMS_EXPLORER',
       ogDescription:
-        'Explore open-source program eligibility, timelines, participating organizations, and beginner-friendly repositories for GSoC, Hacktoberfest, and Outreachy.',
+        'Explore 2027 and 2026 open-source program eligibility, official timelines, source links, and beginner-friendly repositories for GSoC, GSSoC, Hacktoberfest, and Outreachy.',
     }),
   }),
 });

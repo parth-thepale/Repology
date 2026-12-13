@@ -75,27 +75,27 @@ describe('Phase C — Open Source Programs Explorer', () => {
 
   it('maintains separate versioned metadata & directories and distinguishes GSoC from GSSoC honestly', () => {
     const ids = PROGRAM_PRESETS.map((p) => p.id);
-    expect(ids).toEqual(['gsoc', 'hacktoberfest', 'outreachy']);
+    expect(ids).toEqual(['gsoc-2027', 'gssoc-2027', 'gsoc-2026', 'hacktoberfest', 'outreachy']);
     expect(PROGRAMS_CATALOG_LAST_UPDATED).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    const gsoc = getProgramPreset('gsoc');
-    expect(gsoc.distinctProgramWarning).toContain('GirlScript Summer of Code (GSSoC)');
-    expect(gsoc.distinctProgramWarning).toContain('separate');
-    expect(gsoc.sourceUrls).toContain('https://summerofcode.withgoogle.com');
-    expect(gsoc.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const gsoc2027 = getProgramPreset('gsoc-2027');
+    expect(gsoc2027.distinctProgramWarning).toContain('GirlScript Summer of Code (GSSoC)');
+    expect(gsoc2027.distinctProgramWarning).toContain('separate');
+    expect(gsoc2027.sourceUrls).toContain('https://summerofcode.withgoogle.com/');
+    expect(gsoc2027.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    const gsocDir = getDirectoryForProgram('gsoc');
-    expect(gsocDir.cohort).toBe('2026');
-    expect(gsocDir.totalKnownOrgs).toBe(185);
-    expect(gsocDir.organizations.length).toBeGreaterThan(0);
+    const gsoc2026Dir = getDirectoryForProgram('gsoc-2026');
+    expect(gsoc2026Dir.cohort).toBe('2026');
+    expect(gsoc2026Dir.totalKnownOrgs).toBe(185);
+    expect(gsoc2026Dir.organizations.length).toBeGreaterThan(0);
 
     const hackDir = PROGRAM_DIRECTORIES.hacktoberfest;
     expect(hackDir.directoryAvailable).toBe(false);
     expect(hackDir.organizations).toEqual([]);
   });
 
-  it('computes deterministic upcoming, active, completed, and unavailable/outdated program states', () => {
-    const gsoc = getProgramPreset('gsoc');
+  it('computes deterministic upcoming, applications-open, active, completed, and unavailable/outdated program states', () => {
+    const gsoc = getProgramPreset('gsoc-2026');
     const outreachy = getProgramPreset('outreachy');
     const hacktoberfest = getProgramPreset('hacktoberfest');
 
@@ -104,7 +104,8 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(computeProgramStatus(hacktoberfest, Date.UTC(2026, 8, 15)).state).toBe('upcoming');
     expect(computeProgramStatus(outreachy, Date.UTC(2026, 6, 1)).state).toBe('upcoming');
 
-    // Active
+    // Applications open & Active
+    expect(computeProgramStatus(gsoc, Date.UTC(2026, 0, 25)).state).toBe('applications-open');
     expect(computeProgramStatus(gsoc, Date.UTC(2026, 5, 15)).state).toBe('active');
     expect(computeProgramStatus(hacktoberfest, Date.UTC(2026, 9, 15)).state).toBe('active');
     // Dec 8, 2026 -> Outreachy Dec 2026 internship cohort is active (apps closed Nov 9)
@@ -154,13 +155,18 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(hubSections[0].getAttribute('aria-label')).toBe('Open Source Programs Explorer');
     expect(hubSections[1].getAttribute('aria-label')).toBe('Hub directories');
 
-    // GSoC shows eligibility, timeline, GSSoC warning, and official links
-    expect(container.textContent).toContain('Google Summer of Code (GSoC)');
+    // GSoC 2027 renders by default with official links, GSSoC distinction warning, and archive switch
+    expect(container.textContent).toContain('Google Summer of Code 2027');
     expect(container.textContent).toContain('GirlScript Summer of Code (GSSoC)');
     expect(container.querySelector('a[href^="https://summerofcode.withgoogle.com"]')).not.toBeNull();
+
+    // Switch to 2026 GSoC archive directory to inspect verified 2026 mentoring orgs
+    const archiveSwitchBtn = container.querySelector('[data-switch-program-id="gsoc-2026"]');
+    expect(archiveSwitchBtn).not.toBeNull();
+    archiveSwitchBtn.click();
     expect(container.querySelector('a[href="https://summerofcode.withgoogle.com/programs/2026/organizations"]')).not.toBeNull();
 
-    // Filter GSoC directory by Rust org + Rust language
+    // Filter GSoC 2026 directory by Rust org + Rust language
     const rustOrgBtn = container.querySelector('[data-org-id="rust-lang"]');
     expect(rustOrgBtn).not.toBeNull();
     rustOrgBtn.click();
@@ -197,7 +203,7 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     // Unit filter helper sanity
-    const filteredPy = filterProgramDirectory(PROGRAM_DIRECTORIES.gsoc, { language: 'Python', beginnerOnly: true });
+    const filteredPy = filterProgramDirectory(PROGRAM_DIRECTORIES['gsoc-2026'], { language: 'Python', beginnerOnly: true });
     expect(filteredPy.matchingRepos.every((r) => r.language === 'Python' && r.beginnerFriendlyHint)).toBe(true);
   });
 

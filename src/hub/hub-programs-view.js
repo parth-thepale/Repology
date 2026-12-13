@@ -1,8 +1,8 @@
 /**
  * Phase C: Open Source Programs Explorer (`/hub/programs` and embedded in `/hub` above Discover).
  * Strict separation of static catalog metadata (`programs-catalog.js`) and changing organization
- * directories (`program-directories.js`). Zero GitHub/Hub API calls on initial render, program switch,
- * or local filter selection.
+ * directories (`programs-directories.js`). Zero GitHub/Hub API calls on initial render, year/status
+ * filtering, program switch, or local filter selection.
  */
 
 import { sanitizeExternalUrl } from '../core/formatters.js';
@@ -16,11 +16,17 @@ import {
 } from './hub-presenters.js';
 import { renderHubEmptyState, renderHubLoadingState } from './hub-states.js';
 import { normalizeRepoFilters } from './hub-url.js';
-import { PROGRAM_PRESETS, getProgramPreset } from './programs-catalog.js';
 import {
+  PROGRAM_PRESETS,
+  getAvailableProgramYears,
+  getProgramPreset,
+} from './programs-catalog.js';
+import {
+  PROGRAM_STATUS_FILTERS,
   computeProgramStatus,
   evaluateDirectoryFreshness,
   filterProgramDirectory,
+  filterProgramsByYearAndStatus,
   getDirectoryForProgram,
 } from './programs-directories.js';
 
@@ -28,19 +34,39 @@ const EXTRA_DIRECTORY_LANGUAGES = ['C'];
 const ALL_PROGRAM_LANGUAGES = Array.from(new Set([...ALLOWED_LANGUAGES, ...EXTRA_DIRECTORY_LANGUAGES]));
 const HUB_ALLOWED_LANG_SET = new Set(ALLOWED_LANGUAGES);
 
-function parseProgramsSearchParams(search = '') {
+const STATUS_FILTER_LABELS = Object.freeze({
+  all: 'All Statuses',
+  upcoming: 'Upcoming',
+  'applications-open': 'Applications Open',
+  active: 'Active',
+  completed: 'Completed',
+  unannounced: 'Unannounced',
+});
+
+function parseProgramsSearchParams(search = '', availableYears = []) {
   const clean = typeof search === 'string' && search.startsWith('?') ? search.slice(1) : String(search || '');
   const params = new URLSearchParams(clean);
+  const yearParam = String(params.get('year') || '').trim();
+  const statusParam = String(params.get('status') || '').trim().toLowerCase();
+  const validYears = new Set(availableYears.map((y) => String(y)));
+
   return {
-    programId: params.get('program') || 'gsoc',
+    programId: params.get('program') || '',
+    year: validYears.has(yearParam) ? yearParam : 'all',
+    status: PROGRAM_STATUS_FILTERS.includes(statusParam) ? statusParam : 'all',
     orgId: params.get('org') || '',
     language: params.get('language') || '',
     beginnerOnly: params.get('beginnerFriendly') === 'true',
   };
 }
 
-function buildProgramsUrl({ programId, orgId, language, beginnerOnly }, pathname = '/hub/programs') {
+function buildProgramsUrl(
+  { programId, year, status, orgId, language, beginnerOnly },
+  pathname = '/hub/programs'
+) {
   const params = new URLSearchParams();
+  if (year && year !== 'all') params.set('year', year);
+  if (status && status !== 'all') params.set('status', status);
   if (programId) params.set('program', programId);
   if (orgId) params.set('org', orgId);
   if (language) params.set('language', language);
@@ -70,6 +96,15 @@ function createSafeExternalLink(href, label, variant = 'btn btn-secondary btn-sm
   return link;
 }
 
+function resolveProgramFromList(presets, programId) {
+  if (!Array.isArray(presets) || presets.length === 0) return null;
+  if (presets === PROGRAM_PRESETS) {
+    return getProgramPreset(programId);
+  }
+  const clean = typeof programId === 'string' ? programId.trim().toLowerCase() : '';
+  return presets.find((p) => p?.id === clean) || presets[0];
+}
+
 /**
  * Mounts the interactive Programs Explorer into any container host.
  * Issues zero network calls unless the user explicitly clicks live repository search.
@@ -79,6 +114,7 @@ export function mountHubProgramsSection(
   {
     shell = null,
     hubClient = defaultHubClient,
+    presets = PROGRAM_PRESETS,
     search = '',
     mode = 'full',
     nowFn = () => Date.now(),
@@ -90,6 +126,9 @@ export function mountHubProgramsSection(
   } = {}
 ) {
   if (!host) return () => {};
+
+  const catalogPresets = Array.isArray(presets) ? presets : PROGRAM_PRESETS;
+  const availableYears = getAvailableProgramYears(catalogPresets);
 
   const localAbort = new AbortController();
   let liveRequestAbort = null;
@@ -105,8 +144,11 @@ export function mountHubProgramsSection(
     signal.addEventListener('abort', () => localAbort.abort(), { once: true });
   }
 
-  const parsed = parseProgramsSearchParams(search);
-  let selectedProgramId = getProgramPreset(parsed.programId).id;
+  const parsed = parseProgramsSearchParams(search, availableYears);
+  let selectedYear = parsed.year;
+  let selectedStatus = parsed.status;
+  const initialProgram = resolveProgramFromList(catalogPresets, parsed.programId);
+  let selectedProgramId = initialProgram?.id || '';
   let selectedOrgId = parsed.orgId;
   let selectedLanguage = ALL_PROGRAM_LANGUAGES.includes(parsed.language) ? parsed.language : '';
   let beginnerOnly = Boolean(parsed.beginnerOnly);
@@ -135,26 +177,32 @@ export function mountHubProgramsSection(
   const headNote = document.createElement('p');
   headNote.className = 'hub-section-note';
   headNote.textContent =
-    'Explore official program timelines, eligibility rules, participating org directories, and curated starter repositories without spending GitHub API quota.';
+    'Browse 2027 & 2026 open-source programs by year and lifecycle status with verified official sources, eligibility, timelines, and zero automatic GitHub API calls.';
   sectionHead.append(heading, headNote);
   wrapper.appendChild(sectionHead);
 
-  // 1. Dedicated Program Selector Bar
+  // 1. Year + Status Discovery Filter Strip
+  const discoveryFilterBar = document.createElement('div');
+  discoveryFilterBar.className = 'hub-programs-filter-strip';
+  discoveryFilterBar.setAttribute('aria-label', 'Filter programs by year and status');
+  wrapper.appendChild(discoveryFilterBar);
+
+  // 2. Dedicated Program Selector Bar
   const selectorBar = document.createElement('div');
   selectorBar.className = 'hub-programs-tabs';
   selectorBar.setAttribute('role', 'group');
   selectorBar.setAttribute('aria-label', 'Select open source program');
   wrapper.appendChild(selectorBar);
 
-  // 2. Program Overview Host
+  // 3. Program Overview Host
   const overviewHost = document.createElement('div');
   wrapper.appendChild(overviewHost);
 
-  // 3. Organization Directory + Filter Controls Host
+  // 4. Organization Directory + Filter Controls Host
   const directoryHost = document.createElement('div');
   wrapper.appendChild(directoryHost);
 
-  // 4. Repository Discovery Split: Curated Directory Repos & Optional Live Search
+  // 5. Repository Discovery Split: Curated Directory Repos & Optional Live Search
   const curatedReposHost = document.createElement('div');
   curatedReposHost.id = 'programs-curated-repos';
   wrapper.appendChild(curatedReposHost);
@@ -173,10 +221,28 @@ export function mountHubProgramsSection(
     }
   };
 
+  const getFilteredPresets = (currentNow = nowFn()) =>
+    filterProgramsByYearAndStatus(catalogPresets, {
+      year: selectedYear,
+      status: selectedStatus,
+      nowMs: currentNow,
+    });
+
+  const getActiveProgram = (visiblePresets) => {
+    if (!Array.isArray(visiblePresets) || visiblePresets.length === 0) return null;
+    const match = visiblePresets.find((p) => p.id === selectedProgramId);
+    if (match) return match;
+    selectedProgramId = visiblePresets[0].id;
+    selectedOrgId = '';
+    return visiblePresets[0];
+  };
+
   const syncUrlIfNeeded = () => {
     if (mode !== 'full' || typeof onSyncHubUrl !== 'function') return;
     const nextUrl = buildProgramsUrl({
       programId: selectedProgramId,
+      year: selectedYear,
+      status: selectedStatus,
       orgId: selectedOrgId,
       language: selectedLanguage,
       beginnerOnly,
@@ -184,30 +250,36 @@ export function mountHubProgramsSection(
     onSyncHubUrl(nextUrl, { replace: true });
   };
 
-  const renderIdleLiveSearch = () => {
+  const renderIdleLiveSearch = (program) => {
     hasLiveResults = false;
     liveBannerHost.replaceChildren();
-    const program = getProgramPreset(selectedProgramId);
+    if (!program) {
+      liveResultsHost.replaceChildren();
+      return;
+    }
     renderHubEmptyState(liveResultsHost, {
       kind: 'idle',
       badgeLabel: '[LIVE_HUB_SEARCH // ZERO_AUTO_FETCH]',
       title: program.hubTopicFallback
         ? `COMMUNITY TOPIC SEARCH: topic:${program.hubTopicFallback}`
-        : `OPTIONAL LIVE GITHUB REPOSITORY SEARCH (${program.shortName})`,
+        : `OPTIONAL LIVE GITHUB REPOSITORY SEARCH (${program.shortName || program.name})`,
       description: program.hubTopicFallback
-        ? 'No API requests ran. Click SEARCH_LIVE_HUB_REPOS above to query public GitHub repositories self-tagged with the "hacktoberfest" topic via /api/hub/repos. Maintainer-applied tags do not prove official Hacktoberfest event eligibility.'
+        ? 'No API requests ran. Click SEARCH_HACKTOBERFEST_TOPIC_REPOS above to query public GitHub repositories self-tagged with the "hacktoberfest" topic via /api/hub/repos. Maintainer-applied tags do not prove official Hacktoberfest event eligibility.'
         : 'No GitHub API calls are made to view program info or verified org repositories. Click SEARCH_LIVE_HUB_REPOS above only if you want broader keyword-based GitHub repository discovery via /api/hub/repos.',
       signal: combinedSignal,
     });
   };
 
   const runLiveRepoSearch = async ({ bypassCache = false } = {}) => {
+    const visible = getFilteredPresets();
+    const program = getActiveProgram(visible);
+    if (!program) return;
+
     cancelLiveSearch();
     const mySeq = liveSeq;
     const reqAbort = new AbortController();
     liveRequestAbort = reqAbort;
 
-    const program = getProgramPreset(selectedProgramId);
     const directory = getDirectoryForProgram(program.id);
     const activeOrg = (directory?.organizations || []).find((o) => o.id === selectedOrgId) || null;
     const validHubLanguage = HUB_ALLOWED_LANG_SET.has(selectedLanguage) ? selectedLanguage : '';
@@ -224,7 +296,7 @@ export function mountHubProgramsSection(
           page: 1,
         }
       : {
-          q: activeOrg ? activeOrg.githubOrg || activeOrg.name : program.shortName,
+          q: activeOrg ? activeOrg.githubOrg || activeOrg.name : program.hubSearchQuery || program.shortName || program.name,
           language: validHubLanguage,
           beginnerFriendly: beginnerOnly,
           activity: '365d',
@@ -234,15 +306,16 @@ export function mountHubProgramsSection(
         };
 
     const queryFilters = normalizeRepoFilters(rawFilters);
+    const displayTag = String(program.shortName || program.name || 'PROGRAM').toUpperCase();
 
     if (!bypassCache || !hasLiveResults) {
       renderHubLoadingState(liveResultsHost, {
-        message: `SEARCHING HUB REPOSITORIES FOR ${program.shortName.toUpperCase()}...`,
+        message: `SEARCHING HUB REPOSITORIES FOR ${displayTag}...`,
         variant: 'cards',
         count: 3,
         onCancel: () => {
           cancelLiveSearch();
-          renderIdleLiveSearch();
+          renderIdleLiveSearch(program);
           announce('Cancelled program repository search.');
         },
         signal: combinedSignal,
@@ -326,8 +399,8 @@ export function mountHubProgramsSection(
       preserveExistingOnRefreshError: Boolean(bypassCache),
       wasRefreshed: Boolean(bypassCache),
       emptyOptions: {
-        title: `NO LIVE HUB REPOSITORIES MATCHED`,
-        description: `No public repositories matched ${program.shortName} search filters${validHubLanguage ? ` for ${validHubLanguage}` : ''}. Broaden language or beginner-friendly filters and retry.`,
+        title: 'NO LIVE HUB REPOSITORIES MATCHED',
+        description: `No public repositories matched ${program.shortName || program.name} search filters${validHubLanguage ? ` for ${validHubLanguage}` : ''}. Broaden language or beginner-friendly filters and retry.`,
         primaryAction: {
           label: 'RESET_FILTERS',
           variant: 'primary',
@@ -355,16 +428,101 @@ export function mountHubProgramsSection(
     hasLiveResults = outcome.renderedResults;
   };
 
-  function renderSelectorBar() {
+  function renderDiscoveryFilterBar(currentNow) {
+    discoveryFilterBar.replaceChildren();
+
+    const yearGroup = document.createElement('div');
+    yearGroup.className = 'hub-programs-filter-group';
+    yearGroup.setAttribute('role', 'group');
+    yearGroup.setAttribute('aria-label', 'Filter programs by year');
+
+    const yearLabel = document.createElement('span');
+    yearLabel.className = 'hub-programs-filter-label';
+    yearLabel.textContent = 'SEASON_YEAR';
+    yearGroup.appendChild(yearLabel);
+
+    for (const yr of ['all', ...availableYears.map(String)]) {
+      const active = selectedYear === yr;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = active ? 'preset-chip active' : 'preset-chip';
+      btn.dataset.yearFilter = yr;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.textContent = yr === 'all' ? 'All Years' : yr;
+      btn.addEventListener(
+        'click',
+        () => {
+          if (selectedYear === yr) return;
+          cancelLiveSearch();
+          selectedYear = yr;
+          syncUrlIfNeeded();
+          renderAll();
+          announce(`Filtered programs to ${yr === 'all' ? 'all years' : `${yr} season`}.`);
+        },
+        { signal: combinedSignal }
+      );
+      yearGroup.appendChild(btn);
+    }
+
+    const statusGroup = document.createElement('div');
+    statusGroup.className = 'hub-programs-filter-group';
+    statusGroup.setAttribute('role', 'group');
+    statusGroup.setAttribute('aria-label', 'Filter programs by status');
+
+    const statusLabel = document.createElement('span');
+    statusLabel.className = 'hub-programs-filter-label';
+    statusLabel.textContent = 'STATUS';
+    statusGroup.appendChild(statusLabel);
+
+    const yearScopedPresets = filterProgramsByYearAndStatus(catalogPresets, {
+      year: selectedYear,
+      status: 'all',
+      nowMs: currentNow,
+    });
+    const statusCounts = new Map();
+    for (const p of yearScopedPresets) {
+      const st = computeProgramStatus(p, currentNow).state;
+      statusCounts.set(st, (statusCounts.get(st) || 0) + 1);
+    }
+
+    for (const stKey of PROGRAM_STATUS_FILTERS) {
+      const active = selectedStatus === stKey;
+      const count = stKey === 'all' ? yearScopedPresets.length : statusCounts.get(stKey) || 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = active ? 'preset-chip active' : 'preset-chip';
+      btn.dataset.statusFilter = stKey;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.textContent = `${STATUS_FILTER_LABELS[stKey] || stKey} (${count})`;
+      btn.addEventListener(
+        'click',
+        () => {
+          if (selectedStatus === stKey) return;
+          cancelLiveSearch();
+          selectedStatus = stKey;
+          syncUrlIfNeeded();
+          renderAll();
+          announce(`Filtered programs by status: ${STATUS_FILTER_LABELS[stKey] || stKey}.`);
+        },
+        { signal: combinedSignal }
+      );
+      statusGroup.appendChild(btn);
+    }
+
+    discoveryFilterBar.append(yearGroup, statusGroup);
+  }
+
+  function renderSelectorBar(visiblePresets, currentNow) {
     selectorBar.replaceChildren();
-    const currentNow = nowFn();
-    for (const preset of PROGRAM_PRESETS) {
+    for (const preset of visiblePresets) {
       const status = computeProgramStatus(preset, currentNow);
       const isSelected = preset.id === selectedProgramId;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = isSelected ? 'switch-tab active hub-program-tab' : 'switch-tab hub-program-tab';
       btn.dataset.programId = preset.id;
+      if (preset.programKey) btn.dataset.programKey = preset.programKey;
+      if (preset.year) btn.dataset.programYear = String(preset.year);
       btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
 
       const nameSpan = document.createElement('span');
@@ -386,7 +544,7 @@ export function mountHubProgramsSection(
           selectedOrgId = '';
           syncUrlIfNeeded();
           renderAll();
-          announce(`Selected ${preset.name} program preset.`);
+          announce(`Selected ${preset.name}.`);
         },
         { signal: combinedSignal }
       );
@@ -394,13 +552,14 @@ export function mountHubProgramsSection(
     }
   }
 
-  function renderOverviewCard(program, status) {
+  function renderOverviewCard(program, status, directory, dirFreshness) {
     overviewHost.replaceChildren();
 
     const card = document.createElement('article');
     card.className = 'hub-program-overview-card';
     card.dataset.programOverview = program.id;
     card.dataset.programState = status.state;
+    if (program.programKey) card.dataset.programKey = program.programKey;
 
     const topRow = document.createElement('div');
     topRow.className = 'hub-program-top-row';
@@ -408,42 +567,56 @@ export function mountHubProgramsSection(
     const titleWrap = document.createElement('div');
     const title = document.createElement('h3');
     title.className = 'hub-program-title';
-    title.textContent = program.name;
+    title.textContent = program.name || 'Program Name Unavailable';
     const organizer = document.createElement('p');
     organizer.className = 'hub-program-organizer';
-    organizer.textContent = `Organizer: ${program.organizer} · Reference Cycle: ${program.edition?.label || 'N/A'}`;
+    const editionText = program.edition?.label || 'Unavailable';
+    const yearText = program.year ? ` · Season: ${program.year}` : '';
+    organizer.textContent = `Organizer: ${program.organizer || 'Unavailable'} · Edition: ${editionText}${yearText}`;
     titleWrap.append(title, organizer);
 
+    const verifiedDate = program.lastVerified || program.lastUpdated || null;
     const badgeGroup = document.createElement('div');
     badgeGroup.className = 'hub-card-actions';
     badgeGroup.appendChild(createHubBadge({ label: status.label, tone: status.tone }));
     badgeGroup.appendChild(
       createHubBadge({
-        label: `LAST_UPDATED: ${program.lastUpdated}`,
-        tone: status.isOutdated ? 'warning' : 'default',
+        label: status.state === 'unannounced'
+          ? 'UNANNOUNCED_DATES'
+          : status.state === 'unavailable'
+            ? 'TIMELINE_UNAVAILABLE'
+            : 'CONFIRMED_OFFICIAL_TIMELINE',
+        tone: status.isConfirmed ? 'nominal' : 'warning',
       })
     );
-    if (status.isOutdated || status.isNextEditionUnavailable) {
-      badgeGroup.appendChild(
-        createHubBadge({
-          label: status.state === 'completed' ? 'PAST_CYCLE // VERIFY_NEXT_EDITION' : 'VERIFY_OFFICIAL_DATES',
-          tone: 'warning',
-        })
-      );
-    }
+    badgeGroup.appendChild(
+      createHubBadge({
+        label: verifiedDate ? `LAST_VERIFIED: ${verifiedDate}` : 'LAST_VERIFIED: UNAVAILABLE',
+        tone: status.isOutdated || !verifiedDate ? 'warning' : 'default',
+      })
+    );
 
     topRow.append(titleWrap, badgeGroup);
     card.appendChild(topRow);
 
     const summary = document.createElement('p');
     summary.className = 'hub-program-summary';
-    summary.textContent = program.summary;
+    summary.textContent = program.summary || 'Program description is currently unavailable.';
     card.appendChild(summary);
 
     const statusReason = document.createElement('p');
     statusReason.className = 'hub-program-status-reason';
-    statusReason.textContent = status.reason;
+    statusReason.textContent = `Current status: ${status.reason}`;
     card.appendChild(statusReason);
+
+    if (status.isUnannounced || program.unannouncedNotice) {
+      const unannouncedBox = document.createElement('div');
+      unannouncedBox.className = 'hub-program-unannounced-box';
+      unannouncedBox.setAttribute('role', 'note');
+      unannouncedBox.textContent =
+        program.unannouncedNotice || status.reason || 'Dates and application details have not yet been officially announced.';
+      card.appendChild(unannouncedBox);
+    }
 
     if (program.distinctProgramWarning) {
       const notice = document.createElement('div');
@@ -456,51 +629,112 @@ export function mountHubProgramsSection(
     const metaGrid = document.createElement('div');
     metaGrid.className = 'hub-program-meta-grid';
 
-    // Left: Eligibility
+    // Left: Eligibility Information
     const eligCol = document.createElement('div');
     eligCol.className = 'hub-program-meta-col';
     const eligTitle = document.createElement('h4');
     eligTitle.className = 'hub-program-col-title';
-    eligTitle.textContent = 'ELIGIBILITY CRITERIA';
-    const eligList = document.createElement('ul');
-    eligList.className = 'hub-program-list';
-    for (const rule of program.eligibility || []) {
-      const li = document.createElement('li');
-      li.textContent = rule;
-      eligList.appendChild(li);
+    eligTitle.textContent = 'ELIGIBILITY INFORMATION';
+    eligCol.appendChild(eligTitle);
+    if (Array.isArray(program.eligibility) && program.eligibility.length > 0) {
+      const eligList = document.createElement('ul');
+      eligList.className = 'hub-program-list';
+      for (const rule of program.eligibility) {
+        const li = document.createElement('li');
+        li.textContent = rule;
+        eligList.appendChild(li);
+      }
+      eligCol.appendChild(eligList);
+    } else {
+      const eligNote = document.createElement('p');
+      eligNote.className = 'hub-program-unavailable-note';
+      eligNote.textContent =
+        program.eligibilityUnavailableNote ||
+        'Verified eligibility criteria have not yet been officially published.';
+      eligCol.appendChild(eligNote);
     }
-    eligCol.append(eligTitle, eligList);
 
-    // Right: Important Dates & Milestones
+    // Right: Official Timeline & Milestones
     const datesCol = document.createElement('div');
     datesCol.className = 'hub-program-meta-col';
     const datesTitle = document.createElement('h4');
     datesTitle.className = 'hub-program-col-title';
-    datesTitle.textContent = 'IMPORTANT DATES & MILESTONES';
-    const datesList = document.createElement('dl');
-    datesList.className = 'hub-program-milestones';
-    for (const item of program.milestones || []) {
-      const row = document.createElement('div');
-      row.className = 'hub-milestone-row';
-      const dt = document.createElement('dt');
-      dt.textContent = item.phase;
-      const dd = document.createElement('dd');
-      dd.textContent = item.window;
-      row.append(dt, dd);
-      datesList.appendChild(row);
+    datesTitle.textContent = 'OFFICIAL TIMELINE & MILESTONES';
+    datesCol.appendChild(datesTitle);
+    if (Array.isArray(program.milestones) && program.milestones.length > 0) {
+      const datesList = document.createElement('dl');
+      datesList.className = 'hub-program-milestones';
+      for (const item of program.milestones) {
+        const row = document.createElement('div');
+        row.className = 'hub-milestone-row';
+        const dt = document.createElement('dt');
+        dt.textContent = item.phase;
+        const dd = document.createElement('dd');
+        dd.textContent = item.window;
+        row.append(dt, dd);
+        datesList.appendChild(row);
+      }
+      datesCol.appendChild(datesList);
+    } else {
+      const timelineNote = document.createElement('p');
+      timelineNote.className = 'hub-program-unavailable-note';
+      timelineNote.textContent =
+        program.timelineUnavailableNote ||
+        program.unannouncedNotice ||
+        'Official timeline dates have not yet been published.';
+      datesCol.appendChild(timelineNote);
     }
-    datesCol.append(datesTitle, datesList);
 
     metaGrid.append(eligCol, datesCol);
     card.appendChild(metaGrid);
 
+    // Official Sources & Verification Strip
+    const sourcesWrap = document.createElement('div');
+    sourcesWrap.className = 'hub-programs-sources';
+    sourcesWrap.setAttribute('aria-label', 'Official source references');
+
+    const sourcesMeta = document.createElement('div');
+    sourcesMeta.className = 'hub-programs-sources-meta';
+    sourcesMeta.textContent = `Source References · Last Verified: ${verifiedDate || 'Unavailable'} · ${status.isConfirmed ? 'Confirmed Official Schedule' : 'Unannounced / Pending Confirmation'}`;
+    sourcesWrap.appendChild(sourcesMeta);
+
+    const validSources = (Array.isArray(program.sourceUrls) ? program.sourceUrls : [])
+      .map((u) => sanitizeExternalUrl(u, ''))
+      .filter(Boolean);
+
+    if (validSources.length > 0) {
+      const srcList = document.createElement('div');
+      srcList.className = 'hub-programs-sources-links';
+      for (const srcUrl of validSources) {
+        const a = createSafeExternalLink(srcUrl, srcUrl.replace(/^https?:\/\//, ''), 'hub-source-ref-link');
+        if (a) srcList.appendChild(a);
+      }
+      sourcesWrap.appendChild(srcList);
+    } else {
+      const noSrc = document.createElement('p');
+      noSrc.className = 'hub-program-unavailable-note';
+      noSrc.textContent = 'Official source references are unavailable.';
+      sourcesWrap.appendChild(noSrc);
+    }
+    card.appendChild(sourcesWrap);
+
+    // Official Website & Application Resource Links
     const actions = document.createElement('div');
     actions.className = 'hub-card-actions';
+
+    const dynamicOrgUrl =
+      program.organizationsDirectoryUrl ||
+      (dirFreshness?.officialListPublishedBySchedule && directory?.officialDirectoryUrl
+        ? directory.officialDirectoryUrl
+        : null);
+
     for (const [href, label, variant] of [
-      [program.officialUrl, 'OFFICIAL_PROGRAM_PAGE', 'btn btn-primary btn-sm'],
+      [program.officialUrl, 'OFFICIAL_WEBSITE', 'btn btn-primary btn-sm'],
+      [program.applicationUrl, 'APPLICATION_PORTAL', 'btn btn-secondary btn-sm'],
+      [program.programDocsUrl, 'OFFICIAL_DOCS', 'btn btn-secondary btn-sm'],
       [program.timelineUrl, 'OFFICIAL_TIMELINE', 'btn btn-secondary btn-sm'],
       [program.eligibilityUrl, 'ELIGIBILITY_RULES', 'btn btn-secondary btn-sm'],
-      [program.organizationsDirectoryUrl, 'OFFICIAL_ORG_DIRECTORY', 'btn btn-secondary btn-sm'],
+      [dynamicOrgUrl, 'OFFICIAL_ORG_DIRECTORY', 'btn btn-secondary btn-sm'],
     ]) {
       const a = createSafeExternalLink(href, label, variant);
       if (a) actions.appendChild(a);
@@ -508,6 +742,8 @@ export function mountHubProgramsSection(
     if (mode === 'embedded') {
       const fullModeUrl = buildProgramsUrl({
         programId: selectedProgramId,
+        year: selectedYear,
+        status: selectedStatus,
         orgId: selectedOrgId,
         language: selectedLanguage,
         beginnerOnly,
@@ -520,6 +756,15 @@ export function mountHubProgramsSection(
       actions.appendChild(fullModeLink);
     }
     card.appendChild(actions);
+
+    if (!sanitizeExternalUrl(program.applicationUrl, '')) {
+      const appNote = document.createElement('p');
+      appNote.className = 'hub-program-unavailable-note';
+      appNote.textContent =
+        program.applicationUnavailableNote ||
+        'Application link is unavailable until the organizer opens registration.';
+      card.appendChild(appNote);
+    }
 
     overviewHost.appendChild(card);
   }
@@ -547,14 +792,22 @@ export function mountHubProgramsSection(
         })
       );
     }
+    const rosterBadgeLabel = dirFreshness.available
+      ? dirFreshness.isOutdated
+        ? `ARCHIVE_ROSTER // UPDATED ${dirFreshness.lastUpdated}`
+        : `ORG_ROSTER // UPDATED ${dirFreshness.lastUpdated}`
+      : dirFreshness.officialListPublishedBySchedule
+        ? 'OFFICIAL_ROSTER_PUBLISHED // CHECK_SOURCE'
+        : program.edition?.announced === false
+          ? '2027_ROSTER_UNANNOUNCED'
+          : program.organizationsPublishedDate
+            ? `ORGS_PUBLISH_${program.organizationsPublishedDate.slice(0, 10)}`
+            : 'NO_CENTRAL_ORG_DIRECTORY';
+
     dirBadges.appendChild(
       createHubBadge({
-        label: dirFreshness.available
-          ? dirFreshness.isOutdated
-            ? `ARCHIVE_ROSTER // UPDATED ${dirFreshness.lastUpdated}`
-            : `ORG_ROSTER // UPDATED ${dirFreshness.lastUpdated}`
-          : 'NO_CENTRAL_ORG_DIRECTORY',
-        tone: dirFreshness.isOutdated || !dirFreshness.available ? 'warning' : 'nominal',
+        label: rosterBadgeLabel,
+        tone: dirFreshness.available && !dirFreshness.isOutdated ? 'nominal' : 'warning',
       })
     );
     dirHead.append(dirTitle, dirBadges);
@@ -564,6 +817,48 @@ export function mountHubProgramsSection(
     noteEl.className = 'hub-program-status-reason';
     noteEl.textContent = dirFreshness.note;
     dirWrap.appendChild(noteEl);
+
+    // Quick archive/official directory actions when 2027 org list is pending or available externally
+    if (!dirFreshness.available && (directory?.archiveProgramId || program.archiveOrganizationsUrl || (dirFreshness.officialListPublishedBySchedule && directory?.officialDirectoryUrl))) {
+      const dirExtraActions = document.createElement('div');
+      dirExtraActions.className = 'hub-card-actions';
+
+      if (directory?.archiveProgramId && catalogPresets.some((p) => p.id === directory.archiveProgramId)) {
+        const archiveBtn = document.createElement('button');
+        archiveBtn.type = 'button';
+        archiveBtn.className = 'btn btn-secondary btn-sm';
+        archiveBtn.dataset.switchProgramId = directory.archiveProgramId;
+        archiveBtn.textContent = 'EXPLORE_2026_ORG_ARCHIVE';
+        archiveBtn.addEventListener(
+          'click',
+          () => {
+            cancelLiveSearch();
+            selectedYear = 'all';
+            selectedStatus = 'all';
+            selectedProgramId = directory.archiveProgramId;
+            selectedOrgId = '';
+            syncUrlIfNeeded();
+            renderAll();
+            announce('Switched to 2026 past-cohort organization archive.');
+          },
+          { signal: combinedSignal }
+        );
+        dirExtraActions.appendChild(archiveBtn);
+      }
+
+      if (dirFreshness.officialListPublishedBySchedule && directory?.officialDirectoryUrl) {
+        const liveOrgLink = createSafeExternalLink(directory.officialDirectoryUrl, 'OPEN_OFFICIAL_2027_ORGS');
+        if (liveOrgLink) dirExtraActions.appendChild(liveOrgLink);
+      }
+      if (program.archiveOrganizationsUrl) {
+        const archiveExtLink = createSafeExternalLink(program.archiveOrganizationsUrl, 'OFFICIAL_PAST_ARCHIVE');
+        if (archiveExtLink) dirExtraActions.appendChild(archiveExtLink);
+      }
+
+      if (dirExtraActions.childNodes.length > 0) {
+        dirWrap.appendChild(dirExtraActions);
+      }
+    }
 
     // Organization pills
     const orgs = directory?.organizations || [];
@@ -626,7 +921,7 @@ export function mountHubProgramsSection(
       }
     }
 
-    // Repository discovery controls (Language, Beginner-friendly, Live Search, Reset)
+    // Repository discovery controls (Language, Beginner-friendly, Live Search, Issues Link, Reset)
     const controlsRow = document.createElement('div');
     controlsRow.className = 'hub-programs-filters';
 
@@ -696,6 +991,17 @@ export function mountHubProgramsSection(
       { signal: combinedSignal }
     );
 
+    const issuesFilters = {
+      category: beginnerOnly ? 'good-first-issue' : 'all',
+      ...(HUB_ALLOWED_LANG_SET.has(selectedLanguage) ? { language: selectedLanguage } : {}),
+    };
+    const issuesHubUrl = toShareableIssueUrl(issuesFilters);
+    const browseIssuesLink = document.createElement('a');
+    browseIssuesLink.href = issuesHubUrl;
+    browseIssuesLink.className = 'btn btn-secondary btn-sm';
+    browseIssuesLink.dataset.hubLink = issuesHubUrl;
+    browseIssuesLink.textContent = 'FIND_STARTER_ISSUES →';
+
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.id = 'btn-programs-reset';
@@ -714,7 +1020,7 @@ export function mountHubProgramsSection(
       { signal: combinedSignal }
     );
 
-    filterBtns.append(liveSearchBtn, resetBtn);
+    filterBtns.append(liveSearchBtn, browseIssuesLink, resetBtn);
     controlsRow.append(langWrap, begLabel, filterBtns);
     dirWrap.appendChild(controlsRow);
     directoryHost.appendChild(dirWrap);
@@ -730,15 +1036,35 @@ export function mountHubProgramsSection(
     curatedReposHost.appendChild(curatedHead);
 
     if (filtered.matchingRepos.length === 0) {
+      const emptyBadge = dirFreshness.available
+        ? '[NO_MATCHING_DIRECTORY_REPOS]'
+        : program.edition?.announced === false
+          ? '[2027_DATES_UNANNOUNCED]'
+          : program.organizationsPublishedDate
+            ? '[2027_ORG_LIST_PENDING]'
+            : '[NO_CENTRAL_DIRECTORY]';
+
+      const emptyTitle = dirFreshness.available
+        ? 'NO BUNDLED DIRECTORY REPOSITORIES MATCH YOUR FILTERS'
+        : program.edition?.announced === false
+          ? '2027 PARTICIPATING PROJECTS NOT YET ANNOUNCED'
+          : program.organizationsPublishedDate
+            ? '2027 MENTORING ORGANIZATIONS NOT YET PUBLISHED'
+            : 'NO CENTRAL ORGANIZATION REPOSITORY ROSTER';
+
+      const emptyDescription = dirFreshness.available
+        ? 'Try clearing the language/organization filter, inspecting external hosts (e.g. Debian on salsa.debian.org), or clicking SEARCH_LIVE_HUB_REPOS above.'
+        : program.edition?.announced === false
+          ? `${program.unannouncedNotice || '2027 dates and application details have not yet been officially announced.'} Use SEARCH_LIVE_HUB_REPOS above only if you want unverified keyword search across public GitHub repositories.`
+          : program.organizationsPublishedDate
+            ? `Accepted mentoring organizations for ${program.shortName || program.name} are scheduled to be published on ${program.organizationsPublishedDate.slice(0, 10)}. Use EXPLORE_2026_ORG_ARCHIVE to inspect past-cohort repositories or click SEARCH_LIVE_HUB_REPOS above.`
+            : 'This program has no closed central GitHub org roster. Click SEARCH_HACKTOBERFEST_TOPIC_REPOS / SEARCH_LIVE_HUB_REPOS above to query public GitHub repositories.';
+
       renderHubEmptyState(curatedReposHost, {
         kind: 'empty',
-        badgeLabel: directory?.directoryAvailable ? '[NO_MATCHING_DIRECTORY_REPOS]' : '[NO_CENTRAL_DIRECTORY]',
-        title: directory?.directoryAvailable
-          ? 'NO BUNDLED DIRECTORY REPOSITORIES MATCH YOUR FILTERS'
-          : 'NO CENTRAL ORGANIZATION REPOSITORY ROSTER',
-        description: directory?.directoryAvailable
-          ? 'Try clearing the language/organization filter, inspecting external hosts (e.g. Debian on salsa.debian.org), or clicking the live Hub search button above.'
-          : 'Hacktoberfest repositories are self-tagged by individual maintainers rather than listed in one central roster. Click SEARCH_HACKTOBERFEST_TOPIC_REPOS above to query community-tagged GitHub repositories.',
+        badgeLabel: emptyBadge,
+        title: emptyTitle,
+        description: emptyDescription,
         primaryAction: selectedOrgId || selectedLanguage || beginnerOnly
           ? {
               label: 'RESET_FILTERS',
@@ -821,7 +1147,14 @@ export function mountHubProgramsSection(
 
   function renderDirectoryAndRepos() {
     const currentNow = nowFn();
-    const program = getProgramPreset(selectedProgramId);
+    const visiblePresets = getFilteredPresets(currentNow);
+    const program = getActiveProgram(visiblePresets);
+    if (!program) {
+      directoryHost.replaceChildren();
+      curatedReposHost.replaceChildren();
+      renderIdleLiveSearch(null);
+      return;
+    }
     const status = computeProgramStatus(program, currentNow);
     const directory = getDirectoryForProgram(program.id);
     const dirFreshness = evaluateDirectoryFreshness(directory, status, currentNow);
@@ -832,18 +1165,48 @@ export function mountHubProgramsSection(
     });
     renderDirectoryAndFilters(program, directory, dirFreshness, filtered);
     if (!liveRequestAbort && !hasLiveResults) {
-      renderIdleLiveSearch();
+      renderIdleLiveSearch(program);
     }
   }
 
   function renderAll() {
     const currentNow = nowFn();
-    const program = getProgramPreset(selectedProgramId);
+    renderDiscoveryFilterBar(currentNow);
+    const visiblePresets = getFilteredPresets(currentNow);
+    const program = getActiveProgram(visiblePresets);
+    renderSelectorBar(visiblePresets, currentNow);
+
+    if (!program) {
+      renderHubEmptyState(overviewHost, {
+        kind: 'empty',
+        badgeLabel: '[0_MATCHING_PROGRAMS]',
+        title: 'NO PROGRAMS MATCH SELECTED YEAR AND STATUS',
+        description:
+          'No open-source programs matched the current season year and status filter combination.',
+        primaryAction: {
+          label: 'RESET_PROGRAM_FILTERS',
+          variant: 'primary',
+          onClick: () => {
+            selectedYear = 'all';
+            selectedStatus = 'all';
+            syncUrlIfNeeded();
+            renderAll();
+          },
+        },
+        signal: combinedSignal,
+      });
+      directoryHost.replaceChildren();
+      curatedReposHost.replaceChildren();
+      renderIdleLiveSearch(null);
+      return;
+    }
+
     const status = computeProgramStatus(program, currentNow);
-    renderSelectorBar();
-    renderOverviewCard(program, status);
+    const directory = getDirectoryForProgram(program.id);
+    const dirFreshness = evaluateDirectoryFreshness(directory, status, currentNow);
+    renderOverviewCard(program, status, directory, dirFreshness);
     renderDirectoryAndRepos();
-    renderIdleLiveSearch();
+    renderIdleLiveSearch(program);
   }
 
   renderAll();
@@ -862,6 +1225,7 @@ export function mountHubProgramsView(
   shell,
   {
     hubClient = defaultHubClient,
+    presets = PROGRAM_PRESETS,
     search = '',
     onSyncHubUrl,
     onNavigateHub,
@@ -882,6 +1246,7 @@ export function mountHubProgramsView(
   const stopPrograms = mountHubProgramsSection(shell.slots.content, {
     shell,
     hubClient,
+    presets,
     search,
     mode: 'full',
     nowFn,

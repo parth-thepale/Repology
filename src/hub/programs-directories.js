@@ -5,18 +5,57 @@
  * never invents unverified organizations or claims future-cycle eligibility.
  */
 
+import { PROGRAM_ALIASES } from './programs-catalog.js';
+
 const STALE_DATA_THRESHOLD_MS = 180 * 86_400_000;
 
+export const PROGRAM_STATUS_FILTERS = Object.freeze([
+  'all',
+  'upcoming',
+  'applications-open',
+  'active',
+  'completed',
+  'unannounced',
+]);
+
 export const PROGRAM_DIRECTORIES = Object.freeze({
-  gsoc: Object.freeze({
-    programId: 'gsoc',
+  'gsoc-2027': Object.freeze({
+    programId: 'gsoc-2027',
+    cohort: '2027',
+    lastUpdated: '2026-12-13',
+    totalKnownOrgs: null,
+    directoryAvailable: false,
+    expectedPublicationDate: '2027-02-18T18:00:00Z',
+    officialDirectoryUrl: 'https://summerofcode.withgoogle.com/programs/2027/organizations',
+    archiveProgramId: 'gsoc-2026',
+    completenessNote:
+      'Accepted mentoring organizations for GSoC 2027 are scheduled to be published on February 18, 2027 (18:00 UTC). Repology does not guess or backfill unannounced 2027 organizations; check the 2026 past-cohort archive for historical examples or wait for the official announcement.',
+    organizations: Object.freeze([]),
+  }),
+
+  'gssoc-2027': Object.freeze({
+    programId: 'gssoc-2027',
+    cohort: '2027',
+    lastUpdated: '2026-12-13',
+    totalKnownOrgs: null,
+    directoryAvailable: false,
+    expectedPublicationDate: null,
+    officialDirectoryUrl: null,
+    archiveProgramId: null,
+    completenessNote:
+      '2027 dates and application details have not yet been officially announced. Participating 2027 projects/organizations will appear only after GirlScript Foundation publishes official 2027 rosters on gssoc.girlscript.org.',
+    organizations: Object.freeze([]),
+  }),
+
+  'gsoc-2026': Object.freeze({
+    programId: 'gsoc-2026',
     cohort: '2026',
-    lastUpdated: '2026-12-08',
+    lastUpdated: '2026-12-13',
     totalKnownOrgs: 185,
     directoryAvailable: true,
     officialDirectoryUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
     completenessNote:
-      'Shows verified examples from the 185 accepted mentoring organizations in GSoC 2026. Browse the official GSoC archive for the complete roster. Participation in future 2027 cycles is not guaranteed until announced.',
+      'Shows verified examples from the 185 accepted mentoring organizations in GSoC 2026. Browse the official GSoC archive for the complete roster. Participation in 2027 is not confirmed until GSoC 2027 accepted orgs are published on February 18, 2027.',
     organizations: Object.freeze([
       Object.freeze({
         id: 'rust-lang',
@@ -34,7 +73,7 @@ export const PROGRAM_DIRECTORIES = Object.freeze({
             language: 'Rust',
             description: 'Core Rust compiler, standard library, and documentation.',
             beginnerFriendlyHint: true,
-            evidenceNote: 'Owned by GSoC 2026 mentoring org The Rust Project; confirm approved GSoC project ideas separately.',
+            evidenceNote: 'Owned by GSoC 2026 mentoring org The Rust Project; confirm approved project ideas separately.',
           }),
           Object.freeze({
             fullName: 'rust-lang/cargo',
@@ -61,7 +100,7 @@ export const PROGRAM_DIRECTORIES = Object.freeze({
             language: 'Python',
             description: 'The Python programming language runtime and standard library.',
             beginnerFriendlyHint: true,
-            evidenceNote: 'Flagship repository under Python Software Foundation (GSoC umbrella org).',
+            evidenceNote: 'Flagship repository under Python Software Foundation (GSoC 2026 umbrella org).',
           }),
         ]),
       }),
@@ -248,7 +287,7 @@ export const PROGRAM_DIRECTORIES = Object.freeze({
 });
 
 /**
- * Evaluates lifecycle state ('upcoming' | 'active' | 'completed' | 'unavailable')
+ * Evaluates lifecycle state ('upcoming' | 'applications-open' | 'active' | 'completed' | 'unannounced' | 'unavailable')
  * strictly from verified edition dates against nowMs.
  */
 export function computeProgramStatus(program, nowMs = Date.now()) {
@@ -257,47 +296,145 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
       state: 'unavailable',
       label: 'STATUS_UNAVAILABLE',
       tone: 'warning',
+      applicationStatus: 'unavailable',
       reason: 'Program edition timeline metadata is unavailable.',
+      isConfirmed: false,
+      isUnannounced: true,
       isOutdated: true,
+      isNextEditionUnavailable: true,
+    };
+  }
+
+  const verifiedDate = program.lastVerified || program.lastUpdated || '';
+  const updatedMs = Date.parse(verifiedDate);
+  const isStaleTimestamp = Number.isFinite(updatedMs) ? nowMs - updatedMs > STALE_DATA_THRESHOLD_MS : true;
+  const editionLabel = String(program.edition.label || program.shortName || program.name || 'EDITION').trim();
+
+  if (program.edition.announced === false) {
+    return {
+      state: 'unannounced',
+      label: `DATES_UNANNOUNCED // ${editionLabel.toUpperCase()}`,
+      tone: 'warning',
+      applicationStatus: 'unannounced',
+      reason:
+        program.unannouncedNotice ||
+        program.edition.nextEditionStatus ||
+        'Dates and application details have not yet been officially announced.',
+      isConfirmed: false,
+      isUnannounced: true,
+      isOutdated: isStaleTimestamp,
       isNextEditionUnavailable: true,
     };
   }
 
   const startMs = Date.parse(program.edition.startDate || '');
   const endMs = Date.parse(program.edition.endDate || '');
-  const updatedMs = Date.parse(program.lastUpdated || '');
-  const isStaleTimestamp = Number.isFinite(updatedMs) ? nowMs - updatedMs > STALE_DATA_THRESHOLD_MS : true;
 
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return {
       state: 'unavailable',
       label: 'DATES_UNAVAILABLE',
       tone: 'warning',
+      applicationStatus: 'unavailable',
       reason: program.edition.nextEditionStatus || 'Official edition dates have not been verified.',
+      isConfirmed: false,
+      isUnannounced: true,
       isOutdated: true,
       isNextEditionUnavailable: true,
     };
   }
 
+  const windows = Array.isArray(program.edition.applicationWindows) ? program.edition.applicationWindows : [];
+  const activeWindow = windows.find((win) => {
+    const wStart = Date.parse(win?.startDate || '');
+    const wEnd = Date.parse(win?.endDate || '');
+    return Number.isFinite(wStart) && Number.isFinite(wEnd) && nowMs >= wStart && nowMs <= wEnd;
+  });
+
   if (nowMs < startMs) {
+    const firstWin = windows[0];
+    const firstWinNote = firstWin?.startDate
+      ? ` First application window opens ${firstWin.startDate.slice(0, 10)}.`
+      : '';
     return {
       state: 'upcoming',
-      label: `UPCOMING // ${program.edition.label.toUpperCase()}`,
+      label: `UPCOMING // ${editionLabel.toUpperCase()}`,
       tone: 'info',
-      reason: `${program.edition.label} starts on ${program.edition.startDate.slice(0, 10)}.`,
+      applicationStatus: 'upcoming',
+      reason: `${editionLabel} starts on ${program.edition.startDate.slice(0, 10)}.${firstWinNote}`,
+      isConfirmed: true,
+      isUnannounced: false,
       isOutdated: isStaleTimestamp,
       isNextEditionUnavailable: false,
     };
   }
 
   if (nowMs <= endMs) {
+    if (activeWindow) {
+      const winLabel = String(activeWindow.label || 'Applications').trim();
+      const shortTag =
+        activeWindow.id === 'org-applications'
+          ? 'ORGS'
+          : activeWindow.id === 'contributor-applications'
+            ? 'CONTRIBUTORS'
+            : 'OPEN';
+      return {
+        state: 'applications-open',
+        label: `APPLICATIONS OPEN (${shortTag}) // ${editionLabel.toUpperCase()}`,
+        tone: 'nominal',
+        applicationStatus: 'open',
+        activeApplicationWindow: activeWindow,
+        reason: `${winLabel} are open (${activeWindow.startDate.slice(0, 10)} – ${activeWindow.endDate.slice(0, 10)}).`,
+        isConfirmed: true,
+        isUnannounced: false,
+        isOutdated: isStaleTimestamp,
+        isNextEditionUnavailable: false,
+      };
+    }
+
+    const phases = Array.isArray(program.edition.phases) ? program.edition.phases : [];
+    const activePhase = phases.find((p) => {
+      const pStart = Date.parse(p?.startDate || '');
+      const pEnd = Date.parse(p?.endDate || '');
+      return Number.isFinite(pStart) && Number.isFinite(pEnd) && nowMs >= pStart && nowMs <= pEnd;
+    });
+
+    const nextWindow = windows.find((win) => {
+      const wStart = Date.parse(win?.startDate || '');
+      return Number.isFinite(wStart) && nowMs < wStart;
+    });
     const appCloseMs = Date.parse(program.edition.applicationCloseDate || '');
-    const appsClosed = Number.isFinite(appCloseMs) && nowMs > appCloseMs;
+    const allWindowsClosed =
+      (windows.length > 0 &&
+        !nextWindow &&
+        windows.every((win) => {
+          const wEnd = Date.parse(win?.endDate || '');
+          return Number.isFinite(wEnd) && nowMs > wEnd;
+        })) ||
+      (Number.isFinite(appCloseMs) && nowMs > appCloseMs);
+
+    const phaseTag = activePhase?.shortLabel ? ` (${activePhase.shortLabel.replace(/_/g, ' ')})` : '';
+    const appSuffix = allWindowsClosed ? ' // APPS CLOSED' : '';
+    const label = activePhase
+      ? `ACTIVE${phaseTag}${appSuffix}`
+      : allWindowsClosed
+        ? 'ACTIVE (INTERNSHIPS) // APPS CLOSED'
+        : `ACTIVE // ${editionLabel.toUpperCase()}`;
+
+    const reason = activePhase?.description
+      ? activePhase.description
+      : nextWindow
+        ? `${editionLabel} is active. Next application window (${nextWindow.label}) opens ${nextWindow.startDate.slice(0, 10)}.`
+        : program.edition.nextEditionStatus || `${editionLabel} is currently active.`;
+
     return {
       state: 'active',
-      label: appsClosed ? `ACTIVE (INTERNSHIPS) // APPS CLOSED` : `ACTIVE // ${program.edition.label.toUpperCase()}`,
-      tone: appsClosed ? 'info' : 'nominal',
-      reason: program.edition.nextEditionStatus || `${program.edition.label} is currently active.`,
+      label,
+      tone: allWindowsClosed && !activePhase ? 'info' : 'nominal',
+      applicationStatus: nextWindow ? 'upcoming' : allWindowsClosed ? 'closed' : 'active',
+      reason,
+      isConfirmed: true,
+      isUnannounced: false,
       isOutdated: isStaleTimestamp,
       isNextEditionUnavailable: false,
     };
@@ -305,18 +442,45 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
 
   return {
     state: 'completed',
-    label: `COMPLETED // ${program.edition.label.toUpperCase()}`,
+    label: `COMPLETED // ${editionLabel.toUpperCase()}`,
     tone: 'warning',
+    applicationStatus: 'closed',
     reason:
       program.edition.nextEditionStatus ||
-      `${program.edition.label} has completed. Next cycle dates have not been published yet.`,
+      `${editionLabel} has completed. Next cycle dates have not been published yet.`,
+    isConfirmed: true,
+    isUnannounced: false,
     isOutdated: true,
     isNextEditionUnavailable: true,
   };
 }
 
 /**
- * Evaluates directory freshness and availability honestly.
+ * Filters a list of program presets by year and computed lifecycle status deterministically.
+ */
+export function filterProgramsByYearAndStatus(
+  presets = [],
+  { year = 'all', status = 'all', nowMs = Date.now() } = {}
+) {
+  const cleanYear = year === null || year === undefined || year === '' ? 'all' : String(year).trim();
+  const cleanStatus = typeof status === 'string' && status.trim() ? status.trim().toLowerCase() : 'all';
+
+  return (Array.isArray(presets) ? presets : []).filter((program) => {
+    if (!program) return false;
+    if (cleanYear !== 'all') {
+      const progYear = String(program.year ?? program.edition?.year ?? '');
+      if (progYear !== cleanYear) return false;
+    }
+    if (cleanStatus !== 'all') {
+      const st = computeProgramStatus(program, nowMs).state;
+      if (st !== cleanStatus) return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Evaluates directory freshness, expected announcement date, and availability honestly.
  */
 export function evaluateDirectoryFreshness(directory, programStatus, nowMs = Date.now()) {
   if (!directory) {
@@ -324,17 +488,30 @@ export function evaluateDirectoryFreshness(directory, programStatus, nowMs = Dat
       available: false,
       isOutdated: true,
       lastUpdated: null,
+      officialListPublishedBySchedule: false,
       note: 'No directory snapshot available for this program.',
     };
   }
   const updatedMs = Date.parse(directory.lastUpdated || '');
   const aged = Number.isFinite(updatedMs) ? nowMs - updatedMs > STALE_DATA_THRESHOLD_MS : true;
   const completedCycle = programStatus?.state === 'completed';
+  const expectedMs = Date.parse(directory.expectedPublicationDate || '');
+  const officialListPublishedBySchedule = Number.isFinite(expectedMs) && nowMs >= expectedMs;
+  const hasOrgs = Boolean(
+    directory.directoryAvailable && Array.isArray(directory.organizations) && directory.organizations.length > 0
+  );
+
+  let note = directory.completenessNote || '';
+  if (!hasOrgs && officialListPublishedBySchedule && directory.officialDirectoryUrl) {
+    note = `Official ${directory.cohort} organization list is scheduled as published on ${directory.expectedPublicationDate.slice(0, 10)}. Local snapshot has not yet imported the roster — open the official directory to browse the live list.`;
+  }
+
   return {
-    available: Boolean(directory.directoryAvailable && Array.isArray(directory.organizations) && directory.organizations.length > 0),
+    available: hasOrgs,
     isOutdated: aged || completedCycle,
     lastUpdated: directory.lastUpdated || null,
-    note: directory.completenessNote || '',
+    officialListPublishedBySchedule,
+    note,
   };
 }
 
@@ -385,5 +562,10 @@ export function filterProgramDirectory(
 }
 
 export function getDirectoryForProgram(programId) {
-  return PROGRAM_DIRECTORIES[programId] || null;
+  if (typeof programId !== 'string') return null;
+  const clean = programId.trim().toLowerCase();
+  if (!clean) return null;
+  if (PROGRAM_DIRECTORIES[clean]) return PROGRAM_DIRECTORIES[clean];
+  const aliasTarget = PROGRAM_ALIASES[clean];
+  return aliasTarget ? PROGRAM_DIRECTORIES[aliasTarget] || null : null;
 }
