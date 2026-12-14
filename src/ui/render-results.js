@@ -647,6 +647,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     { id: 'files', label: 'Files', badge: `${contents.length}` },
     { id: 'contribute', label: 'Contribute', badge: '' },
     { id: 'readme', label: 'README', badge: readmeText ? 'Available' : 'None' },
+    { id: 'mindmap', label: 'Mind Map', badge: isEmptyRepo ? 'Empty' : treeTruncated ? 'Partial' : treeError || (treeEntries.length === 0 && contents.length > 0) ? 'Root' : 'Tree' },
   ];
 
   const panels = {};
@@ -682,6 +683,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       });
       if (tab.id === 'readme' && typeof ensureReadmeMounted === 'function') {
         ensureReadmeMounted();
+      }
+      if (tab.id === 'mindmap' && typeof ensureMindMapMounted === 'function') {
+        ensureMindMapMounted();
       }
       if (tab.id === 'contribute' && typeof contributeController?.ensureIssuesLoaded === 'function') {
         contributeController.ensureIssuesLoaded();
@@ -1691,6 +1695,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     readmePanel.innerHTML = '<div class="skeleton-terminal" role="status"><div class="skeleton-stream-bar"><span class="loading-status-text">Loading README preview...</span></div></div>';
     import('./render-readme.js')
       .then(({ renderReadme }) => {
+        if (signal?.aborted) {
+          readmeLoading = false;
+          return;
+        }
         readmeMounted = true;
         renderReadme(readmePanel, {
           readmeText,
@@ -1711,6 +1719,44 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   }
   panelsContainer.appendChild(readmePanel);
   panels['readme'] = readmePanel;
+
+  // --- Panel 9: Repository Mind Map (lazy-loaded to keep mindmap UI/builder out of initial bundle) ---
+  const mindmapPanel = document.createElement('div');
+  mindmapPanel.id = 'panel-mindmap';
+  mindmapPanel.role = 'tabpanel';
+  mindmapPanel.setAttribute('aria-labelledby', 'tab-mindmap');
+  mindmapPanel.hidden = true;
+  mindmapPanel.style.display = 'none';
+
+  let mindmapMounted = false;
+  let mindmapLoading = false;
+  function ensureMindMapMounted() {
+    if (mindmapMounted || mindmapLoading) return;
+    mindmapLoading = true;
+    mindmapPanel.innerHTML = '<div class="skeleton-terminal" role="status"><div class="skeleton-stream-bar"><span class="loading-status-text">Loading Repository Mind Map...</span></div></div>';
+    import('./render-mindmap.js')
+      .then(({ renderMindMap }) => {
+        if (signal?.aborted) {
+          mindmapLoading = false;
+          return;
+        }
+        mindmapMounted = true;
+        renderMindMap(mindmapPanel, {
+          data,
+          signal,
+          onRetryRefresh,
+        });
+      })
+      .catch(() => {
+        mindmapLoading = false;
+        mindmapPanel.innerHTML = '<div class="radar-telemetry-error" role="alert"><div class="error-headline">Could not load Repository Mind Map</div></div>';
+      });
+  }
+  if (window.location.hash === '#mindmap') {
+    ensureMindMapMounted();
+  }
+  panelsContainer.appendChild(mindmapPanel);
+  panels['mindmap'] = mindmapPanel;
 
   resultsConsole.appendChild(panelsContainer);
   container.appendChild(resultsConsole);

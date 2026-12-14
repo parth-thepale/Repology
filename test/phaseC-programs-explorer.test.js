@@ -3,6 +3,7 @@ import { PROGRAM_PRESETS, getProgramPreset, PROGRAMS_CATALOG_LAST_UPDATED } from
 import {
   PROGRAM_DIRECTORIES,
   computeProgramStatus,
+  ensureProgramDirectoriesLoaded,
   evaluateDirectoryFreshness,
   filterProgramDirectory,
   getDirectoryForProgram,
@@ -73,9 +74,27 @@ describe('Phase C — Open Source Programs Explorer', () => {
     vi.useRealTimers();
   });
 
-  it('maintains separate versioned metadata & directories and distinguishes GSoC from GSSoC honestly', () => {
+  it('maintains separate versioned metadata & directories and distinguishes GSoC from GSSoC honestly', async () => {
+    await ensureProgramDirectoriesLoaded();
     const ids = PROGRAM_PRESETS.map((p) => p.id);
-    expect(ids).toEqual(['gsoc-2027', 'gssoc-2027', 'gsoc-2026', 'hacktoberfest', 'outreachy']);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'gsoc-2027',
+        'gssoc-2027',
+        'gsoc-2026',
+        'gssoc-2026',
+        'hacktoberfest',
+        'outreachy',
+        'mlh-fellowship-2027',
+        'season-of-kde-2027',
+        'cncf-lfx-2027',
+        'foss-hack-2027',
+        'lfx-mentorship',
+        'season-of-commits-2026',
+        'cncf-lfx-2026',
+        'foss-hack-2026',
+      ])
+    );
     expect(PROGRAMS_CATALOG_LAST_UPDATED).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     const gsoc2027 = getProgramPreset('gsoc-2027');
@@ -86,8 +105,13 @@ describe('Phase C — Open Source Programs Explorer', () => {
 
     const gsoc2026Dir = getDirectoryForProgram('gsoc-2026');
     expect(gsoc2026Dir.cohort).toBe('2026');
-    expect(gsoc2026Dir.totalKnownOrgs).toBe(185);
-    expect(gsoc2026Dir.organizations.length).toBeGreaterThan(0);
+    expect(gsoc2026Dir.totalKnownOrgs).toBe(184);
+    expect(gsoc2026Dir.organizations.length).toBe(184);
+
+    const gssoc2026Dir = getDirectoryForProgram('gssoc-2026');
+    expect(gssoc2026Dir.cohort).toBe('2026');
+    expect(gssoc2026Dir.totalKnownOrgs).toBe(423);
+    expect(gssoc2026Dir.organizations.length).toBeGreaterThan(0);
 
     const hackDir = PROGRAM_DIRECTORIES.hacktoberfest;
     expect(hackDir.directoryAvailable).toBe(false);
@@ -134,15 +158,16 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(staleDir.isOutdated).toBe(true);
   });
 
-  it('integrates above /hub with zero API calls, filters org/language/beginner cleanly, and handles empty states', () => {
+  it('integrates above /hub with zero API calls, filters org/language/beginner cleanly, and handles empty states', async () => {
     const fetchMock = vi.fn();
     const client = createHubApiClient({ fetchImpl: fetchMock });
     const container = document.createElement('div');
     const inspectSpy = vi.fn();
+    const navHubSpy = vi.fn();
 
     mountHubRoute(container, parseHubRoute('/hub'), {
       hubClient: client,
-      onNavigateHub: vi.fn(),
+      onNavigateHub: navHubSpy,
       onNavigateCore: vi.fn(),
       onInspectRepo: inspectSpy,
     });
@@ -155,7 +180,24 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(hubSections[0].getAttribute('aria-label')).toBe('Open Source Programs Explorer');
     expect(hubSections[1].getAttribute('aria-label')).toBe('Hub directories');
 
-    // GSoC 2027 renders by default with official links, GSSoC distinction warning, and archive switch
+    // Minimal competition cards appear on /hub above the existing Hub directories
+    expect(container.querySelector('[data-program-card="gsoc-2027"]')).not.toBeNull();
+    expect(container.querySelector('[data-program-card="mlh-fellowship-2027"]')).not.toBeNull();
+    expect(container.querySelector('[data-program-card="outreachy"]')).not.toBeNull();
+    container.querySelector('[data-program-id="gsoc-2027"]').click();
+    expect(navHubSpy).toHaveBeenCalledWith('/hub/programs?program=gsoc-2027');
+
+    // Mount /hub/programs directly for detail view, archive switching, and org/language filters
+    mountHubRoute(container, parseHubRoute('/hub/programs'), {
+      hubClient: client,
+      search: '?program=gsoc-2027',
+      onNavigateHub: navHubSpy,
+      onNavigateCore: vi.fn(),
+      onInspectRepo: inspectSpy,
+    });
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-program-overview="gsoc-2027"]')).not.toBeNull();
+    });
     expect(container.textContent).toContain('Google Summer of Code 2027');
     expect(container.textContent).toContain('GirlScript Summer of Code (GSSoC)');
     expect(container.querySelector('a[href^="https://summerofcode.withgoogle.com"]')).not.toBeNull();
@@ -165,12 +207,21 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(archiveSwitchBtn).not.toBeNull();
     archiveSwitchBtn.click();
     expect(container.querySelector('a[href="https://summerofcode.withgoogle.com/programs/2026/organizations"]')).not.toBeNull();
+    expect(container.querySelector('#btn-explore-all-repositories')?.getAttribute('href')).toBe(
+      '/hub/programs/repositories?program=gsoc&year=2026'
+    );
 
-    // Filter GSoC 2026 directory by Rust org + Rust language
-    const rustOrgBtn = container.querySelector('[data-org-id="rust-lang"]');
+    // Filter GSoC 2026 directory by The Rust Foundation org + Rust language
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-org-id="the-rust-foundation"]')).not.toBeNull();
+    });
+    const rustOrgBtn = container.querySelector('[data-org-id="the-rust-foundation"]');
     expect(rustOrgBtn).not.toBeNull();
     rustOrgBtn.click();
     expect(container.textContent).toContain('rust-lang/rust');
+    expect(container.textContent).toContain('OFFICIALLY_PARTICIPATING');
+    expect(container.textContent).toContain('rust-lang/cargo');
+    expect(container.textContent).toContain('ORGANIZATION_REPOSITORY');
     expect(container.textContent).not.toContain('python/cpython');
 
     // Language mismatch produces honest empty state + Reset Filters recovery
@@ -179,12 +230,14 @@ describe('Phase C — Open Source Programs Explorer', () => {
     langSelect.dispatchEvent(new Event('change'));
     expect(container.textContent).toContain('NO BUNDLED DIRECTORY REPOSITORIES MATCH YOUR FILTERS');
 
-    // Switch to Hacktoberfest (zero API calls, no centralized org roster)
+    // Return to competition cards and open Hacktoberfest (zero API calls, no centralized org roster)
+    container.querySelector('#btn-programs-back').click();
     container.querySelector('[data-program-id="hacktoberfest"]').click();
     expect(container.textContent).toContain('NO CENTRAL ORGANIZATION REPOSITORY ROSTER');
     expect(container.querySelector('#btn-programs-live-search').textContent).toContain('SEARCH_HACKTOBERFEST_TOPIC_REPOS');
 
-    // Switch to Outreachy -> shows Dec 2026 cohort + Debian salsa note + Wikimedian/Bioconductor repos
+    // Return and open Outreachy -> shows Dec 2026 cohort + Debian salsa note + Bioconductor repo
+    container.querySelector('#btn-programs-back').click();
     container.querySelector('[data-program-id="outreachy"]').click();
     expect(container.textContent).toContain('Bioconductor/BiocManager');
     container.querySelector('[data-org-id="debian"]').click();
@@ -277,6 +330,7 @@ describe('Phase C — Open Source Programs Explorer', () => {
     await vi.waitFor(() => {
       expect(host.textContent).toContain('community/starter-app');
     });
+    expect(host.textContent).toContain('COMMUNITY_DISCOVERY');
     expect(host.textContent).toContain('TOPIC_MATCH // SELF_TAGGED');
 
     unmount();
@@ -302,10 +356,14 @@ describe('Phase C — Open Source Programs Explorer', () => {
     expect(document.getElementById('overview-beginner-score-slot')).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    // URL query selected Outreachy + Python cleanly
-    expect(document.querySelector('[data-program-id="outreachy"]').getAttribute('aria-pressed')).toBe('true');
+    // URL query selected Outreachy + Python cleanly & offers EXPLORE ALL REPOSITORIES
+    expect(document.querySelector('[data-program-overview="outreachy"]')).not.toBeNull();
+    expect(document.getElementById('btn-programs-back')).not.toBeNull();
     expect(document.getElementById('programs-filter-language').value).toBe('Python');
     expect(document.getElementById('app').textContent).toContain('Bioconductor/BiocManager');
+    expect(document.getElementById('btn-explore-all-repositories')?.getAttribute('href')).toBe(
+      '/hub/programs/repositories?program=outreachy&year=2026'
+    );
 
     // Pressing ESC on /hub/programs returns to /hub Discover cleanly
     document.getElementById('header-btn-esc').click();

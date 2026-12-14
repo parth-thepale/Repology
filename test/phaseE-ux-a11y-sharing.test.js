@@ -179,6 +179,7 @@ describe('Phase E — UX, Accessibility & Sharing Polish', () => {
       'Files',
       'Contribute',
       'README',
+      'Mind Map',
     ]);
 
     const overviewPanel = container.querySelector('#panel-overview');
@@ -197,7 +198,7 @@ describe('Phase E — UX, Accessibility & Sharing Polish', () => {
     // End jumps to README tab and Home returns to Overview
     tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     expect(document.activeElement).toBe(tabs[tabs.length - 1]);
-    expect(container.querySelector('#panel-readme').hidden).toBe(false);
+    expect(container.querySelector('#panel-mindmap').hidden).toBe(false);
 
     tabs[tabs.length - 1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     expect(document.activeElement).toBe(tabs[0]);

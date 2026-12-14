@@ -1295,9 +1295,13 @@ function saveToPersistentCache(key, data, etag = null, pathname = '') {
       const now = Date.now();
       const cacheEntries = [];
 
+      const keysToCheck = [];
       for (let i = 0; i < storage.length; i++) {
         const k = storage.key(i);
-        if (!k) continue;
+        if (k) keysToCheck.push(k);
+      }
+
+      for (const k of keysToCheck) {
         if (k.startsWith(LEGACY_STORAGE_CACHE_PREFIX)) {
           storage.removeItem(k);
           continue;
@@ -1561,7 +1565,7 @@ export async function githubFetch(endpoint, options = {}) {
   const requestAuthGen = authState.generation;
   const authScope = token ? authState.authScope : 'anon';
   const cacheKey = `${authScope}:${url}:${asRawText ? 'text' : 'json'}`;
-  const canShareInFlight = method === 'GET' && !fetchInit.body;
+  const canShareInFlight = !bypassCache && method === 'GET' && !fetchInit.body;
   const inFlightKey = `${authScope}:g${requestAuthGen}:${url}:${asRawText ? 'text' : 'json'}`;
   const persistentKey = `${url}:${asRawText ? 'text' : 'json'}`;
 

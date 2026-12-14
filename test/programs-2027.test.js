@@ -49,9 +49,11 @@ describe('Open Source Programs 2027 Season Verification', () => {
       nowFn: () => Date.UTC(2026, 11, 13, 12, 0, 0),
     });
 
+    host.querySelector('[data-program-id="gsoc-2027"]').click();
     expect(host.querySelector('[data-program-overview="gsoc-2027"]')).not.toBeNull();
     expect(host.textContent).toContain('Google Open Source');
 
+    host.querySelector('#btn-programs-back').click();
     host.querySelector('[data-program-id="gssoc-2027"]').click();
     expect(host.querySelector('[data-program-overview="gssoc-2027"]')).not.toBeNull();
     expect(host.querySelector('[data-program-overview="gsoc-2027"]')).toBeNull();
@@ -93,7 +95,7 @@ describe('Open Source Programs 2027 Season Verification', () => {
     expect(milestoneWindows).toContain('May 24, 2027');
 
     expect(gsoc2027.eligibility.some((e) => e.includes('18 years old'))).toBe(true);
-    expect(gsoc2027.lastVerified).toBe('2026-12-13');
+    expect(gsoc2027.lastVerified).toBe('2026-12-14');
   });
 
   it('keeps GSSoC 2027 dates unannounced without reusing 2026 dates or fabricating links/orgs', () => {
@@ -196,7 +198,15 @@ describe('Open Source Programs 2027 Season Verification', () => {
       filterProgramsByYearAndStatus(PROGRAM_PRESETS, { year: '2027', status: 'all', nowMs: Date.UTC(2026, 11, 13) }).map(
         (p) => p.id
       )
-    ).toEqual(['gsoc-2027', 'gssoc-2027']);
+    ).toEqual([
+      'gsoc-2027',
+      'gssoc-2027',
+      'mlh-fellowship-2027',
+      'season-of-kde-2027',
+      'cncf-lfx-2027',
+      'foss-hack-2027',
+      'lfx-mentorship',
+    ]);
 
     expect(
       filterProgramsByYearAndStatus(PROGRAM_PRESETS, {
@@ -215,26 +225,36 @@ describe('Open Source Programs 2027 Season Verification', () => {
       nowFn: () => mockNow,
     });
 
-    // Before Feb 18, 2027: official 2027 org directory link is not shown as published
+    // Before Feb 18, 2027: open GSoC 2027 detail view and confirm official 2027 org directory link is not shown as published
+    host.querySelector('[data-program-id="gsoc-2027"]').click();
     expect(host.querySelector('a[href="https://summerofcode.withgoogle.com/programs/2027/organizations"]')).toBeNull();
     expect(host.textContent).toContain('February 18, 2027');
+    host.querySelector('#btn-programs-back').click();
 
-    // Filter by 2027 -> only GSoC 2027 and GSSoC 2027 tabs shown
+    // Filter by 2027 -> only 2027 season program cards shown
     host.querySelector('[data-year-filter="2027"]').click();
     const tabs2027 = Array.from(host.querySelectorAll('.hub-program-tab')).map((b) => b.dataset.programId);
-    expect(tabs2027).toEqual(['gsoc-2027', 'gssoc-2027']);
+    expect(tabs2027).toEqual([
+      'gsoc-2027',
+      'gssoc-2027',
+      'mlh-fellowship-2027',
+      'season-of-kde-2027',
+      'cncf-lfx-2027',
+      'foss-hack-2027',
+      'lfx-mentorship',
+    ]);
 
     // Filter by Completed inside 2027 on Dec 13, 2026 -> empty state with reset
     host.querySelector('[data-status-filter="completed"]').click();
     expect(host.textContent).toContain('NO PROGRAMS MATCH SELECTED YEAR AND STATUS');
 
-    // Reset back to All Years + All Statuses, filter Active -> Outreachy Dec 2026 shown
+    // Reset back to All Years + filter Active -> includes Outreachy Dec 2026 + rolling announced programs
     host.querySelector('[data-year-filter="all"]').click();
     host.querySelector('[data-status-filter="active"]').click();
     const activeTabs = Array.from(host.querySelectorAll('.hub-program-tab')).map((b) => b.dataset.programId);
-    expect(activeTabs).toEqual(['outreachy']);
+    expect(activeTabs).toEqual(['outreachy', 'lfx-mentorship', 'season-of-commits-2026']);
 
-    // Advance date past Feb 18, 2027 (official org list publication date) and select GSoC 2027
+    // Advance date past Feb 18, 2027 (official org list publication date) and open GSoC 2027 details
     mockNow = Date.UTC(2027, 1, 20, 12, 0, 0);
     host.querySelector('[data-status-filter="all"]').click();
     host.querySelector('[data-program-id="gsoc-2027"]').click();
@@ -266,6 +286,7 @@ describe('Open Source Programs 2027 Season Verification', () => {
       expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
     }
 
+    host.querySelector('#btn-programs-back').click();
     host.querySelector('[data-program-id="gssoc-2027"]').click();
     const gssocAnchor = host.querySelector('a[href="https://gssoc.girlscript.org/"]');
     expect(gssocAnchor).not.toBeNull();
@@ -313,6 +334,7 @@ describe('Open Source Programs 2027 Season Verification', () => {
     const unmount = mountHubProgramsSection(host, {
       hubClient: createHubApiClient({ fetchImpl: fetchMock }),
       presets: incompletePresets,
+      search: '?program=mystery-2027',
       nowFn: () => Date.UTC(2026, 11, 13, 12, 0, 0),
     });
 

@@ -1,13 +1,21 @@
 /**
- * Changing Program Organization & Repository Directory Data (Version-Controlled Snapshots).
- * Intentionally separated from static program metadata (`programs-catalog.js`).
- * Only includes officially verified cohort examples with explicit cohort labels and source URLs;
- * never invents unverified organizations or claims future-cycle eligibility.
+ * Changing Program Organization & Repository Directory Data (Lazy Snapshot Hydration).
+ * Intentionally separated from static program metadata (`programs-catalog.js`) and
+ * dynamically loads `programs-official-snapshots.js` only when Hub program directories
+ * are accessed so Core Analyzer routes never download Hub datasets.
  */
 
-import { PROGRAM_ALIASES } from './programs-catalog.js';
+import { PROGRAM_ALIASES, PROGRAM_PRESETS } from './programs-catalog.js';
+import FRESHNESS_MANIFEST from './programs-freshness.json' with { type: 'json' };
+import {
+  VERIFICATION_STATUS,
+  VERIFICATION_STATUS_META,
+  VERIFICATION_STATUS_ORDER,
+  deduplicateProgramRepos,
+} from './program-verification.js';
 
 const STALE_DATA_THRESHOLD_MS = 180 * 86_400_000;
+const INITIAL_VERIFIED_DATE = '2026-12-14';
 
 export const PROGRAM_STATUS_FILTERS = Object.freeze([
   'all',
@@ -18,214 +26,545 @@ export const PROGRAM_STATUS_FILTERS = Object.freeze([
   'unannounced',
 ]);
 
+export const PROGRAM_REPO_SORT_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'stars-desc', label: 'Stars (High → Low)' }),
+  Object.freeze({ value: 'name-asc', label: 'Name (A → Z)' }),
+  Object.freeze({ value: 'verified-desc', label: 'Recently Verified' }),
+]);
+
+const SOURCE_INDICATORS = Object.freeze({
+  [VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING]: 'Public · Official Directory',
+  [VERIFICATION_STATUS.ORGANIZATION_REPOSITORY]: 'Public · Organization Roster',
+  [VERIFICATION_STATUS.COMMUNITY_DISCOVERY]: 'Public · Community Discovery',
+});
+
+function buildGSoCOrganizations(gsocOrgs, verifiedDate, year = 2026) {
+  return Object.freeze(
+    gsocOrgs.map((org) => {
+      const confirmed = (org.confirmedRepos || []).map((repo) =>
+        Object.freeze({
+          programName: 'Google Summer of Code',
+          programYear: year,
+          organizationName: org.name,
+          fullName: repo.fullName,
+          repositoryUrl: `https://github.com/${repo.fullName}`,
+          officialSourceUrl: repo.officialSourceUrl || org.sourceUrl,
+          verificationStatus: VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING,
+          lastVerified: verifiedDate,
+          language: repo.language || null,
+          stars: typeof repo.stars === 'number' ? repo.stars : null,
+          description: repo.description || org.summary || '',
+          beginnerFriendlyHint: Boolean(repo.beginnerFriendlyHint),
+          evidenceNote: repo.evidenceNote,
+        })
+      );
+
+      const orgOwned = (org.orgRepos || []).map((repo) =>
+        Object.freeze({
+          programName: 'Google Summer of Code',
+          programYear: year,
+          organizationName: org.name,
+          fullName: repo.fullName,
+          repositoryUrl: `https://github.com/${repo.fullName}`,
+          officialSourceUrl: org.sourceUrl,
+          verificationStatus: VERIFICATION_STATUS.ORGANIZATION_REPOSITORY,
+          lastVerified: verifiedDate,
+          language: repo.language || null,
+          stars: typeof repo.stars === 'number' ? repo.stars : null,
+          description: repo.description || org.summary || '',
+          beginnerFriendlyHint: Boolean(repo.beginnerFriendlyHint),
+          evidenceNote:
+            repo.description ||
+            `Owned by GSoC ${year} mentoring organization ${org.name}; individual project participation is unconfirmed.`,
+        })
+      );
+
+      const dedupedRepos = deduplicateProgramRepos([...confirmed, ...orgOwned], {
+        expectedProgramName: 'Google Summer of Code',
+        expectedProgramYear: year,
+      }).map((r) => Object.freeze(r));
+
+      return Object.freeze({
+        id: org.id,
+        name: org.name,
+        cohort: String(year),
+        cohortYear: year,
+        verificationStatus: year < 2027 ? 'confirmed-past-cohort' : 'confirmed-active-cohort',
+        githubOrg: org.githubOrg || null,
+        officialUrl: org.officialUrl,
+        sourceUrl: org.sourceUrl,
+        ideasUrl: org.ideasUrl || null,
+        lastVerified: verifiedDate,
+        summary: org.summary || `Accepted mentoring organization in GSoC ${year} (${org.name}).`,
+        languages: Object.freeze([...(org.languages || [])]),
+        representativeRepos: Object.freeze(dedupedRepos),
+      });
+    })
+  );
+}
+
+function buildGSSoC2026Organizations(gssocProjects, verifiedDate) {
+  const byOwner = new Map();
+
+  for (const proj of gssocProjects) {
+    const owner = proj.fullName.split('/')[0];
+    const ownerKey = owner.toLowerCase();
+    let entry = byOwner.get(ownerKey);
+    if (!entry) {
+      entry = {
+        id: ownerKey,
+        name: proj.org || owner,
+        githubOrg: owner,
+        languages: new Set(),
+        repos: [],
+      };
+      byOwner.set(ownerKey, entry);
+    }
+    if (proj.language) entry.languages.add(proj.language);
+    entry.repos.push(
+      Object.freeze({
+        programName: 'GirlScript Summer of Code',
+        programYear: 2026,
+        organizationName: proj.org || owner,
+        fullName: proj.fullName,
+        repositoryUrl: `https://github.com/${proj.fullName}`,
+        officialSourceUrl: 'https://gssoc.girlscript.org/projects',
+        verificationStatus: VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING,
+        lastVerified: verifiedDate,
+        language: proj.language || null,
+        stars: typeof proj.stars === 'number' && Number.isFinite(proj.stars) ? proj.stars : null,
+        description: proj.description || `GSSoC 2026 project: ${proj.name}.`,
+        beginnerFriendlyHint: Boolean(proj.beginner),
+        evidenceNote: `Listed in official GSSoC 2026 project directory (${proj.name}${proj.appliedAt ? ` · applied ${proj.appliedAt}` : ''}).`,
+      })
+    );
+  }
+
+  return Object.freeze(
+    Array.from(byOwner.values()).map((entry) =>
+      Object.freeze({
+        id: entry.id,
+        name: entry.name,
+        cohort: '2026',
+        cohortYear: 2026,
+        verificationStatus: 'confirmed-past-cohort',
+        githubOrg: entry.githubOrg,
+        officialUrl: 'https://gssoc.girlscript.org/projects',
+        sourceUrl: 'https://gssoc.girlscript.org/projects',
+        lastVerified: verifiedDate,
+        summary: `GSSoC 2026 accepted project repository maintainer (${entry.name}).`,
+        languages: Object.freeze([...entry.languages]),
+        representativeRepos: Object.freeze(
+          deduplicateProgramRepos(entry.repos, {
+            expectedProgramName: 'GirlScript Summer of Code',
+            expectedProgramYear: 2026,
+          }).map((r) => Object.freeze(r))
+        ),
+      })
+    )
+  );
+}
+
+function buildCncfLfxOrganizations(projects, verifiedDate, year = 2026) {
+  const byOwner = new Map();
+
+  for (const proj of projects) {
+    const owner = proj.fullName.split('/')[0];
+    const key = String(proj.org || owner).toLowerCase();
+    let entry = byOwner.get(key);
+    if (!entry) {
+      entry = {
+        id: key.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || owner.toLowerCase(),
+        name: proj.org || owner,
+        githubOrg: owner,
+        languages: new Set(),
+        repos: [],
+      };
+      byOwner.set(key, entry);
+    }
+    if (proj.language) entry.languages.add(proj.language);
+    entry.repos.push(
+      Object.freeze({
+        programName: 'CNCF LFX Mentorship',
+        programYear: year,
+        organizationName: proj.org || owner,
+        fullName: proj.fullName,
+        repositoryUrl: `https://github.com/${proj.fullName}`,
+        officialSourceUrl: proj.officialSourceUrl,
+        verificationStatus: VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING,
+        lastVerified: verifiedDate,
+        language: proj.language || null,
+        stars: null,
+        description: proj.description || `CNCF LFX Mentorship ${year} project: ${proj.name}.`,
+        beginnerFriendlyHint: false,
+        evidenceNote: proj.evidenceNote,
+      })
+    );
+  }
+
+  return Object.freeze(
+    Array.from(byOwner.values()).map((entry) =>
+      Object.freeze({
+        id: entry.id,
+        name: entry.name,
+        cohort: String(year),
+        cohortYear: year,
+        verificationStatus: year < 2027 ? 'confirmed-past-cohort' : 'confirmed-active-cohort',
+        githubOrg: entry.githubOrg,
+        officialUrl: 'https://github.com/cncf/mentoring',
+        sourceUrl: 'https://github.com/cncf/mentoring/tree/main/programs/lfx-mentorship',
+        lastVerified: verifiedDate,
+        summary: `CNCF project participating in LFX Mentorship ${year} (${entry.name}).`,
+        languages: Object.freeze([...entry.languages]),
+        representativeRepos: Object.freeze(
+          deduplicateProgramRepos(entry.repos, {
+            expectedProgramName: 'CNCF LFX Mentorship',
+            expectedProgramYear: year,
+          }).map((r) => Object.freeze(r))
+        ),
+      })
+    )
+  );
+}
+
+function buildFossHackOrganizations(projects, verifiedDate, year = 2026) {
+  return Object.freeze(
+    projects.map((proj) => {
+      const owner = proj.fullName.split('/')[0];
+      const orgId = String(proj.org || owner)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const repoRecord = Object.freeze({
+        programName: 'FOSS Hack',
+        programYear: year,
+        organizationName: proj.org || owner,
+        fullName: proj.fullName,
+        repositoryUrl: `https://github.com/${proj.fullName}`,
+        officialSourceUrl: proj.officialSourceUrl,
+        verificationStatus: VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING,
+        lastVerified: verifiedDate,
+        language: proj.language || null,
+        stars: null,
+        description: proj.description || `FOSS Hack ${year} partner project: ${proj.name}.`,
+        beginnerFriendlyHint: true,
+        evidenceNote: proj.evidenceNote,
+      });
+
+      return Object.freeze({
+        id: orgId || owner.toLowerCase(),
+        name: proj.org || owner,
+        cohort: String(year),
+        cohortYear: year,
+        verificationStatus: year < 2027 ? 'confirmed-past-cohort' : 'confirmed-active-cohort',
+        githubOrg: owner,
+        officialUrl: proj.officialSourceUrl,
+        sourceUrl: proj.officialSourceUrl,
+        lastVerified: verifiedDate,
+        summary: proj.description || `FOSS Hack ${year} official partner project (${proj.name}).`,
+        languages: Object.freeze(proj.language ? [proj.language] : []),
+        representativeRepos: Object.freeze([repoRecord]),
+      });
+    })
+  );
+}
+
+const cncfLfx2026Directory = {
+  programId: 'cncf-lfx-2026',
+  programKey: 'cncf-lfx',
+  programName: 'CNCF LFX Mentorship',
+  cohort: '2026',
+  cohortYear: 2026,
+  isHistorical: true,
+  lastUpdated: INITIAL_VERIFIED_DATE,
+  lastVerified: INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: 66,
+  directoryAvailable: true,
+  snapshotLoaded: false,
+  officialDirectoryUrl: 'https://github.com/cncf/mentoring/tree/main/programs/lfx-mentorship',
+  completenessNote:
+    'Historical 2026 archive spanning Terms 1, 2, and 3 extracted from github.com/cncf/mentoring (66 unique GitHub repositories linked from official upstream issues and LFX project URLs). Does not confirm 2027 participation.',
+  organizations: Object.freeze([]),
+};
+
+const cncfLfx2027Directory = {
+  programId: 'cncf-lfx-2027',
+  programKey: 'cncf-lfx',
+  programName: 'CNCF LFX Mentorship',
+  cohort: '2027 Term 1',
+  cohortYear: 2027,
+  isHistorical: false,
+  lastUpdated: FRESHNESS_MANIFEST?.programs?.['cncf-lfx-2027']?.lastVerified || INITIAL_VERIFIED_DATE,
+  lastVerified: FRESHNESS_MANIFEST?.programs?.['cncf-lfx-2027']?.lastVerified || INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: null,
+  directoryAvailable: false,
+  snapshotLoaded: true,
+  expectedPublicationDate: '2027-02-03T00:00:00Z',
+  officialDirectoryUrl: 'https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2027/01-Mar-May/README.md',
+  archiveProgramId: 'cncf-lfx-2026',
+  completenessNote:
+    'CNCF 2027 Term 1 (Mar–May) project proposals open Jan 6–27, 2027 and mentee applications open Feb 3–16, 2027. Repology never reuses 2026 CNCF repositories as 2027 participants.',
+  organizations: Object.freeze([]),
+};
+
+const fossHack2026Directory = {
+  programId: 'foss-hack-2026',
+  programKey: 'foss-hack',
+  programName: 'FOSS Hack',
+  cohort: '2026',
+  cohortYear: 2026,
+  isHistorical: true,
+  lastUpdated: INITIAL_VERIFIED_DATE,
+  lastVerified: INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: 12,
+  directoryAvailable: true,
+  snapshotLoaded: false,
+  officialDirectoryUrl: 'https://fossunited.org/fosshack/2026/partner-projects',
+  completenessNote:
+    'Historical archive of 12 official GitHub partner repositories from FOSS Hack 2026 (fossunited.org/fosshack/2026/partner-projects). Automated API polling is disabled per fossunited.org robots.txt.',
+  organizations: Object.freeze([]),
+};
+
+const fossHack2027Directory = {
+  programId: 'foss-hack-2027',
+  programKey: 'foss-hack',
+  programName: 'FOSS Hack',
+  cohort: '2027',
+  cohortYear: 2027,
+  isHistorical: false,
+  lastUpdated: FRESHNESS_MANIFEST?.programs?.['foss-hack-2027']?.lastVerified || INITIAL_VERIFIED_DATE,
+  lastVerified: FRESHNESS_MANIFEST?.programs?.['foss-hack-2027']?.lastVerified || INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: null,
+  directoryAvailable: false,
+  snapshotLoaded: true,
+  expectedPublicationDate: '2027-01-15T00:00:00Z',
+  officialDirectoryUrl: 'https://fossunited.org/fosshack',
+  archiveProgramId: 'foss-hack-2026',
+  completenessNote:
+    'Calls for FOSS Hack 2027 partner projects and problem statements remain open until Jan 15, 2027. 2026 partner repositories are never reused for 2027.',
+  organizations: Object.freeze([]),
+};
+
+const gsoc2026Directory = {
+  programId: 'gsoc-2026',
+  programKey: 'gsoc',
+  programName: 'Google Summer of Code',
+  cohort: '2026',
+  cohortYear: 2026,
+  isHistorical: true,
+  lastUpdated: INITIAL_VERIFIED_DATE,
+  lastVerified: INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: 184,
+  directoryAvailable: true,
+  snapshotLoaded: false,
+  officialDirectoryUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
+  completenessNote:
+    'Historical 2026 archive synced from official GSoC 2026 directories (184 mentoring organizations). Direct official source_code repositories and archived project PR/issue repos are labeled OFFICIALLY_PARTICIPATING; umbrella/org-only examples without project-level confirmation are labeled ORGANIZATION_REPOSITORY. 2026 status does not confirm 2027 participation.',
+  organizations: Object.freeze([]),
+};
+
+const gssoc2026Directory = {
+  programId: 'gssoc-2026',
+  programKey: 'gssoc',
+  programName: 'GirlScript Summer of Code',
+  cohort: '2026',
+  cohortYear: 2026,
+  isHistorical: true,
+  lastUpdated: INITIAL_VERIFIED_DATE,
+  lastVerified: INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: 423,
+  directoryAvailable: true,
+  snapshotLoaded: false,
+  officialDirectoryUrl: 'https://gssoc.girlscript.org/projects',
+  completenessNote:
+    'Historical 2026 archive synced from the official GSSoC 2026 project directory (423 accepted project repositories on gssoc.girlscript.org/projects). Participation applies to the completed May–August 2026 edition only and does not confirm 2027 participation.',
+  organizations: Object.freeze([]),
+};
+
+const gsoc2027Directory = {
+  programId: 'gsoc-2027',
+  programKey: 'gsoc',
+  programName: 'Google Summer of Code',
+  cohort: '2027',
+  cohortYear: 2027,
+  isHistorical: false,
+  lastUpdated: FRESHNESS_MANIFEST?.programs?.['gsoc-2027']?.lastVerified || INITIAL_VERIFIED_DATE,
+  lastVerified: FRESHNESS_MANIFEST?.programs?.['gsoc-2027']?.lastVerified || INITIAL_VERIFIED_DATE,
+  totalKnownOrgs: null,
+  directoryAvailable: false,
+  snapshotLoaded: true,
+  expectedPublicationDate: '2027-02-18T18:00:00Z',
+  officialDirectoryUrl: 'https://summerofcode.withgoogle.com/programs/2027/organizations',
+  archiveProgramId: 'gsoc-2026',
+  completenessNote:
+    'Accepted mentoring organizations for GSoC 2027 are scheduled to be published on February 18, 2027 (18:00 UTC). Repology never reuses 2026 participants as 2027 participants; inspect the 2026 past-cohort archive separately or wait for the official announcement.',
+  organizations: Object.freeze([]),
+};
+
 export const PROGRAM_DIRECTORIES = Object.freeze({
-  'gsoc-2027': Object.freeze({
-    programId: 'gsoc-2027',
-    cohort: '2027',
-    lastUpdated: '2026-12-13',
-    totalKnownOrgs: null,
-    directoryAvailable: false,
-    expectedPublicationDate: '2027-02-18T18:00:00Z',
-    officialDirectoryUrl: 'https://summerofcode.withgoogle.com/programs/2027/organizations',
-    archiveProgramId: 'gsoc-2026',
-    completenessNote:
-      'Accepted mentoring organizations for GSoC 2027 are scheduled to be published on February 18, 2027 (18:00 UTC). Repology does not guess or backfill unannounced 2027 organizations; check the 2026 past-cohort archive for historical examples or wait for the official announcement.',
-    organizations: Object.freeze([]),
-  }),
+  'gsoc-2027': gsoc2027Directory,
 
   'gssoc-2027': Object.freeze({
     programId: 'gssoc-2027',
+    programKey: 'gssoc',
+    programName: 'GirlScript Summer of Code',
     cohort: '2027',
-    lastUpdated: '2026-12-13',
+    cohortYear: 2027,
+    isHistorical: false,
+    lastUpdated: INITIAL_VERIFIED_DATE,
+    lastVerified: INITIAL_VERIFIED_DATE,
     totalKnownOrgs: null,
     directoryAvailable: false,
+    snapshotLoaded: true,
     expectedPublicationDate: null,
     officialDirectoryUrl: null,
-    archiveProgramId: null,
+    archiveProgramId: 'gssoc-2026',
     completenessNote:
-      '2027 dates and application details have not yet been officially announced. Participating 2027 projects/organizations will appear only after GirlScript Foundation publishes official 2027 rosters on gssoc.girlscript.org.',
+      '2027 dates and application details have not yet been officially announced. Repology does not reuse 2026 GSSoC projects for 2027; browse the completed GSSoC 2026 archive separately or wait for GirlScript Foundation to publish official 2027 rosters on gssoc.girlscript.org.',
     organizations: Object.freeze([]),
   }),
 
-  'gsoc-2026': Object.freeze({
-    programId: 'gsoc-2026',
-    cohort: '2026',
-    lastUpdated: '2026-12-13',
-    totalKnownOrgs: 185,
-    directoryAvailable: true,
-    officialDirectoryUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
+  'gsoc-2026': gsoc2026Directory,
+  'gssoc-2026': gssoc2026Directory,
+  'cncf-lfx-2027': cncfLfx2027Directory,
+  'cncf-lfx-2026': cncfLfx2026Directory,
+  'foss-hack-2027': fossHack2027Directory,
+  'foss-hack-2026': fossHack2026Directory,
+
+  'mlh-fellowship-2027': Object.freeze({
+    programId: 'mlh-fellowship-2027',
+    programKey: 'mlh-fellowship',
+    programName: 'MLH Fellowship',
+    cohort: 'Spring 2027',
+    cohortYear: 2027,
+    isHistorical: false,
+    lastUpdated: '2026-12-14',
+    lastVerified: '2026-12-14',
+    totalKnownOrgs: null,
+    directoryAvailable: false,
+    snapshotLoaded: true,
+    officialDirectoryUrl: 'https://fellowship.mlh.io/',
     completenessNote:
-      'Shows verified examples from the 185 accepted mentoring organizations in GSoC 2026. Browse the official GSoC archive for the complete roster. Participation in 2027 is not confirmed until GSoC 2027 accepted orgs are published on February 18, 2027.',
-    organizations: Object.freeze([
-      Object.freeze({
-        id: 'rust-lang',
-        name: 'The Rust Project',
-        cohort: '2026',
-        verificationStatus: 'confirmed-past-cohort',
-        githubOrg: 'rust-lang',
-        officialUrl: 'https://www.rust-lang.org',
-        sourceUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
-        summary: 'Systems programming language, compiler (rustc), Cargo, and developer tooling.',
-        languages: Object.freeze(['Rust']),
-        representativeRepos: Object.freeze([
-          Object.freeze({
-            fullName: 'rust-lang/rust',
-            language: 'Rust',
-            description: 'Core Rust compiler, standard library, and documentation.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Owned by GSoC 2026 mentoring org The Rust Project; confirm approved project ideas separately.',
-          }),
-          Object.freeze({
-            fullName: 'rust-lang/cargo',
-            language: 'Rust',
-            description: 'The Rust package manager and build tool.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Core Cargo tooling repository under The Rust Project.',
-          }),
-        ]),
-      }),
-      Object.freeze({
-        id: 'python',
-        name: 'Python Software Foundation',
-        cohort: '2026',
-        verificationStatus: 'confirmed-past-cohort',
-        githubOrg: 'python',
-        officialUrl: 'https://www.python.org/psf/',
-        sourceUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
-        summary: 'Umbrella organization for CPython and Python ecosystem sub-projects.',
-        languages: Object.freeze(['Python', 'C']),
-        representativeRepos: Object.freeze([
-          Object.freeze({
-            fullName: 'python/cpython',
-            language: 'Python',
-            description: 'The Python programming language runtime and standard library.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Flagship repository under Python Software Foundation (GSoC 2026 umbrella org).',
-          }),
-        ]),
-      }),
-      Object.freeze({
-        id: 'apache',
-        name: 'The Apache Software Foundation',
-        cohort: '2026',
-        verificationStatus: 'confirmed-past-cohort',
-        githubOrg: 'apache',
-        officialUrl: 'https://www.apache.org',
-        sourceUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
-        summary: 'Umbrella foundation mentoring across data pipelines, distributed systems, and developer tools.',
-        languages: Object.freeze(['Java', 'Python', 'TypeScript']),
-        representativeRepos: Object.freeze([
-          Object.freeze({
-            fullName: 'apache/airflow',
-            language: 'Python',
-            description: 'Platform to programmatically author, schedule, and monitor workflows.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Apache project under ASF umbrella; check ASF GSoC JIRA/project list for active mentor slots.',
-          }),
-        ]),
-      }),
-      Object.freeze({
-        id: 'owasp',
-        name: 'OWASP Foundation',
-        cohort: '2026',
-        verificationStatus: 'confirmed-past-cohort',
-        githubOrg: 'OWASP',
-        officialUrl: 'https://owasp.org',
-        sourceUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
-        summary: 'Application security standards, guides, scanners, and educational tools.',
-        languages: Object.freeze(['JavaScript', 'TypeScript', 'Python', 'Java']),
-        representativeRepos: Object.freeze([
-          Object.freeze({
-            fullName: 'OWASP/CheatSheetSeries',
-            language: 'Python',
-            description: 'Concise application security guidance maintained by OWASP contributors.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Maintained under OWASP (confirmed GSoC 2026 org).',
-          }),
-        ]),
-      }),
-      Object.freeze({
-        id: 'mdanalysis',
-        name: 'MDAnalysis',
-        cohort: '2026',
-        verificationStatus: 'confirmed-past-cohort',
-        githubOrg: 'MDAnalysis',
-        officialUrl: 'https://www.mdanalysis.org',
-        sourceUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
-        summary: 'Python library for analyzing molecular dynamics trajectories.',
-        languages: Object.freeze(['Python', 'C++']),
-        representativeRepos: Object.freeze([
-          Object.freeze({
-            fullName: 'MDAnalysis/mdanalysis',
-            language: 'Python',
-            description: 'Object-oriented Python library for molecular simulations.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Primary repository of confirmed GSoC 2026 mentoring org MDAnalysis.',
-          }),
-        ]),
-      }),
-      Object.freeze({
-        id: 'kubeflow',
-        name: 'Kubeflow',
-        cohort: '2026',
-        verificationStatus: 'confirmed-past-cohort',
-        githubOrg: 'kubeflow',
-        officialUrl: 'https://www.kubeflow.org',
-        sourceUrl: 'https://summerofcode.withgoogle.com/programs/2026/organizations',
-        summary: 'Cloud-native machine learning workflows and tooling on Kubernetes.',
-        languages: Object.freeze(['Go', 'Python', 'TypeScript']),
-        representativeRepos: Object.freeze([
-          Object.freeze({
-            fullName: 'kubeflow/kubeflow',
-            language: 'Python',
-            description: 'Machine Learning Toolkit for Kubernetes.',
-            beginnerFriendlyHint: true,
-            evidenceNote: 'Primary Kubeflow repository (GSoC 2026 mentoring organization).',
-          }),
-        ]),
-      }),
-    ]),
+      'MLH Fellowship places accepted fellows privately into partner engineering pods and does not publish a public partner repository directory.',
+    organizations: Object.freeze([]),
+  }),
+
+  'season-of-kde-2027': Object.freeze({
+    programId: 'season-of-kde-2027',
+    programKey: 'season-of-kde',
+    programName: 'Season of KDE',
+    cohort: '2027',
+    cohortYear: 2027,
+    isHistorical: false,
+    lastUpdated: '2026-12-14',
+    lastVerified: '2026-12-14',
+    totalKnownOrgs: null,
+    directoryAvailable: false,
+    snapshotLoaded: true,
+    officialDirectoryUrl: 'https://community.kde.org/MentorshipPrograms/2027',
+    completenessNote:
+      'KDE develops mentored projects on invent.kde.org (GitLab) rather than GitHub. Browse project ideas on community.kde.org/MentorshipPrograms/2027.',
+    organizations: Object.freeze([]),
+  }),
+
+  'lfx-mentorship': Object.freeze({
+    programId: 'lfx-mentorship',
+    programKey: 'lfx-mentorship',
+    programName: 'LFX Mentorship',
+    cohort: 'Rolling 2027',
+    cohortYear: 2027,
+    isHistorical: false,
+    lastUpdated: '2026-12-14',
+    lastVerified: '2026-12-14',
+    totalKnownOrgs: null,
+    directoryAvailable: false,
+    snapshotLoaded: true,
+    archiveProgramId: 'cncf-lfx-2026',
+    officialDirectoryUrl: 'https://mentorship.linuxfoundation.org/programs',
+    completenessNote:
+      'The general LFX Mentorship portal provides no unauthenticated JSON repository export API. Verified CNCF-scoped LFX repositories are tracked under CNCF LFX Mentorship 2026.',
+    organizations: Object.freeze([]),
+  }),
+
+  'season-of-commits-2026': Object.freeze({
+    programId: 'season-of-commits-2026',
+    programKey: 'season-of-commits',
+    programName: 'FOSS United Season of Commits',
+    cohort: '2026',
+    cohortYear: 2026,
+    isHistorical: false,
+    lastUpdated: '2026-12-14',
+    lastVerified: '2026-12-14',
+    totalKnownOrgs: null,
+    directoryAvailable: false,
+    snapshotLoaded: true,
+    officialDirectoryUrl: 'https://forum.fossunited.org/t/7501',
+    completenessNote:
+      'Season of Commits 2026 selects contributors on a rolling basis through maintainers and FOSS Hack partner projects, with no central GitHub repository directory.',
+    organizations: Object.freeze([]),
   }),
 
   hacktoberfest: Object.freeze({
     programId: 'hacktoberfest',
+    programKey: 'hacktoberfest',
+    programName: 'Hacktoberfest',
     cohort: '2026',
+    cohortYear: 2026,
+    isHistorical: true,
     lastUpdated: '2026-12-08',
+    lastVerified: '2026-12-08',
     totalKnownOrgs: null,
     directoryAvailable: false,
+    snapshotLoaded: true,
     officialDirectoryUrl: 'https://hacktoberfest.com/participation',
     completenessNote:
-      'Hacktoberfest has no closed centralized participating organization roster. Individual maintainers self-apply the "hacktoberfest" topic on GitHub; use the community search filter below to inspect topic-tagged repos without treating them as officially verified.',
+      'Hacktoberfest has no closed centralized participating organization roster. Individual maintainers self-apply the "hacktoberfest" topic on GitHub; community search results are classified as COMMUNITY_DISCOVERY rather than OFFICIALLY_PARTICIPATING.',
     organizations: Object.freeze([]),
   }),
 
   outreachy: Object.freeze({
     programId: 'outreachy',
+    programKey: 'outreachy',
+    programName: 'Outreachy',
     cohort: 'Dec 2026',
+    cohortYear: 2026,
+    isHistorical: false,
     lastUpdated: '2026-12-08',
+    lastVerified: '2026-12-08',
     totalKnownOrgs: null,
     directoryAvailable: true,
+    snapshotLoaded: true,
     officialDirectoryUrl: 'https://www.outreachy.org/communities/cfp/',
     completenessNote:
-      'Verified communities featured in the December 2026 Outreachy cohort from outreachy.org (applications closed Nov 9, 2026; check outreachy.org for upcoming cohorts and exact project availability).',
+      'Verified communities featured in the December 2026 Outreachy cohort from outreachy.org (applications closed Nov 9, 2026). Representative repositories belong to participating communities (ORGANIZATION_REPOSITORY); confirm individual internship project repos on outreachy.org.',
     organizations: Object.freeze([
       Object.freeze({
         id: 'bioconductor',
         name: 'Bioconductor',
         cohort: 'Dec 2026',
+        cohortYear: 2026,
         verificationStatus: 'confirmed-active-cohort',
         githubOrg: 'Bioconductor',
         officialUrl: 'https://www.bioconductor.org',
         sourceUrl: 'https://www.outreachy.org',
+        lastVerified: '2026-12-08',
         summary: 'Open-source software and bioinformatics data packages for genomics.',
         languages: Object.freeze(['Python', 'Shell']),
         representativeRepos: Object.freeze([
           Object.freeze({
+            programName: 'Outreachy',
+            programYear: 2026,
+            organizationName: 'Bioconductor',
             fullName: 'Bioconductor/BiocManager',
+            repositoryUrl: 'https://github.com/Bioconductor/BiocManager',
+            officialSourceUrl: 'https://www.outreachy.org/communities/cfp/',
+            verificationStatus: VERIFICATION_STATUS.ORGANIZATION_REPOSITORY,
+            lastVerified: '2026-12-08',
             language: 'Python',
+            stars: null,
             description: 'Install and update Bioconductor, CRAN, and GitHub bioinformatics packages.',
             beginnerFriendlyHint: true,
-            evidenceNote: 'Confirmed Outreachy Dec 2026 community organization.',
+            evidenceNote: 'Owned by Bioconductor (confirmed Outreachy Dec 2026 community); individual internship tasks are listed on outreachy.org.',
           }),
         ]),
       }),
@@ -233,10 +572,12 @@ export const PROGRAM_DIRECTORIES = Object.freeze({
         id: 'debian',
         name: 'Debian',
         cohort: 'Dec 2026',
+        cohortYear: 2026,
         verificationStatus: 'confirmed-active-cohort',
         githubOrg: null,
         officialUrl: 'https://www.debian.org',
         sourceUrl: 'https://www.outreachy.org',
+        lastVerified: '2026-12-08',
         summary: 'Debian infrastructure, packaging, and DebConf web applications (primarily hosted on salsa.debian.org).',
         languages: Object.freeze(['Python', 'Shell']),
         representativeRepos: Object.freeze([]),
@@ -246,19 +587,29 @@ export const PROGRAM_DIRECTORIES = Object.freeze({
         id: 'wikimedia',
         name: 'Wikimedia Foundation',
         cohort: 'Dec 2026',
+        cohortYear: 2026,
         verificationStatus: 'confirmed-active-cohort',
         githubOrg: 'wikimedia',
         officialUrl: 'https://www.mediawiki.org',
         sourceUrl: 'https://www.outreachy.org',
+        lastVerified: '2026-12-08',
         summary: 'Collaborative knowledge platforms, MediaWiki ecosystem, and community tooling.',
         languages: Object.freeze(['PHP', 'JavaScript', 'Python']),
         representativeRepos: Object.freeze([
           Object.freeze({
+            programName: 'Outreachy',
+            programYear: 2026,
+            organizationName: 'Wikimedia Foundation',
             fullName: 'wikimedia/mediawiki',
+            repositoryUrl: 'https://github.com/wikimedia/mediawiki',
+            officialSourceUrl: 'https://www.outreachy.org/communities/cfp/',
+            verificationStatus: VERIFICATION_STATUS.ORGANIZATION_REPOSITORY,
+            lastVerified: '2026-12-08',
             language: 'PHP',
+            stars: null,
             description: 'The MediaWiki software powering Wikipedia and Wikimedia wikis.',
             beginnerFriendlyHint: true,
-            evidenceNote: 'GitHub mirror of Wikimedia Foundation (confirmed Outreachy Dec 2026 community).',
+            evidenceNote: 'GitHub mirror of Wikimedia Foundation (confirmed Outreachy Dec 2026 community); verify active project repo on outreachy.org.',
           }),
         ]),
       }),
@@ -266,25 +617,153 @@ export const PROGRAM_DIRECTORIES = Object.freeze({
         id: 'git',
         name: 'Git',
         cohort: 'Dec 2026',
+        cohortYear: 2026,
         verificationStatus: 'confirmed-active-cohort',
         githubOrg: 'git',
         officialUrl: 'https://git-scm.com',
         sourceUrl: 'https://www.outreachy.org',
+        lastVerified: '2026-12-08',
         summary: 'Distributed version control system and core CLI tooling.',
         languages: Object.freeze(['C', 'Shell']),
         representativeRepos: Object.freeze([
           Object.freeze({
+            programName: 'Outreachy',
+            programYear: 2026,
+            organizationName: 'Git',
             fullName: 'git/git',
+            repositoryUrl: 'https://github.com/git/git',
+            officialSourceUrl: 'https://www.outreachy.org/communities/cfp/',
+            verificationStatus: VERIFICATION_STATUS.ORGANIZATION_REPOSITORY,
+            lastVerified: '2026-12-08',
             language: 'C',
+            stars: null,
             description: 'Official Git source repository mirror on GitHub.',
             beginnerFriendlyHint: true,
-            evidenceNote: 'Git community project listed on outreachy.org.',
+            evidenceNote: 'Git community mirror (confirmed Outreachy Dec 2026 community); confirm specific project proposals on outreachy.org.',
           }),
         ]),
       }),
     ]),
   }),
 });
+
+let snapshotsLoaded = false;
+let snapshotsLoadPromise = null;
+
+/**
+ * Returns whether the lazy official snapshot dataset (`programs-official-snapshots.js`)
+ * has been loaded into memory.
+ */
+export function areProgramSnapshotsLoaded() {
+  return snapshotsLoaded;
+}
+
+/**
+ * Lazily imports `programs-official-snapshots.js` only when a Hub program directory
+ * or program repository explorer needs it, keeping Core Analyzer routes free of Hub datasets.
+ * Safe and idempotent across concurrent callers.
+ */
+export async function ensureProgramDirectoriesLoaded() {
+  if (snapshotsLoaded) return PROGRAM_DIRECTORIES;
+  if (!snapshotsLoadPromise) {
+    snapshotsLoadPromise = import('./programs-official-snapshots.js')
+      .then((snapshots) => {
+        const gsoc26Date =
+          FRESHNESS_MANIFEST?.programs?.['gsoc-2026']?.lastVerified ||
+          snapshots.OFFICIAL_SNAPSHOT_VERIFIED_DATE ||
+          INITIAL_VERIFIED_DATE;
+        const gssoc26Date =
+          FRESHNESS_MANIFEST?.programs?.['gssoc-2026']?.lastVerified ||
+          snapshots.OFFICIAL_SNAPSHOT_VERIFIED_DATE ||
+          INITIAL_VERIFIED_DATE;
+        const gsoc27Date =
+          FRESHNESS_MANIFEST?.programs?.['gsoc-2027']?.lastVerified || INITIAL_VERIFIED_DATE;
+
+        gsoc2026Directory.lastUpdated = gsoc26Date;
+        gsoc2026Directory.lastVerified = gsoc26Date;
+        gsoc2026Directory.totalKnownOrgs = (snapshots.GSOC_2026_OFFICIAL_ORGS || []).length || 184;
+        gsoc2026Directory.organizations = buildGSoCOrganizations(
+          snapshots.GSOC_2026_OFFICIAL_ORGS || [],
+          gsoc26Date,
+          2026
+        );
+        gsoc2026Directory.snapshotLoaded = true;
+
+        const gsoc27Orgs = snapshots.GSOC_2027_OFFICIAL_ORGS || [];
+        gsoc2027Directory.lastUpdated = gsoc27Date;
+        gsoc2027Directory.lastVerified = gsoc27Date;
+        if (gsoc27Orgs.length > 0) {
+          gsoc2027Directory.directoryAvailable = true;
+          gsoc2027Directory.totalKnownOrgs = gsoc27Orgs.length;
+          gsoc2027Directory.organizations = buildGSoCOrganizations(gsoc27Orgs, gsoc27Date, 2027);
+        }
+        gsoc2027Directory.snapshotLoaded = true;
+
+        gssoc2026Directory.lastUpdated = gssoc26Date;
+        gssoc2026Directory.lastVerified = gssoc26Date;
+        gssoc2026Directory.totalKnownOrgs = (snapshots.GSSOC_2026_OFFICIAL_PROJECTS || []).length || 423;
+        gssoc2026Directory.organizations = buildGSSoC2026Organizations(
+          snapshots.GSSOC_2026_OFFICIAL_PROJECTS || [],
+          gssoc26Date
+        );
+        gssoc2026Directory.snapshotLoaded = true;
+
+        const cncf26Date =
+          FRESHNESS_MANIFEST?.programs?.['cncf-lfx-2026']?.lastVerified || INITIAL_VERIFIED_DATE;
+        const cncf26List = snapshots.CNCF_LFX_2026_PROJECTS || [];
+        cncfLfx2026Directory.lastUpdated = cncf26Date;
+        cncfLfx2026Directory.lastVerified = cncf26Date;
+        cncfLfx2026Directory.totalKnownOrgs = cncf26List.length;
+        cncfLfx2026Directory.organizations = buildCncfLfxOrganizations(cncf26List, cncf26Date, 2026);
+        cncfLfx2026Directory.snapshotLoaded = true;
+
+        const cncf27List = snapshots.CNCF_LFX_2027_PROJECTS || [];
+        if (cncf27List.length > 0) {
+          const cncf27Date =
+            FRESHNESS_MANIFEST?.programs?.['cncf-lfx-2027']?.lastVerified || INITIAL_VERIFIED_DATE;
+          cncfLfx2027Directory.directoryAvailable = true;
+          cncfLfx2027Directory.totalKnownOrgs = cncf27List.length;
+          cncfLfx2027Directory.organizations = buildCncfLfxOrganizations(cncf27List, cncf27Date, 2027);
+        }
+        cncfLfx2027Directory.snapshotLoaded = true;
+
+        const fossHack26Date =
+          FRESHNESS_MANIFEST?.programs?.['foss-hack-2026']?.lastVerified || INITIAL_VERIFIED_DATE;
+        const fossHack26List = snapshots.FOSS_HACK_2026_PARTNER_PROJECTS || [];
+        fossHack2026Directory.lastUpdated = fossHack26Date;
+        fossHack2026Directory.lastVerified = fossHack26Date;
+        fossHack2026Directory.totalKnownOrgs = fossHack26List.length;
+        fossHack2026Directory.organizations = buildFossHackOrganizations(
+          fossHack26List,
+          fossHack26Date,
+          2026
+        );
+        fossHack2026Directory.snapshotLoaded = true;
+
+        const fossHack27List = snapshots.FOSS_HACK_2027_PARTNER_PROJECTS || [];
+        if (fossHack27List.length > 0) {
+          const fossHack27Date =
+            FRESHNESS_MANIFEST?.programs?.['foss-hack-2027']?.lastVerified || INITIAL_VERIFIED_DATE;
+          fossHack2027Directory.directoryAvailable = true;
+          fossHack2027Directory.totalKnownOrgs = fossHack27List.length;
+          fossHack2027Directory.organizations = buildFossHackOrganizations(
+            fossHack27List,
+            fossHack27Date,
+            2027
+          );
+        }
+        fossHack2027Directory.snapshotLoaded = true;
+
+        snapshotsLoaded = true;
+        return PROGRAM_DIRECTORIES;
+      })
+      .catch((err) => {
+        snapshotsLoadPromise = null;
+        throw err;
+      });
+  }
+  return snapshotsLoadPromise;
+}
 
 /**
  * Evaluates lifecycle state ('upcoming' | 'applications-open' | 'active' | 'completed' | 'unannounced' | 'unavailable')
@@ -294,6 +773,7 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
   if (!program || !program.edition) {
     return {
       state: 'unavailable',
+      competitionStatus: 'UNCONFIRMED',
       label: 'STATUS_UNAVAILABLE',
       tone: 'warning',
       applicationStatus: 'unavailable',
@@ -313,6 +793,7 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
   if (program.edition.announced === false) {
     return {
       state: 'unannounced',
+      competitionStatus: 'UNCONFIRMED',
       label: `DATES_UNANNOUNCED // ${editionLabel.toUpperCase()}`,
       tone: 'warning',
       applicationStatus: 'unannounced',
@@ -327,12 +808,30 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
     };
   }
 
+  if (program.edition.rolling === true) {
+    return {
+      state: 'active',
+      competitionStatus: 'ANNOUNCED',
+      label: `ANNOUNCED // ${editionLabel.toUpperCase()}`,
+      tone: 'info',
+      applicationStatus: 'announced',
+      reason:
+        program.edition.nextEditionStatus ||
+        `${editionLabel} operates on rolling project-specific timelines.`,
+      isConfirmed: true,
+      isUnannounced: false,
+      isOutdated: isStaleTimestamp,
+      isNextEditionUnavailable: false,
+    };
+  }
+
   const startMs = Date.parse(program.edition.startDate || '');
   const endMs = Date.parse(program.edition.endDate || '');
 
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return {
       state: 'unavailable',
+      competitionStatus: 'UNCONFIRMED',
       label: 'DATES_UNAVAILABLE',
       tone: 'warning',
       applicationStatus: 'unavailable',
@@ -358,6 +857,7 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
       : '';
     return {
       state: 'upcoming',
+      competitionStatus: 'UPCOMING',
       label: `UPCOMING // ${editionLabel.toUpperCase()}`,
       tone: 'info',
       applicationStatus: 'upcoming',
@@ -380,6 +880,7 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
             : 'OPEN';
       return {
         state: 'applications-open',
+        competitionStatus: 'OPEN',
         label: `APPLICATIONS OPEN (${shortTag}) // ${editionLabel.toUpperCase()}`,
         tone: 'nominal',
         applicationStatus: 'open',
@@ -429,6 +930,7 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
 
     return {
       state: 'active',
+      competitionStatus: allWindowsClosed ? 'CLOSED' : 'ANNOUNCED',
       label,
       tone: allWindowsClosed && !activePhase ? 'info' : 'nominal',
       applicationStatus: nextWindow ? 'upcoming' : allWindowsClosed ? 'closed' : 'active',
@@ -442,6 +944,7 @@ export function computeProgramStatus(program, nowMs = Date.now()) {
 
   return {
     state: 'completed',
+    competitionStatus: 'CLOSED',
     label: `COMPLETED // ${editionLabel.toUpperCase()}`,
     tone: 'warning',
     applicationStatus: 'closed',
@@ -472,27 +975,71 @@ export function filterProgramsByYearAndStatus(
       if (progYear !== cleanYear) return false;
     }
     if (cleanStatus !== 'all') {
-      const st = computeProgramStatus(program, nowMs).state;
-      if (st !== cleanStatus) return false;
+      const info = computeProgramStatus(program, nowMs);
+      const matchState = info.state === cleanStatus;
+      const matchCompStatus = String(info.competitionStatus || '').toLowerCase() === cleanStatus;
+      if (!matchState && !matchCompStatus) return false;
     }
     return true;
   });
 }
 
+const FRESHNESS_LABELS = Object.freeze({
+  fresh: Object.freeze({ label: 'FRESH', tone: 'nominal' }),
+  stale: Object.freeze({ label: 'STALE', tone: 'warning' }),
+  'refresh-failed': Object.freeze({ label: 'REFRESH_FAILED', tone: 'warning' }),
+  'not-yet-published': Object.freeze({ label: 'NOT_YET_PUBLISHED', tone: 'info' }),
+  'source-unavailable': Object.freeze({ label: 'SOURCE_UNAVAILABLE', tone: 'warning' }),
+  'manual-snapshot': Object.freeze({ label: 'MANUALLY_MAINTAINED_SNAPSHOT', tone: 'info' }),
+});
+
 /**
- * Evaluates directory freshness, expected announcement date, and availability honestly.
+ * Returns lightweight directory freshness manifest metadata for a program ID or all programs.
  */
-export function evaluateDirectoryFreshness(directory, programStatus, nowMs = Date.now()) {
+export function getProgramFreshnessMeta(programId = null, freshnessManifest = FRESHNESS_MANIFEST) {
+  const programs = freshnessManifest?.programs || {};
+  if (!programId) return programs;
+  return programs[programId] || null;
+}
+
+/**
+ * Evaluates directory freshness, expected announcement date, and ingestion status honestly.
+ * Never fabricates `nowMs` as the verification date.
+ */
+export function evaluateDirectoryFreshness(
+  directory,
+  programStatus,
+  nowMs = Date.now(),
+  freshnessOverride = null
+) {
   if (!directory) {
     return {
       available: false,
       isOutdated: true,
+      freshnessState: 'source-unavailable',
+      freshnessLabel: 'SOURCE_UNAVAILABLE',
+      freshnessTone: 'warning',
       lastUpdated: null,
+      lastVerified: null,
+      lastSourceFetch: null,
+      lastSnapshotRefresh: null,
+      lastRefreshAttempt: null,
+      lastRefreshError: null,
+      ingestionMode: 'none',
+      automatedRefreshAvailable: false,
       officialListPublishedBySchedule: false,
       note: 'No directory snapshot available for this program.',
     };
   }
-  const updatedMs = Date.parse(directory.lastUpdated || '');
+
+  const meta =
+    freshnessOverride?.[directory.programId] ||
+    freshnessOverride ||
+    FRESHNESS_MANIFEST?.programs?.[directory.programId] ||
+    null;
+
+  const actualVerified = meta?.lastVerified || directory.lastVerified || directory.lastUpdated || null;
+  const updatedMs = Date.parse(actualVerified || '');
   const aged = Number.isFinite(updatedMs) ? nowMs - updatedMs > STALE_DATA_THRESHOLD_MS : true;
   const completedCycle = programStatus?.state === 'completed';
   const expectedMs = Date.parse(directory.expectedPublicationDate || '');
@@ -501,35 +1048,97 @@ export function evaluateDirectoryFreshness(directory, programStatus, nowMs = Dat
     directory.directoryAvailable && Array.isArray(directory.organizations) && directory.organizations.length > 0
   );
 
-  let note = directory.completenessNote || '';
-  if (!hasOrgs && officialListPublishedBySchedule && directory.officialDirectoryUrl) {
+  let freshnessState = 'fresh';
+  if (
+    meta?.freshnessState === 'refresh-failed' ||
+    (meta?.lastRefreshError && meta?.freshnessState !== 'source-unavailable')
+  ) {
+    freshnessState = 'refresh-failed';
+  } else if (meta?.freshnessState === 'source-unavailable') {
+    freshnessState = 'source-unavailable';
+  } else if (meta?.ingestionMode === 'manual' && (hasOrgs || directory.directoryAvailable)) {
+    freshnessState = aged ? 'stale' : 'manual-snapshot';
+  } else if (!hasOrgs && !directory.directoryAvailable) {
+    if (
+      !officialListPublishedBySchedule &&
+      (meta?.freshnessState === 'not-yet-published' ||
+        (!meta?.freshnessState && Number.isFinite(expectedMs)))
+    ) {
+      freshnessState = 'not-yet-published';
+    } else {
+      freshnessState = 'source-unavailable';
+    }
+  } else if (aged) {
+    freshnessState = 'stale';
+  } else {
+    freshnessState = 'fresh';
+  }
+
+  const badgeMeta = FRESHNESS_LABELS[freshnessState] || FRESHNESS_LABELS['source-unavailable'];
+
+  let note = directory.completenessNote || meta?.statusNote || '';
+  if (freshnessState === 'refresh-failed' && meta?.lastRefreshError) {
+    note = `Latest refresh failed (${meta.lastRefreshError}); preserving verified snapshot from ${actualVerified || 'prior capture'}.`;
+  } else if (freshnessState === 'source-unavailable' && meta?.lastRefreshError) {
+    note = `Official source unavailable (${meta.lastRefreshError}); ${directory.completenessNote || meta?.statusNote || 'no verified directory snapshot is currently available.'}`;
+  } else if (!hasOrgs && officialListPublishedBySchedule && directory.officialDirectoryUrl) {
     note = `Official ${directory.cohort} organization list is scheduled as published on ${directory.expectedPublicationDate.slice(0, 10)}. Local snapshot has not yet imported the roster — open the official directory to browse the live list.`;
+  } else if (freshnessState === 'not-yet-published' && meta?.statusNote && directory.completenessNote) {
+    note = `${meta.statusNote} ${directory.completenessNote}`;
   }
 
   return {
     available: hasOrgs,
     isOutdated: aged || completedCycle,
-    lastUpdated: directory.lastUpdated || null,
+    freshnessState,
+    freshnessLabel: badgeMeta.label,
+    freshnessTone: badgeMeta.tone,
+    lastUpdated: actualVerified,
+    lastVerified: actualVerified,
+    lastSourceFetch: meta?.lastSourceFetch || null,
+    lastSnapshotRefresh: meta?.lastSnapshotRefresh || null,
+    lastRefreshAttempt: meta?.lastRefreshAttempt || null,
+    lastRefreshError: meta?.lastRefreshError || null,
+    ingestionMode: meta?.ingestionMode || 'manual',
+    automatedRefreshAvailable: Boolean(meta?.automatedRefreshAvailable),
     officialListPublishedBySchedule,
     note,
   };
 }
 
 /**
- * Filters verified participating organizations and representative repositories deterministically.
+ * Filters program organizations and repositories deterministically while enforcing the
+ * strict 3-tier verification model, year isolation, and deduplication.
  */
 export function filterProgramDirectory(
   directory,
-  { orgId = '', language = '', beginnerOnly = false } = {}
+  {
+    orgId = '',
+    language = '',
+    beginnerOnly = false,
+    verificationStatus = 'all',
+    query = '',
+  } = {}
 ) {
   const orgs = Array.isArray(directory?.organizations) ? directory.organizations : [];
   const cleanLang = typeof language === 'string' ? language.trim().toLowerCase() : '';
   const cleanOrgId = typeof orgId === 'string' ? orgId.trim() : '';
+  const cleanStatus =
+    typeof verificationStatus === 'string' && verificationStatus.trim()
+      ? verificationStatus.trim()
+      : 'all';
+  const cleanQuery = typeof query === 'string' ? query.trim().toLowerCase() : '';
+
+  const expectedProgramName = directory?.programName || null;
+  const parsedCohortYear = Number(directory?.cohortYear ?? directory?.cohort);
+  const expectedProgramYear =
+    Number.isInteger(parsedCohortYear) && parsedCohortYear > 2000 ? parsedCohortYear : null;
 
   const matchingOrgs = orgs.filter((org) => {
+    if (!org) return false;
     if (cleanOrgId && org.id !== cleanOrgId) return false;
     if (cleanLang) {
-      const orgLangs = (org.languages || []).map((l) => l.toLowerCase());
+      const orgLangs = (org.languages || []).map((l) => String(l).toLowerCase());
       const repoLangs = (org.representativeRepos || []).map((r) => String(r.language || '').toLowerCase());
       if (!orgLangs.includes(cleanLang) && !repoLangs.includes(cleanLang)) {
         return false;
@@ -538,26 +1147,242 @@ export function filterProgramDirectory(
     return true;
   });
 
-  const matchingRepos = [];
+  const candidateRepos = [];
   for (const org of matchingOrgs) {
     for (const repo of org.representativeRepos || []) {
-      if (cleanLang && String(repo.language || '').toLowerCase() !== cleanLang) continue;
-      if (beginnerOnly && !repo.beginnerFriendlyHint) continue;
-      matchingRepos.push({
+      candidateRepos.push({
         ...repo,
+        programName: repo.programName || directory?.programName || '',
+        programYear: repo.programYear ?? expectedProgramYear,
+        organizationName: repo.organizationName || org.name || '',
+        repositoryUrl: repo.repositoryUrl || (repo.fullName ? `https://github.com/${repo.fullName}` : ''),
+        officialSourceUrl: repo.officialSourceUrl ?? org.sourceUrl ?? null,
+        lastVerified: repo.lastVerified ?? org.lastVerified ?? directory?.lastVerified ?? directory?.lastUpdated ?? null,
         orgId: org.id,
         orgName: org.name,
         cohort: org.cohort,
-        verificationStatus: org.verificationStatus,
         orgOfficialUrl: org.officialUrl,
         orgSourceUrl: org.sourceUrl,
       });
     }
   }
 
+  const verifiedUniqueRepos = deduplicateProgramRepos(candidateRepos, {
+    expectedProgramName,
+    expectedProgramYear,
+  });
+
+  const scopedRepos = verifiedUniqueRepos.filter((repo) => {
+    if (cleanLang && String(repo.language || '').toLowerCase() !== cleanLang) return false;
+    if (beginnerOnly && !repo.beginnerFriendlyHint) return false;
+    if (cleanQuery) {
+      const haystack = `${repo.fullName} ${repo.organizationName} ${repo.description || ''}`.toLowerCase();
+      if (!haystack.includes(cleanQuery)) return false;
+    }
+    return true;
+  });
+
+  const countsByStatus = {
+    [VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING]: 0,
+    [VERIFICATION_STATUS.ORGANIZATION_REPOSITORY]: 0,
+    [VERIFICATION_STATUS.COMMUNITY_DISCOVERY]: 0,
+  };
+  for (const repo of scopedRepos) {
+    if (countsByStatus[repo.verificationStatus] !== undefined) {
+      countsByStatus[repo.verificationStatus] += 1;
+    }
+  }
+
+  const statusFilteredRepos =
+    cleanStatus === 'all'
+      ? scopedRepos
+      : scopedRepos.filter((r) => r.verificationStatus === cleanStatus);
+
+  const matchingRepos = [...statusFilteredRepos].sort((a, b) => {
+    const idxA = VERIFICATION_STATUS_ORDER.indexOf(a.verificationStatus);
+    const idxB = VERIFICATION_STATUS_ORDER.indexOf(b.verificationStatus);
+    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+  });
+
   return {
     matchingOrgs,
     matchingRepos,
+    countsByStatus,
+  };
+}
+
+/**
+ * Collects EVERY repository across all program directories (and optional live community
+ * discovery entries) without any arbitrary truncation, preserving strict verification,
+ * program/year isolation, and source attribution.
+ * @param {{ directories?: object, presets?: Array, extraCommunityRepos?: Array }} [options]
+ */
+export function getAllProgramRepositories({
+  directories = PROGRAM_DIRECTORIES,
+  presets = PROGRAM_PRESETS,
+  extraCommunityRepos = [],
+} = {}) {
+  const presetById = new Map((Array.isArray(presets) ? presets : []).map((p) => [p.id, p]));
+  const allValidated = [];
+
+  for (const dir of Object.values(directories || {})) {
+    if (!dir || !Array.isArray(dir.organizations) || dir.organizations.length === 0) continue;
+    const preset = presetById.get(dir.programId);
+    const programKey = dir.programKey || preset?.programKey || dir.programId;
+    const isHistorical = Boolean(dir.isHistorical ?? preset?.isHistorical);
+
+    const { matchingRepos } = filterProgramDirectory(dir);
+    for (const repo of matchingRepos) {
+      allValidated.push({
+        ...repo,
+        programId: dir.programId,
+        programKey,
+        isHistorical,
+        stars: typeof repo.stars === 'number' && Number.isFinite(repo.stars) ? repo.stars : null,
+        visibility: 'Public',
+        sourceIndicator: SOURCE_INDICATORS[repo.verificationStatus] || 'Public · Community Discovery',
+      });
+    }
+  }
+
+  const extraCandidates = [];
+  for (const extra of Array.isArray(extraCommunityRepos) ? extraCommunityRepos : []) {
+    if (!extra) continue;
+    extraCandidates.push({
+      ...extra,
+      programId: extra.programId || '',
+      programKey: extra.programKey || 'community',
+      isHistorical: Boolean(extra.isHistorical),
+      stars: typeof extra.stars === 'number' && Number.isFinite(extra.stars) ? extra.stars : null,
+      visibility: 'Public',
+      sourceIndicator:
+        SOURCE_INDICATORS[extra.verificationStatus] || 'Public · Community Discovery',
+    });
+  }
+
+  return deduplicateProgramRepos([...allValidated, ...extraCandidates]).map((repo) => ({
+    ...repo,
+    sourceIndicator: SOURCE_INDICATORS[repo.verificationStatus] || 'Public · Community Discovery',
+    visibility: repo.visibility || 'Public',
+  }));
+}
+
+/**
+ * Deterministically filters and sorts the aggregated program repository directory.
+ * All filters compose cleanly together.
+ */
+export function filterAndSortProgramRepositories(
+  repositories = [],
+  {
+    program = 'all',
+    year = 'all',
+    verificationStatus = 'all',
+    language = '',
+    organization = '',
+    query = '',
+    sort = 'stars-desc',
+  } = {}
+) {
+  const list = Array.isArray(repositories) ? repositories : [];
+  const cleanProgram = typeof program === 'string' && program.trim() ? program.trim().toLowerCase() : 'all';
+  const cleanYear = year === null || year === undefined || year === '' ? 'all' : String(year).trim();
+  const cleanStatus =
+    typeof verificationStatus === 'string' && verificationStatus.trim()
+      ? verificationStatus.trim()
+      : 'all';
+  const cleanLang = typeof language === 'string' ? language.trim().toLowerCase() : '';
+  const cleanOrg = typeof organization === 'string' ? organization.trim().toLowerCase() : '';
+  const cleanQuery = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  const cleanSort = typeof sort === 'string' && sort.trim() ? sort.trim() : 'stars-desc';
+
+  const filtered = list.filter((repo) => {
+    if (!repo) return false;
+    if (cleanProgram !== 'all') {
+      const keyMatch = String(repo.programKey || '').toLowerCase() === cleanProgram;
+      const idMatch = String(repo.programId || '').toLowerCase() === cleanProgram;
+      const nameMatch = String(repo.programName || '').toLowerCase() === cleanProgram;
+      if (!keyMatch && !idMatch && !nameMatch) return false;
+    }
+    if (cleanYear !== 'all' && String(repo.programYear || '') !== cleanYear) {
+      return false;
+    }
+    if (cleanStatus !== 'all' && repo.verificationStatus !== cleanStatus) {
+      return false;
+    }
+    if (cleanLang && cleanLang !== 'all' && String(repo.language || '').toLowerCase() !== cleanLang) {
+      return false;
+    }
+    if (cleanOrg && cleanOrg !== 'all' && String(repo.organizationName || '').toLowerCase() !== cleanOrg) {
+      return false;
+    }
+    if (cleanQuery) {
+      const hay = `${repo.fullName || ''} ${repo.organizationName || ''} ${repo.description || ''} ${repo.language || ''} ${repo.programName || ''}`.toLowerCase();
+      if (!hay.includes(cleanQuery)) return false;
+    }
+    return true;
+  });
+
+  const langSet = new Set();
+  const orgSet = new Set();
+  const yearSet = new Set();
+  const programMap = new Map();
+  const countsByStatus = {
+    [VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING]: 0,
+    [VERIFICATION_STATUS.ORGANIZATION_REPOSITORY]: 0,
+    [VERIFICATION_STATUS.COMMUNITY_DISCOVERY]: 0,
+  };
+  for (const r of filtered) {
+    if (r.language) langSet.add(r.language);
+    if (r.organizationName) orgSet.add(r.organizationName);
+    if (r.programYear) yearSet.add(Number(r.programYear));
+    if (r.programKey && r.programName) {
+      programMap.set(String(r.programKey).toLowerCase(), r.programName);
+    }
+    if (countsByStatus[r.verificationStatus] !== undefined) {
+      countsByStatus[r.verificationStatus] += 1;
+    }
+  }
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (cleanSort === 'name-asc') {
+      return String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, {
+        sensitivity: 'base',
+      });
+    }
+    if (cleanSort === 'verified-desc') {
+      const tsA = a.lastVerified ? Date.parse(a.lastVerified) : -1;
+      const tsB = b.lastVerified ? Date.parse(b.lastVerified) : -1;
+      if (tsB !== tsA) return tsB - tsA;
+      const priA = VERIFICATION_STATUS_META[a.verificationStatus]?.priority || 0;
+      const priB = VERIFICATION_STATUS_META[b.verificationStatus]?.priority || 0;
+      if (priB !== priA) return priB - priA;
+      return String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, {
+        sensitivity: 'base',
+      });
+    }
+    // Default: stars-desc (numeric stars before null; ties ordered by verification trust, then name)
+    const hasA = typeof a.stars === 'number' && Number.isFinite(a.stars);
+    const hasB = typeof b.stars === 'number' && Number.isFinite(b.stars);
+    if (hasA && hasB && b.stars !== a.stars) return b.stars - a.stars;
+    if (hasA !== hasB) return hasA ? -1 : 1;
+    const priA = VERIFICATION_STATUS_META[a.verificationStatus]?.priority || 0;
+    const priB = VERIFICATION_STATUS_META[b.verificationStatus]?.priority || 0;
+    if (priB !== priA) return priB - priA;
+    return String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, {
+      sensitivity: 'base',
+    });
+  });
+
+  return {
+    items: sorted,
+    totalCount: sorted.length,
+    countsByStatus,
+    availableLanguages: Array.from(langSet).sort((a, b) => a.localeCompare(b)),
+    availableOrganizations: Array.from(orgSet).sort((a, b) => a.localeCompare(b)),
+    availablePrograms: Array.from(programMap.entries())
+      .map(([key, name]) => ({ key, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    availableYears: Array.from(yearSet).sort((a, b) => b - a),
   };
 }
 

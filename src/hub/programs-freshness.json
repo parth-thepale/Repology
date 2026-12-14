@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "programs": {
+    "gsoc-2026": {
+      "programId": "gsoc-2026",
+      "programName": "Google Summer of Code",
+      "programYear": 2026,
+      "ingestionMode": "automated",
+      "automatedRefreshAvailable": true,
+      "freshnessState": "fresh",
+      "lastSourceFetch": "2026-12-14T15:34:54.385Z",
+      "lastSnapshotRefresh": "2026-12-14T15:34:54.385Z",
+      "lastRefreshAttempt": "2026-12-14T15:34:54.385Z",
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://summerofcode.withgoogle.com/api/program/2026/",
+        "https://summerofcode.withgoogle.com/api/program/2026/organizations/",
+        "https://summerofcode.withgoogle.com/api/archive/programs/2026/organizations/",
+        "https://summerofcode.withgoogle.com/api/archive/programs/2026/projects/"
+      ],
+      "statusNote": "Verified against official GSoC 2026 public API."
+    },
+    "gsoc-2027": {
+      "programId": "gsoc-2027",
+      "programName": "Google Summer of Code",
+      "programYear": 2027,
+      "ingestionMode": "automated",
+      "automatedRefreshAvailable": true,
+      "freshnessState": "not-yet-published",
+      "lastSourceFetch": "2026-12-14T15:35:11.982Z",
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": "2026-12-14T15:35:11.982Z",
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://summerofcode.withgoogle.com/api/program/2027/",
+        "https://summerofcode.withgoogle.com/api/program/2027/organizations/"
+      ],
+      "statusNote": "Official GSoC 2027 organizations have not yet been published (phase: program_announce; official announcement: 2027-02-18)."
+    },
+    "gssoc-2026": {
+      "programId": "gssoc-2026",
+      "programName": "GirlScript Summer of Code",
+      "programYear": 2026,
+      "ingestionMode": "manual",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "manual-snapshot",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": "2026-12-14T15:00:00Z",
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://gssoc.girlscript.org/projects",
+        "https://gssoc.girlscript.org/robots.txt"
+      ],
+      "statusNote": "Automated API ingestion unavailable: gssoc.girlscript.org robots.txt specifies Disallow: /api/. Preserves last manually verified 2026 snapshot."
+    },
+    "gssoc-2027": {
+      "programId": "gssoc-2027",
+      "programName": "GirlScript Summer of Code",
+      "programYear": 2027,
+      "ingestionMode": "manual",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "source-unavailable",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://gssoc.girlscript.org/"
+      ],
+      "statusNote": "2027 GSSoC dates and official project directory have not yet been announced; automated API ingestion unavailable (robots.txt Disallow: /api/)."
+    },
+    "outreachy": {
+      "programId": "outreachy",
+      "programName": "Outreachy",
+      "programYear": 2026,
+      "ingestionMode": "manual",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "manual-snapshot",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": "2026-12-08T00:00:00Z",
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-08",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://www.outreachy.org/communities/cfp/"
+      ],
+      "statusNote": "Curated Outreachy Dec 2026 cohort subset maintained manually from official participating communities."
+    },
+    "hacktoberfest": {
+      "programId": "hacktoberfest",
+      "programName": "Hacktoberfest",
+      "programYear": 2026,
+      "ingestionMode": "none",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "source-unavailable",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-08",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://hacktoberfest.com/participation"
+      ],
+      "statusNote": "Hacktoberfest does not publish a centralized GitHub mentoring organization roster."
+    },
+    "mlh-fellowship-2027": {
+      "programId": "mlh-fellowship-2027",
+      "programName": "MLH Fellowship",
+      "programYear": 2027,
+      "ingestionMode": "none",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "source-unavailable",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://fellowship.mlh.io/",
+        "https://fellowship.mlh.io/apply"
+      ],
+      "statusNote": "MLH Fellowship assigns accepted fellows to partner pods privately and does not publish an open partner repository roster."
+    },
+    "season-of-kde-2027": {
+      "programId": "season-of-kde-2027",
+      "programName": "Season of KDE",
+      "programYear": 2027,
+      "ingestionMode": "none",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "source-unavailable",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://mentorship.kde.org/sok/",
+        "https://community.kde.org/MentorshipPrograms/2027"
+      ],
+      "statusNote": "KDE hosts mentored codebases on invent.kde.org (GitLab) rather than GitHub; no verified GitHub repository roster applies."
+    },
+    "cncf-lfx-2027": {
+      "programId": "cncf-lfx-2027",
+      "programName": "CNCF LFX Mentorship",
+      "programYear": 2027,
+      "ingestionMode": "automated",
+      "automatedRefreshAvailable": true,
+      "freshnessState": "not-yet-published",
+      "lastSourceFetch": "2026-12-14T16:13:00.000Z",
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": "2026-12-14T16:13:00.000Z",
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2027/01-Mar-May/README.md"
+      ],
+      "statusNote": "Official CNCF 2027 Term 1 (Mar–May) schedule published; project proposals open Jan 6–27, 2027 and mentee applications open Feb 3–16, 2027."
+    },
+    "cncf-lfx-2026": {
+      "programId": "cncf-lfx-2026",
+      "programName": "CNCF LFX Mentorship",
+      "programYear": 2026,
+      "ingestionMode": "automated",
+      "automatedRefreshAvailable": true,
+      "freshnessState": "fresh",
+      "lastSourceFetch": "2026-12-14T16:22:00.000Z",
+      "lastSnapshotRefresh": "2026-12-14T16:22:00.000Z",
+      "lastRefreshAttempt": "2026-12-14T16:22:00.000Z",
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2026/03-Sep-Nov/lfx-export.json",
+        "https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2026/02-Jun-Aug/README.md",
+        "https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2026/01-Mar-May/README.md"
+      ],
+      "statusNote": "Verified historical 2026 archive across Terms 1, 2, and 3 from github.com/cncf/mentoring (66 unique GitHub repositories)."
+    },
+    "lfx-mentorship": {
+      "programId": "lfx-mentorship",
+      "programName": "LFX Mentorship",
+      "programYear": 2027,
+      "ingestionMode": "none",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "source-unavailable",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://mentorship.linuxfoundation.org/programs",
+        "https://mentorship.linuxfoundation.org/docs/mentees"
+      ],
+      "statusNote": "The general LFX Mentorship portal has no unauthenticated JSON repository export API; CNCF-scoped verified repositories are tracked under CNCF LFX Mentorship 2026."
+    },
+    "foss-hack-2027": {
+      "programId": "foss-hack-2027",
+      "programName": "FOSS Hack",
+      "programYear": 2027,
+      "ingestionMode": "manual",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "not-yet-published",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://fossunited.org/fosshack",
+        "https://forum.fossunited.org/t/foss-hack-2027-is-coming-in-february-2027/9757"
+      ],
+      "statusNote": "FOSS Hack 2027 partner project calls remain open until Jan 15, 2027. Automated API polling is disabled (fossunited.org robots.txt Disallow: /api/)."
+    },
+    "foss-hack-2026": {
+      "programId": "foss-hack-2026",
+      "programName": "FOSS Hack",
+      "programYear": 2026,
+      "ingestionMode": "manual",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "manual-snapshot",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": "2026-12-14T16:16:00.000Z",
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://fossunited.org/fosshack/2026/partner-projects",
+        "https://fossunited.org/robots.txt"
+      ],
+      "statusNote": "Manually verified 2026 partner project snapshot from fossunited.org/fosshack/2026/partner-projects (12 GitHub repos). Automated API polling disabled per robots.txt Disallow: /api/."
+    },
+    "season-of-commits-2026": {
+      "programId": "season-of-commits-2026",
+      "programName": "FOSS United Season of Commits",
+      "programYear": 2026,
+      "ingestionMode": "none",
+      "automatedRefreshAvailable": false,
+      "freshnessState": "source-unavailable",
+      "lastSourceFetch": null,
+      "lastSnapshotRefresh": null,
+      "lastRefreshAttempt": null,
+      "lastVerified": "2026-12-14",
+      "lastRefreshError": null,
+      "sourceUrls": [
+        "https://forum.fossunited.org/t/7501"
+      ],
+      "statusNote": "Rolling maintainer-selected program with no formal public application portal or central GitHub repository directory."
+    }
+  }
+}

@@ -135,7 +135,7 @@ export async function getRepoLanguages(owner, repo, options = {}) {
  * Resolve immediate children of a directory from a pre-fetched recursive git tree.
  * Avoids redundant GitHub API requests when expanding folders in the explorer.
  */
-function resolveChildrenFromTree(treeEntries = [], cleanPath = '') {
+export function resolveChildrenFromTree(treeEntries = [], cleanPath = '') {
   const prefix = cleanPath ? `${cleanPath}/` : '';
   const children = [];
   for (const item of treeEntries) {
@@ -1024,7 +1024,7 @@ export async function analyzeRepository(owner, repo, onProgress, { signal, mode 
     fetchedAt,
   };
 
-  if (!isCompareMode && !signal?.aborted) {
+  if (!isCompareMode && !signal?.aborted && requestAuthGen === getAuthState().generation) {
     saveAnalysisSnapshot(resultData, requestAuthGen);
   }
 

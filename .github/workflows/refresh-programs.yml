@@ -1,0 +1,122 @@
+name: Official Program Snapshots Refresh
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      program:
+        description: 'Target program to refresh'
+        required: true
+        default: 'gsoc'
+        type: choice
+        options:
+          - all
+          - gsoc
+          - gssoc
+      year:
+        description: 'Target program year'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - '2026'
+          - '2027'
+      hydrate_ideas:
+        description: 'Run conservative ideas-page GitHub repo hydration'
+        required: true
+        default: true
+        type: boolean
+      dry_run:
+        description: 'Dry run without modifying snapshot files or opening PRs'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-programs-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-snapshots:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Refresh official program snapshots
+        env:
+          INPUT_PROGRAM: ${{ github.event.inputs.program || 'gsoc' }}
+          INPUT_YEAR: ${{ github.event.inputs.year || 'all' }}
+          INPUT_HYDRATE: ${{ github.event.inputs.hydrate_ideas != 'false' && 'true' || 'false' }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
+        run: |
+          ARGS="--program ${INPUT_PROGRAM} --year ${INPUT_YEAR} --report-file /tmp/program-refresh-report.md"
+          if [ "${INPUT_HYDRATE}" = "true" ]; then
+            ARGS="${ARGS} --hydrate-ideas --max-ideas 20"
+          fi
+          if [ "${INPUT_DRY_RUN}" = "true" ]; then
+            ARGS="${ARGS} --dry-run"
+          fi
+          npm run programs:refresh -- ${ARGS}
+
+      - name: Check for valid snapshot changes
+        id: changes
+        run: |
+          if git diff --quiet -- src/hub/programs-official-snapshots.js src/hub/programs-freshness.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run full verification suite and production build
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          npm test
+          npm run build
+
+      - name: Create or update review Pull Request
+        if: steps.changes.outputs.changed == 'true' && github.event.inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEFAULT_BRANCH="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
+          BRANCH="chore/refresh-program-snapshots"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add src/hub/programs-official-snapshots.js src/hub/programs-freshness.json
+          git commit -m "chore(hub): refresh official program snapshots"
+          git fetch --depth=1 origin "${BRANCH}" || true
+          git push --force-with-lease origin "${BRANCH}"
+
+          PR_BODY="$(cat /tmp/program-refresh-report.md)"
+          if gh pr view "${BRANCH}" --json number -q .number >/dev/null 2>&1; then
+            gh pr edit "${BRANCH}" \
+              --title "chore(hub): automated official program snapshot refresh" \
+              --body "${PR_BODY}"
+          else
+            gh pr create \
+              --base "${DEFAULT_BRANCH}" \
+              --head "${BRANCH}" \
+              --title "chore(hub): automated official program snapshot refresh" \
+              --body "${PR_BODY}"
+          fi

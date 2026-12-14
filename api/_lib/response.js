@@ -24,7 +24,7 @@ export const CACHE_HEADERS = Object.freeze({
 });
 
 const TOKEN_REDACTION_PATTERNS = [
-  /ghp_[a-zA-Z0-9_]+/g,
+  /gh[pousr]_[a-zA-Z0-9_]+/g,
   /github_pat_[a-zA-Z0-9_]+/g,
   /Bearer\s+[A-Za-z0-9._-]+/gi,
 ];

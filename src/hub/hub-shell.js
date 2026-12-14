@@ -83,8 +83,10 @@ export function mountHubShell(
   root.appendChild(blueprintBar);
 
   // 2. Subroute Switchboard Navigation (route clicks intercepted by hub-router.js)
+  let subNav = null;
+  let activeTabLink = null;
   if (Array.isArray(tabs) && tabs.length > 0) {
-    const subNav = document.createElement('nav');
+    subNav = document.createElement('nav');
     subNav.className = 'switchboard-nav';
     subNav.setAttribute('aria-label', 'Hub sections');
 
@@ -96,6 +98,7 @@ export function mountHubShell(
       link.dataset.hubLink = tab.pathname;
       if (isActive) {
         link.setAttribute('aria-current', 'page');
+        activeTabLink = link;
       }
       link.textContent = tab.code;
       subNav.appendChild(link);
@@ -170,6 +173,16 @@ export function mountHubShell(
 
   root.append(toolbar, banner, content, pagination);
   container.replaceChildren(root);
+
+  if (subNav && activeTabLink && typeof queueMicrotask === 'function') {
+    queueMicrotask(() => {
+      if (destroyed) return;
+      const rightEdge = activeTabLink.offsetLeft + activeTabLink.offsetWidth;
+      if (subNav.clientWidth > 0 && rightEdge > subNav.clientWidth) {
+        subNav.scrollLeft = rightEdge - subNav.clientWidth + 8;
+      }
+    });
+  }
 
   function announce(message) {
     if (destroyed) return;

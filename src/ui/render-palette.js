@@ -37,7 +37,7 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
           type="search"
           id="palette-search-input"
           class="palette-input"
-          placeholder="Type a repository (e.g. vitejs/vite), module (1-8), or action..."
+          placeholder="Type a repository (e.g. vitejs/vite), module (1-9), or action..."
           aria-label="Search commands, tabs, or repositories"
           role="combobox"
           aria-expanded="true"
@@ -85,6 +85,7 @@ export function setupCommandPalette({ onSelectTab, onAction, onExplore, onCompar
     { id: 'tab-files', type: 'tab', label: '06 // File Explorer', shortcut: '6' },
     { id: 'tab-contribute', type: 'tab', label: '07 // Contribution Opportunities', shortcut: '7' },
     { id: 'tab-readme', type: 'tab', label: '08 // Readme Terminal', shortcut: '8' },
+    { id: 'tab-mindmap', type: 'tab', label: '09 // Mind Map', shortcut: '9' },
     { id: 'action-gen-env', type: 'action', label: '⚡ Generate .env.local file', shortcut: 'ENV' },
     { id: 'action-copy-md', type: 'action', label: '📋 Copy Executive Markdown Report', shortcut: 'MD' },
     { id: 'action-export-dossier', type: 'action', label: '📄 Download Offline HTML Dossier', shortcut: 'HTML' },

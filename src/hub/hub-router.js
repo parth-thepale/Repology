@@ -7,6 +7,7 @@
 import { mountHubDiscoverView } from './hub-discover-view.js';
 import { mountHubIssuesView } from './hub-issues-view.js';
 import { mountHubProgramsView } from './hub-programs-view.js';
+import { mountHubProgramReposView } from './hub-programs-repos-view.js';
 import { mountHubReposView } from './hub-repos-view.js';
 import { mountHubShell } from './hub-shell.js';
 
@@ -70,15 +71,32 @@ const HUB_ROUTE_DEFINITIONS = Object.freeze({
     code: '04 // PROGRAMS_EXPLORER',
     headline: 'OPEN SOURCE HUB // PROGRAMS EXPLORER',
     summary:
-      'Browse Google Summer of Code (GSoC 2027), GirlScript Summer of Code (GSSoC 2027), Hacktoberfest, and Outreachy by year and status with official sources.',
+      'Discover verified open-source mentorship programs and competitions including GSoC, GSSoC, MLH Fellowship, Season of KDE, LFX / CNCF Mentorship, FOSS United, Outreachy, and Hacktoberfest.',
     seo: Object.freeze({
       title: 'HUB // PROGRAMS // REPOLOGY',
       description:
-        'Explore 2027 and 2026 open-source program eligibility, official timelines, source links, and beginner-friendly repositories for GSoC, GSSoC, Hacktoberfest, and Outreachy.',
+        'Explore verified open-source mentorship programs and competitions with status badges, timelines, eligibility, official links, and repository directories.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs`,
       ogTitle: 'REPOLOGY_HUB // PROGRAMS_EXPLORER',
       ogDescription:
-        'Explore 2027 and 2026 open-source program eligibility, official timelines, source links, and beginner-friendly repositories for GSoC, GSSoC, Hacktoberfest, and Outreachy.',
+        'Explore verified open-source mentorship programs and competitions with status badges, timelines, eligibility, official links, and repository directories.',
+    }),
+  }),
+  '/hub/programs/repositories': Object.freeze({
+    subroute: 'program-repositories',
+    pathname: '/hub/programs/repositories',
+    code: '05 // PROGRAM_REPOSITORIES',
+    headline: 'OPEN SOURCE HUB // PROGRAM REPOSITORIES',
+    summary:
+      'Browse every verified repository across GSoC, GSSoC, CNCF LFX Mentorship, FOSS Hack, Outreachy, and community discovery with strict verification labels.',
+    seo: Object.freeze({
+      title: 'HUB // PROGRAM REPOSITORIES // REPOLOGY',
+      description:
+        'Filter, sort, and explore every verified repository across GSoC, GSSoC, CNCF LFX, FOSS Hack, and Outreachy with strict verification status and direct Core Analyzer inspection.',
+      canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs/repositories`,
+      ogTitle: 'REPOLOGY_HUB // PROGRAM_REPOSITORIES',
+      ogDescription:
+        'Filter, sort, and explore every verified repository across GSoC, GSSoC, CNCF LFX, FOSS Hack, and Outreachy with strict verification status and direct Core Analyzer inspection.',
     }),
   }),
 });
@@ -275,6 +293,15 @@ export function mountHubRoute(
     });
   } else if (route.subroute === 'programs') {
     mountHubProgramsView(shell, {
+      search,
+      ...(hubClient ? { hubClient } : {}),
+      onSyncHubUrl,
+      onNavigateHub,
+      onNavigateCore,
+      onInspectRepo,
+    });
+  } else if (route.subroute === 'program-repositories') {
+    mountHubProgramReposView(shell, {
       search,
       ...(hubClient ? { hubClient } : {}),
       onSyncHubUrl,

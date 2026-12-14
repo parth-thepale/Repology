@@ -3675,7 +3675,583 @@ summary:focus-visible,
   .landing-inline-demo-btn,
   .live-issue-link,
   .btn,
-  .switch-tab {
+  .switch-tab,
+  .mindmap-tree-row,
+  .mindmap-filter-chip,
+  .mindmap-relation-link,
+  .mindmap-edge-path {
     transition: none !important;
+  }
+}
+
+.btn[hidden] {
+  display: none;
+}
+
+/* Batch 3C — Interactive Repository Mind Map */
+.mindmap-module-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.mindmap-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mindmap-banner-host:empty {
+  display: none;
+}
+
+.mindmap-state-desc {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-bottom: 0.85rem;
+}
+
+.mindmap-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-1);
+}
+
+.mindmap-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mindmap-search-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+}
+
+.mindmap-search-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mindmap-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mindmap-filter-chip {
+  min-height: var(--touch-target-min);
+  padding: 0 0.65rem;
+  font-size: var(--text-2xs);
+}
+
+.mindmap-filter-chip.active {
+  border-color: var(--color-nominal-border);
+  background: var(--color-nominal-bg);
+  color: var(--color-nominal);
+}
+
+.mindmap-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.mindmap-tree-pane {
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mindmap-tree {
+  max-height: 70vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.35rem 0;
+}
+
+.mindmap-tree-stage {
+  position: relative;
+}
+
+.mindmap-tree-stage.has-edges-overlay {
+  padding-right: 96px;
+}
+
+.mindmap-tree-list {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+.mindmap-edges-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.mindmap-edge-path {
+  stroke-width: 1.5;
+  opacity: 0.78;
+  transition: opacity var(--duration-snap) var(--ease-mechanical);
+}
+
+.mindmap-edge-path.is-parsed {
+  stroke: var(--color-nominal);
+}
+
+.mindmap-edge-path.is-inferred {
+  stroke: var(--color-info);
+  stroke-dasharray: 5 3;
+}
+
+.mindmap-edge-path.is-active {
+  stroke-width: 2.2;
+  opacity: 1;
+}
+
+.mindmap-edge-path.is-dimmed {
+  opacity: 0.28;
+}
+
+.mindmap-edge-marker-parsed {
+  fill: var(--color-nominal);
+}
+
+.mindmap-edge-marker-inferred {
+  fill: var(--color-info);
+}
+
+.mindmap-rel-toggle {
+  margin-left: auto;
+  min-height: var(--touch-target-min);
+}
+
+.mindmap-rel-toggle.is-active {
+  border-color: var(--color-nominal-border);
+  background: var(--color-nominal-bg);
+  color: var(--color-nominal);
+}
+
+.mindmap-rel-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-1);
+}
+
+.mindmap-rel-panel[hidden] {
+  display: none;
+}
+
+.mindmap-rel-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mindmap-rel-status-text {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.mindmap-rel-incomplete-note {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--color-warning);
+}
+
+.mindmap-rel-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.mindmap-rel-swatch-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mindmap-rel-swatch-line {
+  display: inline-block;
+  width: 24px;
+  height: 0;
+  flex: 0 0 auto;
+}
+
+.mindmap-rel-swatch-line.is-parsed {
+  border-top: 2px solid var(--color-nominal);
+}
+
+.mindmap-rel-swatch-line.is-inferred {
+  border-top: 2px dashed var(--color-info);
+}
+
+.mindmap-rel-types {
+  color: var(--text-muted);
+}
+
+.mindmap-rel-summary summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--color-info);
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mindmap-rel-summary-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.mindmap-rel-summary-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+}
+
+.mindmap-rel-summary-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.mindmap-tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: var(--touch-target-min);
+  padding-right: 0.65rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background-color var(--duration-snap) var(--ease-mechanical);
+}
+
+.mindmap-tree-row:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.mindmap-tree-row.is-selected {
+  background: var(--bg-surface-active);
+  border-left-color: var(--color-nominal);
+  color: var(--text-primary);
+}
+
+.mindmap-tree-row.is-search-match .mindmap-node-name {
+  color: var(--color-nominal);
+}
+
+.mindmap-tree-row:focus-visible {
+  outline: 1px solid var(--border-accent);
+  outline-offset: -1px;
+}
+
+.mindmap-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.mindmap-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: var(--radius-subtle);
+}
+
+.mindmap-leaf-spacer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+.mindmap-node-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.mindmap-node-name.is-dir {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.mindmap-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.mindmap-meta-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mindmap-show-more-btn {
+  align-self: flex-start;
+  margin: 0.35rem 0;
+  min-height: var(--touch-target-min);
+}
+
+.mindmap-inline-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--touch-target-min);
+  padding: 0.35rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.mindmap-inline-error {
+  color: var(--color-warning);
+}
+
+.mindmap-empty-search {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.mindmap-inspector {
+  position: sticky;
+  top: 4.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-1);
+  min-width: 0;
+}
+
+.mindmap-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.5rem;
+}
+
+.mindmap-inspector-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.mindmap-inspector-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.mindmap-inspector-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.mindmap-inspector-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mindmap-meta-dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.35rem 0.75rem;
+  font-size: var(--text-xs);
+}
+
+.mindmap-meta-dl dt {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.mindmap-meta-dl dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.mindmap-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.mindmap-inspector-actions .btn {
+  min-height: var(--touch-target-min);
+}
+
+.mindmap-relations-block {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mindmap-relations-heading {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+.mindmap-relations-empty {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.mindmap-relations-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mindmap-relation-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+}
+
+.mindmap-relation-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.mindmap-relation-link {
+  align-self: flex-start;
+  min-height: var(--touch-target-min);
+  padding: 0.25rem 0;
+  background: transparent;
+  border: none;
+  color: var(--color-info);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mindmap-relation-link:hover,
+.mindmap-relation-link:focus-visible {
+  color: var(--color-nominal);
+}
+
+.mindmap-relation-evidence {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.mindmap-limitations-list {
+  margin: 0.45rem 0 0;
+  padding-left: 1.15rem;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1023px) {
+  .mindmap-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mindmap-inspector {
+    position: static;
+  }
+
+  .mindmap-tree {
+    max-height: 55vh;
+  }
+
+  .mindmap-rel-toggle {
+    margin-left: 0;
   }
 }

@@ -110,13 +110,15 @@ function syncHeaderModeState(mode) {
   }
 }
 
-function activateCoreSurface({ probeQuota = true } = {}) {
+function activateCoreSurface({ probeQuota = true, resumeRateLimit = true } = {}) {
   unmountHub();
   syncHeaderModeState('core');
   if (probeQuota) {
     ensureCoreRateLimitProbed();
   }
-  recheckRateLimitRecovery({ resume: true });
+  if (resumeRateLimit) {
+    recheckRateLimitRecovery({ resume: true });
+  }
 }
 
 function syncTokenDialogQuota() {
@@ -403,7 +405,7 @@ export function showLanding(initialError = '', { pushHistory = true } = {}) {
   currentRequestId++;
   activeComparePair = null;
   activeView = { kind: 'landing', target: '' };
-  activateCoreSurface();
+  activateCoreSurface({ resumeRateLimit: false });
   if (pushHistory) {
     syncUrlWithRepo('');
   }
@@ -443,7 +445,7 @@ export function handleLoadDemo({ pushHistory = true } = {}) {
   activeComparePair = null;
   lastSearchedRepo = `${DEMO_SNAPSHOT.owner}/${DEMO_SNAPSHOT.repo}`;
   activeView = { kind: 'demo', target: lastSearchedRepo };
-  activateCoreSurface();
+  activateCoreSurface({ resumeRateLimit: false });
   if (pushHistory) {
     syncUrlWithDemo();
   }
@@ -457,10 +459,15 @@ export function handleLoadDemo({ pushHistory = true } = {}) {
   const appContainer = getAppContainer();
   if (!appContainer) return;
 
+  const demoAbort = new AbortController();
+  activeAbortController = demoAbort;
+  inFlightExploreTarget = '';
+
   renderResults(appContainer, {
     data: DEMO_SNAPSHOT,
     onChangeRepo: () => showLanding(),
     onCompare: (current, vsTarget) => handleCompare(current, vsTarget),
+    signal: demoAbort.signal,
   });
 }
 
@@ -600,8 +607,14 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
   if (!parsed.ok) {
     const appContainer = getAppContainer();
     if (!document.getElementById('repo-url-input') && appContainer) {
-      activateCoreSurface();
+      cancelActiveRequests();
+      currentRequestId++;
+      activeComparePair = null;
       activeView = { kind: 'error', target: String(rawInput || '') };
+      activateCoreSurface({ resumeRateLimit: false });
+      if (pushHistory) {
+        syncUrlWithRepo('');
+      }
       renderErrorState(appContainer, {
         error: {
           kind: 'invalid-repo',
@@ -624,6 +637,7 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
 
   lastSearchedRepo = fullName;
   activeComparePair = null;
+  activeView = { kind: 'repo', target: fullName };
   activateCoreSurface();
   if (pushHistory) {
     syncUrlWithRepo(fullName);
@@ -1093,10 +1107,14 @@ export function navigateToHub(
       const nextPath = `${target.pathname}${target.search}`;
       const currPath = `${window.location.pathname}${window.location.search}`;
       const nextState = { hubSubroute: route.subroute, ...(state || {}) };
-      if (replace) {
-        window.history.replaceState(nextState, '', nextPath);
-      } else if (nextPath !== currPath || window.location.hash) {
-        window.history.pushState(nextState, '', nextPath);
+      try {
+        if (replace) {
+          window.history.replaceState(nextState, '', nextPath);
+        } else if (nextPath !== currPath || window.location.hash) {
+          window.history.pushState(nextState, '', nextPath);
+        }
+      } catch {
+        // Ignore browser history throttling errors
       }
     },
   });
@@ -1168,6 +1186,7 @@ function init() {
   brandLink?.addEventListener(
     'click',
     (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       e.preventDefault();
       showLanding();
     },
@@ -1290,7 +1309,7 @@ function init() {
   // Global Keyboard shortcuts:
   // - '/' or 'Cmd+K' to focus search / open palette
   // - 'ESC' to return home / close dialog / step up from Hub subroute
-  // - '1'-'8' to switch tabs in Core Analyzer results
+  // - '1'-'9' to switch tabs in Core Analyzer results
   const onKeyDown = (e) => {
     const dialog = document.getElementById('token-dialog');
     const paletteDialog = document.getElementById('command-palette-dialog');
@@ -1336,7 +1355,7 @@ function init() {
         palette.open();
       }
     } else if (
-      ['1', '2', '3', '4', '5', '6', '7', '8'].includes(e.key) &&
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(e.key) &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
@@ -1354,6 +1373,7 @@ function init() {
         '6': 'tab-files',
         '7': 'tab-contribute',
         '8': 'tab-readme',
+        '9': 'tab-mindmap',
       };
       const tabBtn = document.getElementById(tabMap[e.key]);
       if (tabBtn) {
@@ -1387,9 +1407,11 @@ function init() {
       return;
     }
 
+    const parsedPopTarget = parseRepoUrl(target);
+    const normalizedPopTarget = parsedPopTarget.ok ? parsedPopTarget.data.fullName : target;
     if (
       activeView.kind !== 'repo' ||
-      target !== activeView.target ||
+      normalizedPopTarget.toLowerCase() !== String(activeView.target || '').toLowerCase() ||
       activeComparePair !== null ||
       !document.getElementById('tab-overview')
     ) {

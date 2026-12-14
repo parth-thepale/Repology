@@ -272,7 +272,7 @@ export function buildGithubFileUrl(owner, repo, defaultBranch = 'main', filePath
   }
   const branchSeg = encodePathSegments(defaultBranch || 'main') || 'main';
   const fileSeg = encodePathSegments(filePath);
-  const cleanAnchor = anchor ? `#${anchor.replace(/^#+/, '')}` : '';
+  const cleanAnchor = anchor ? `#${encodeURIComponent(anchor.replace(/^#+/, ''))}` : '';
   return `${base}/blob/${branchSeg}/${fileSeg}${cleanAnchor}`;
 }
 

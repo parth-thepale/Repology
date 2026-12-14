@@ -155,7 +155,11 @@ function resolveCardHref(rawHref, external = true) {
   if (typeof rawHref !== 'string' || !rawHref.trim()) return '';
   if (!external) {
     const pathPart = rawHref.split('?')[0];
-    if (rawHref === '/' || (rawHref.startsWith('/hub') && parseHubRoute(pathPart))) {
+    if (
+      rawHref === '/' ||
+      rawHref.startsWith('/?') ||
+      (rawHref.startsWith('/hub') && parseHubRoute(pathPart))
+    ) {
       return rawHref;
     }
     return '';
@@ -177,6 +181,8 @@ export function createHubCard(
     badges = [],
     title = '',
     titleHref = '',
+    titleCoreRepoUrl = '',
+    onTitleClick = null,
     external = true,
     titleMeta = '',
     subtitle = '',
@@ -233,6 +239,19 @@ export function createHubCard(
     if (external) {
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
+    } else if (titleCoreRepoUrl) {
+      link.dataset.coreRepoUrl = titleCoreRepoUrl;
+    }
+    if (typeof onTitleClick === 'function') {
+      link.addEventListener(
+        'click',
+        (e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          onTitleClick(e);
+        },
+        signal ? { signal } : undefined
+      );
     }
     const textSpan = document.createElement('span');
     textSpan.textContent = String(title || '');
@@ -328,10 +347,23 @@ export function createHubCard(
           if (isExternalAct) {
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
+          } else if (act.coreRepoUrl) {
+            a.dataset.coreRepoUrl = act.coreRepoUrl;
           } else if (safeActHref === '/') {
             a.dataset.coreHomeLink = 'true';
           } else if (safeActHref.startsWith('/hub')) {
             a.dataset.hubLink = safeActHref;
+          }
+          if (typeof act.onClick === 'function') {
+            a.addEventListener(
+              'click',
+              (e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                act.onClick(e);
+              },
+              signal ? { signal } : undefined
+            );
           }
           actionWrap.appendChild(a);
         } else if (typeof act.onClick === 'function') {
