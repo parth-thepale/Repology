@@ -9,6 +9,7 @@ import {
 } from '../src/services/github-api.js';
 import { analyzeRepository } from '../src/services/repository-service.js';
 import { renderResults } from '../src/ui/render-results.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 
 function createDeferred() {
   let resolve;
@@ -211,7 +212,7 @@ describe('Batch 3: API Request Optimization, Shared Deduplication & LRU Cache', 
 
   it('eliminates redundant root /contents calls in analyzeRepository and strips unused calls in Compare mode', async () => {
     const calledUrls = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(withAnalyzeApiBridge((url) => {
       const u = String(url);
       calledUrls.push(u);
       if (u.endsWith('/repos/org/full-opt')) {
@@ -290,7 +291,7 @@ describe('Batch 3: API Request Optimization, Shared Deduplication & LRU Cache', 
         );
       }
       return Promise.resolve(new Response('{}', { status: 404 }));
-    });
+    }));
 
     // 1. Full mode uses recursive tree root resolution and skips redundant root /contents call
     const fullRes = await analyzeRepository('org', 'full-opt');
@@ -310,7 +311,7 @@ describe('Batch 3: API Request Optimization, Shared Deduplication & LRU Cache', 
 
   it('applies quota guards to Stage 4 package.json and Stage 5 .env requests and bounds burst concurrency', async () => {
     const calledEndpoints = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(withAnalyzeApiBridge((url) => {
       const u = String(url);
       calledEndpoints.push(u);
       if (u.endsWith('/repos/org/low-quota')) {
@@ -358,14 +359,15 @@ describe('Batch 3: API Request Optimization, Shared Deduplication & LRU Cache', 
         return Promise.resolve(new Response('{}', { status: 200 }));
       }
       return Promise.resolve(new Response('{}', { status: 404 }));
-    });
+    }));
 
     // remaining=2 triggers Stage 4 package.json (<=2) and Stage 5 .env (<=4) quota guards
     const lowRes = await analyzeRepository('org', 'low-quota');
     expect(lowRes.ok).toBe(true);
     expect(calledEndpoints.some((u) => u.includes('package.json'))).toBe(false);
     expect(calledEndpoints.some((u) => u.includes('.env.example'))).toBe(false);
-    expect(sessionRateLimit.remaining).toBe(2);
+    expect(lowRes.data.manifestSkippedReason).toContain('Skipped package.json');
+    expect(lowRes.data.envSkippedReason).toContain('Skipped .env.example');
 
     // Concurrency cap bounds concurrent in-flight non-/rate_limit fetches to <= 4
     vi.restoreAllMocks();

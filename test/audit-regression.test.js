@@ -7,6 +7,7 @@ import { detectProject } from '../src/core/detect-project.js';
 import { generateSetupGuides } from '../src/core/setup-guides.js';
 import { scanDependencies } from '../src/core/dependency-scanner.js';
 import { DEMO_SNAPSHOT } from '../src/services/demo-snapshot.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 import {
   analyzeRepository,
   calculateComparisonMetrics,
@@ -601,7 +602,7 @@ describe('Independent Post-Implementation Verification Regressions', () => {
       <dialog id="token-dialog"><div class="modal-body"><input id="input-pat-token" /></div><button id="btn-close-dialog"></button><button id="btn-save-token"></button><button id="btn-clear-token"></button></dialog>
     `;
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(withAnalyzeApiBridge((url) => {
       const u = String(url);
       if (u.endsWith('/rate_limit')) {
         return Promise.resolve(new Response(JSON.stringify({ resources: { core: { remaining: 60, limit: 60, reset: 1999999999 } } }), { status: 200 }));
@@ -622,7 +623,7 @@ describe('Independent Post-Implementation Verification Regressions', () => {
         return Promise.resolve(new Response(JSON.stringify({ tree: [{ path: 'README.md', type: 'blob' }], truncated: false }), { status: 200 }));
       }
       return Promise.resolve(new Response('{}', { status: 404 }));
-    });
+    }));
 
     window.history.replaceState({}, '', '/?target=acme/tool#setup');
     const mod = await import('../src/main.js');

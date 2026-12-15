@@ -13,6 +13,7 @@ import {
   clearEphemeralToken,
   cancelScheduledRateLimitRecovery,
 } from '../src/services/github-api.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 
 function makeJsonResponse(body, status = 200, headersMap = {}) {
   return new Response(JSON.stringify(body), {
@@ -424,7 +425,7 @@ describe('Phase D — Repository Structure Intelligence', () => {
     const fetchedUrls = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input) => {
+      vi.fn(withAnalyzeApiBridge(async (input) => {
         const url = typeof input === 'string' ? input : input.url;
         fetchedUrls.push(url);
         const h = {
@@ -482,7 +483,7 @@ describe('Phase D — Repository Structure Intelligence', () => {
           return makeTextResponse('flask==3.0.0\npytest==8.2.0\n', 200, h);
         }
         return makeJsonResponse({ message: 'Not Found' }, 404, h);
-      })
+      }))
     );
 
     const analysis = await analyzeRepository('acme', 'py-svc');

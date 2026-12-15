@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 import {
   githubFetch,
   clearApiCache,
@@ -391,7 +392,7 @@ describe('Batch 1: Token Validation, Auth-Generation Isolation & Dialog Lifecycl
     let probeCalls = 0;
     let coreFetchAborted = false;
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init = {}) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(withAnalyzeApiBridge((url, init = {}) => {
       const u = String(url);
       if (u.endsWith('/rate_limit')) {
         const authHeader = init.headers?.get?.('Authorization');
@@ -415,14 +416,14 @@ describe('Batch 1: Token Validation, Auth-Generation Isolation & Dialog Lifecycl
         return new Promise(() => {}); // Stays pending until aborted
       }
       return Promise.resolve(new Response('{}', { status: 404 }));
-    });
+    }));
 
     const { mainMod, apiMod } = await bootCoreApp();
 
     // Start an active Core exploration request
     mainMod.handleExplore('acme/active-req');
     await vi.waitFor(() => {
-      expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/repos/acme/active-req'))).toBe(true);
+      expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/analyze?owner=acme&repo=active-req'))).toBe(true);
     });
 
     // Open dialog and click Save twice rapidly

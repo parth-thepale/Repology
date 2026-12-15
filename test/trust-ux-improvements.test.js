@@ -23,6 +23,7 @@ import {
   generateMarkdownReport,
 } from '../src/services/repository-service.js';
 import { DEMO_ISSUES, DEMO_SNAPSHOT } from '../src/services/demo-snapshot.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 import { renderDependencies } from '../src/ui/render-dependencies.js';
 import { renderEnv } from '../src/ui/render-env.js';
 import { renderSetup } from '../src/ui/render-setup.js';
@@ -541,14 +542,11 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
     sessionRateLimit.limit = 60;
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url) => {
+      vi.fn(withAnalyzeApiBridge(async (url) => {
         const u = String(url);
         if (u.endsWith('/repos/acme/app')) {
-          return {
-            ok: true,
-            status: 200,
-            headers: new Headers({ 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '2' }),
-            json: async () => ({
+          return new Response(
+            JSON.stringify({
               full_name: 'acme/app',
               name: 'app',
               owner: { login: 'acme' },
@@ -556,29 +554,26 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
               size: 100,
               private: false,
             }),
-          };
+            { status: 200, headers: { 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '2' } }
+          );
         }
-        if (u.includes('/git/trees/main')) {
-          return {
-            ok: true,
-            status: 200,
-            headers: new Headers({ 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '2' }),
-            json: async () => ({
+        if (u.includes('/git/trees/')) {
+          return new Response(
+            JSON.stringify({
               truncated: false,
               tree: [
                 { path: 'package.json', type: 'blob', size: 200 },
                 { path: '.env.example', type: 'blob', size: 100 },
               ],
             }),
-          };
+            { status: 200, headers: { 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '2' } }
+          );
         }
-        return {
-          ok: true,
+        return new Response(JSON.stringify({}), {
           status: 200,
-          headers: new Headers({ 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '2' }),
-          json: async () => ({}),
-        };
-      })
+          headers: { 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '2' },
+        });
+      }))
     );
 
     const res = await analyzeRepository('acme', 'app');

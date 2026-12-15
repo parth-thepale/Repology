@@ -9,6 +9,7 @@ describe('SEC-05: Secret and credential leakage check', () => {
     /AIza[0-9A-Za-z-_]{35}/,
     /Bearer\s+ghp_/,
     /GITHUB_HUB_TOKEN/,
+    /GITHUB_ANALYSIS_TOKEN/,
     /VITE_GITHUB/,
   ];
 

@@ -138,6 +138,7 @@ describe('Batch 4: Automatic Rate-Limit Recovery & Visibility Resume', () => {
 
     const mainMod = await import('../src/main.js');
     const apiMod = await import('../src/services/github-api.js');
+    apiMod.setEphemeralToken('ghp_recovery_pat_test_1');
 
     await vi.waitFor(() => {
       expect(probeCount).toBe(1);

@@ -2,9 +2,17 @@
 
 ## 1. Architecture decision
 
-Repology's Core Repository Analyzer ships as a static single-page application using **Vite + vanilla JavaScript ES modules + CSS**. The browser communicates directly with GitHub's REST API (`https://api.github.com`) with zero backend server, database, AI API, or code execution environment.
+Repology's Core Repository Analyzer ships as a static single-page application using **Vite + vanilla JavaScript ES modules + CSS**. For default (anonymous) repository analysis, the browser calls `GET /api/analyze`, which authenticates to GitHub's REST API (`https://api.github.com`) using a server-only credential (`GITHUB_ANALYSIS_TOKEN`) and applies commit-aware L1 caching. No database, AI API, or code execution environment is used. When a user supplies an optional browser-side `sessionStorage` PAT, `analyzeRepository()` preserves the direct browser → `https://api.github.com` path and never forwards that PAT to `/api/analyze`.
 
-For Phase 1 Open Source Hub backend (Batch 0 + Batch 1), serverless discovery endpoints live under `api/hub/` (`GET /api/hub/repos`, `GET /api/hub/issues`) and shared utilities live under `api/_lib/` (excluded from Vercel endpoint deployment by the `_` directory prefix and excluded from SPA routing in `vercel.json` via `/((?!api/|api$|assets/|.*\\.[a-zA-Z0-9]+$).*)`). The Core Analyzer remains completely isolated and never routes its traffic through `api/`.
+For Phase 1 Open Source Hub backend (Batch 0 + Batch 1), tokenless serverless discovery endpoints live under `api/hub/` (`GET /api/hub/repos`, `GET /api/hub/issues`). Shared server utilities live under `api/_lib/` (excluded from Vercel endpoint deployment by the `_` directory prefix and excluded from SPA routing in `vercel.json` via `/((?!api/|api$|assets/|.*\\.[a-zA-Z0-9]+$).*)`). Core analysis (`api/analyze.js` + `api/_lib/analyze-*.js`) and Hub (`api/hub/*` + `api/_lib/github.js` + `api/_lib/cache.js`) keep separate caches, budget guards, and credential policies.
+
+### Core Repository Analysis Serverless API (`api/analyze.js`)
+
+- `api/analyze.js`: `GET /api/analyze?owner=<owner>&repo=<repo>&mode=full|compare&refresh=0|1` — thin `GET`-only Vercel Node.js ESM function (`Cache-Control: private, no-store`, `Vercel-CDN-Cache-Control: no-store` so CDN edges never bypass live commit SHA resolution).
+- `api/_lib/analyze-github.js`: Dedicated authenticated GitHub REST client reading exclusively from `process.env.GITHUB_ANALYSIS_TOKEN`. Missing/malformed credentials return `503 ANALYSIS_UNCONFIGURED` with zero upstream calls. Enforces a strict `api.github.com/repos/...` allowlist, bounded concurrency (`maxConcurrent = 4`), in-flight GET coalescing, an isolated budget guard (`120 req/min`, `lowWaterRemaining = 5`), `x-ratelimit-*` and `Retry-After` cooldowns, `5s` per-request timeout, `9s` total deadline, and at most `1` transient retry on `502`/`503`/`504`.
+- `api/_lib/analyze-cache.js`: Bounded, TTL-enforced, failure-safe instance-local L1 cache keyed by `repo-analysis:v1:<owner/repo>@<commit_sha>:<mode>` (canonical lowercased `full_name` + validated 40–64 hex `commit_sha` + `full`/`compare`). Stores serialized normalized JSON (`1h` TTL, `100` entries, `1 MB` max entry, `24 MB` max total) with LRU eviction and in-flight coalescing. Memory caches are ephemeral and not shared across Vercel PoPs or cold starts.
+- `api/_lib/analyze-service.js`: Orchestrates live metadata fetch (`private: true` → immediate `403 PRIVATE_REPO`, never cached), live commit SHA lookup (`GET /repos/{owner}/{repo}/commits/{default_branch}`), commit-keyed cache lookup (overlaying fresh `metadata`, `pulse`, and `beginnerScore` on hits), commit-pinned fetches on misses, and reuse of pure `src/core/*` analyzers (`detectProject`, `generateSetupGuides`, `explainRepository`, `env-decoder`, `dependency-scanner`, `beginner-score`, `formatters`). Missing/invalid SHAs bypass cache reads and writes (`BYPASS_NO_SHA`). Transient/quota-skipped/empty results are never cached.
+- **Unmigrated browser → GitHub operations:** Lazy issue loading (`getRepoIssues()` in Contribute tab), lazy folder expansion fallback (`getRepoContents()` in Files/Mind Map when tree is unavailable/truncated), and the Core boot/recovery `/rate_limit` probe (`probeInitialRateLimit()`, `runRateLimitRecoveryProbe()`).
 
 ### Batch 0 & Batch 1 Serverless API (`api/`)
 
@@ -25,11 +33,15 @@ flowchart LR
   U[User browser] --> UI[Repology UI Modules]
   UI --> VAL[parseRepoUrl Validator]
   VAL --> SVC[Repository Service Orchestrator]
-  SVC --> API[GitHub REST Client + Cache/ETag]
-  API --> G[https://api.github.com]
-  G --> API
-  API --> ANALYZERS[Detect / Setup / Explainer / Env / Deps]
-  ANALYZERS --> UI
+  SVC -->|No browser PAT| BE["GET /api/analyze (Vercel)"]
+  BE --> CACHE[Commit-Aware L1 Cache]
+  BE -->|GITHUB_ANALYSIS_TOKEN| G[https://api.github.com]
+  BE --> ANALYZERS[src/core Pure Analyzers]
+  SVC -->|Optional browser PAT / unmigrated ops| G
+  G --> BE
+  G --> SVC
+  ANALYZERS --> BE
+  BE --> UI
 ```
 
 ## 3. Source layout
@@ -78,22 +90,21 @@ test/                              # Vitest unit, security, UI, and regression s
 1. Validate user input in `parseRepoUrl()` before any network call:
    - Accepts `owner/repo`, `http(s)://github.com/owner/repo(.git)` (with `/tree/...` or `/blob/...` normalized to repo root), and `git@github.com:owner/repo.git`.
    - Rejects embedded credentials (`user:pass@`), non-HTTP(S) schemes (`ftp:`, `javascript:`, etc.), non-`github.com` hosts, path traversal (`..`), and missing segments.
-2. Fetch `GET /repos/{owner}/{repo}`.
-   - If `metadata.private === true`, abort immediately with `private-repo` error and do not cache or inspect contents.
-3. Concurrently fetch:
-   - `GET /repos/{owner}/{repo}/contents?ref={default_branch}`
-   - `GET /repos/{owner}/{repo}/readme?ref={default_branch}` (raw text)
-   - `GET /repos/{owner}/{repo}/languages`
-   - `GET /repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1` (used for source architecture and 0-API folder expansion when `!truncated`)
-4. Detect empty repositories (`404` with `"This repository is empty."` or `size === 0` with no entries).
-5. Selectively inspect high-signal files (`package.json` or primary secondary manifest, `.env*` template, up to 1 CI workflow YAML, and up to 1 small entry source file when rate-limit headroom allows).
-6. Lazily load `/repos/{owner}/{repo}/issues?labels=good+first+issue` only when the user opens `07 // CONTRIBUTE` or clicks `FIND_BEGINNER_ISSUES`.
+2. Default (anonymous) analysis calls `GET /api/analyze?owner={owner}&repo={repo}&mode=full|compare`:
+   - `api/_lib/analyze-service.js` fetches `GET /repos/{owner}/{repo}` live (aborting immediately with `403 PRIVATE_REPO` if `metadata.private === true`).
+   - Resolves live commit SHA via `GET /repos/{owner}/{repo}/commits/{default_branch}` (`Accept: application/vnd.github.sha`).
+   - Same-commit warm hit serves cached normalized analysis overlaid with fresh `metadata`, `pulse`, and `beginnerScore` (**2 upstream calls**).
+   - Cache miss fetches `/readme`, `/languages`, `/git/trees/{sha}?recursive=1` (falling back to root `/contents` if truncated/failed), plus budget-gated manifest, `.env*`, CI workflow, and small entry source file pinned to `commitSha`.
+3. Detect empty repositories (`404`/`409` empty-repo or `size === 0` with no entries).
+4. Optional user PAT path keeps the direct browser → `https://api.github.com` sequence inside `repository-service.js` so user tokens never touch Repology's backend.
+5. Unmigrated browser-side operations remain direct GitHub REST calls: lazy `GET /repos/{owner}/{repo}/issues` (Contribute tab), lazy `getRepoContents()` folder expansion fallback (Files/Mind Map), and Core `/rate_limit` probes.
 
 ## 5. Rate-limit, caching, and demo mode behavior
 
-- **Unauthenticated default:** 60 requests/hour per IP (`x-ratelimit-*` headers tracked in `sessionRateLimit` and `/rate_limit` probed on boot).
-- **Optional session PAT:** Stored in `sessionStorage` (`repology_ephemeral_pat`), elevating GitHub quota to 5,000/hr.
-- **Token-aware cache isolation:**
+- **Backend commit-aware cache (`/api/analyze`):** Keyed by `repo-analysis:v1:<owner/repo>@<commit_sha>:<mode>` (`1h` TTL, `100` entries, `1 MB` max entry, `24 MB` max total). Always resolves live metadata + commit SHA before serving a hit; `private, no-store` HTTP/CDN headers prevent CDN staleness. New commits miss into distinct entries, branch changes resolve the new branch head, missing SHAs bypass cache (`BYPASS_NO_SHA`), and transient/quota-skipped results are never cached. Memory cache and rate-limit guards are instance-local on Vercel (not shared across PoPs/cold starts).
+- **Backend rate-limit protection:** `maxConcurrent = 4`, isolated `analysisBudgetGuard` (`120 req/min`, `lowWaterRemaining = 5`), `Retry-After` and `x-ratelimit-*` cooldowns, per-IP limiter (`30 req/min/IP`), and quota guards seeded from metadata/commit headers.
+- **Unauthenticated / optional PAT browser state:** Core `/rate_limit` probe tracks the user's browser quota (`60/hr` unauthenticated IP or `5,000/hr` with optional `sessionStorage` PAT in `repology_ephemeral_pat`). Separate from `GITHUB_ANALYSIS_TOKEN`.
+- **Browser token-aware cache isolation:**
   - In-memory `responseCache` (40 entries, 30m TTL) keys every entry by an internal non-reversible auth scope (`anon` vs `auth_<id>`). Changing or clearing a PAT purges all authenticated memory cache entries.
   - Persistent `localStorage` (`repology_cache_v2_*`, `<= 120 KB` per entry, max 40 entries) is used **only** for unauthenticated public JSON responses (`!token && !data.private`).
   - Expired cache entries retaining an `ETag` send `If-None-Match` and handle `304 Not Modified` to refresh TTL with **0 rate-limit cost**.

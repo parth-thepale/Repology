@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 import {
   clearApiCache,
   clearEphemeralToken,
+  setEphemeralToken,
   cancelScheduledRateLimitRecovery,
   recordRateLimitHeaders,
   sessionRateLimit,
@@ -366,9 +368,10 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       primaryResetEpoch,
       remaining: 55,
     });
-    globalThis.fetch = fetchMock;
+    globalThis.fetch = withAnalyzeApiBridge(fetchMock);
 
-    // Step 1: Load and analyze acme/widget successfully
+    // Step 1: Load and analyze acme/widget successfully (using PAT path to exercise browser sessionRateLimit banner lockout)
+    setEphemeralToken('ghp_req2_browser_pat_00000000000000001');
     const liveRes = await analyzeRepository('acme', 'widget');
     expect(liveRes.ok).toBe(true);
     expect(listCachedAnalyses().map((e) => e.fullName)).toContain('acme/widget');
@@ -377,13 +380,13 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     ], BASE_NOW_MS);
 
     // Step 2: Simulate GitHub API primary quota exhaustion for subsequent refresh & another repo
-    globalThis.fetch = vi.fn(async () =>
+    globalThis.fetch = withAnalyzeApiBridge(vi.fn(async () =>
       makeJsonResponse({ message: 'API rate limit exceeded' }, 403, {
         'x-ratelimit-limit': '60',
         'x-ratelimit-remaining': '0',
         'x-ratelimit-reset': String(primaryResetEpoch),
       })
-    );
+    ));
 
     const otherFail = await analyzeRepository('other', 'project');
     expect(otherFail.ok).toBe(false);
@@ -526,12 +529,12 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
 
   it('Req 4: separates parsed facts from inferred summaries with supporting file/README links and zero fabricated verification claims', async () => {
     const resetEpoch = Math.floor(BASE_NOW_MS / 1000) + 1200;
-    globalThis.fetch = mockRepoFetchHandler({
+    globalThis.fetch = withAnalyzeApiBridge(mockRepoFetchHandler({
       owner: 'acme',
       repo: 'widget',
       primaryResetEpoch: resetEpoch,
       remaining: 50,
-    });
+    }));
 
     const res = await analyzeRepository('acme', 'widget');
     expect(res.ok).toBe(true);
@@ -648,12 +651,12 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
 
     // Incomplete repository tree states: truncated tree + git tree failure fallback
     const resetEpoch = Math.floor(BASE_NOW_MS / 1000) + 1200;
-    globalThis.fetch = mockRepoFetchHandler({
+    globalThis.fetch = withAnalyzeApiBridge(mockRepoFetchHandler({
       owner: 'acme',
       repo: 'bigmono',
       primaryResetEpoch: resetEpoch,
       treeTruncated: true,
-    });
+    }));
     const truncRes = await analyzeRepository('acme', 'bigmono');
     expect(truncRes.ok).toBe(true);
     expect(truncRes.data.isIncompleteTree).toBe(true);
@@ -663,12 +666,12 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     renderResults(resultsHost, { data: truncRes.data, onChangeRepo: vi.fn() });
     expect(resultsHost.textContent).toContain('[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]');
 
-    globalThis.fetch = mockRepoFetchHandler({
+    globalThis.fetch = withAnalyzeApiBridge(mockRepoFetchHandler({
       owner: 'acme',
       repo: 'treefail',
       primaryResetEpoch: resetEpoch,
       failTreeStatus: 503,
-    });
+    }));
     const treeFailRes = await analyzeRepository('acme', 'treefail');
     expect(treeFailRes.ok).toBe(true);
     expect(treeFailRes.data.isIncompleteTree).toBe(true);
@@ -715,7 +718,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       remaining: 10,
     });
     let failMode = false;
-    globalThis.fetch = vi.fn(async (url, fetchInit) => {
+    globalThis.fetch = withAnalyzeApiBridge(vi.fn(async (url, fetchInit) => {
       const u = String(url);
       const authHeader = fetchInit?.headers?.get?.('Authorization') || '';
       if (u.endsWith('/rate_limit')) {
@@ -748,7 +751,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
         });
       }
       return baseFetch(url, fetchInit);
-    });
+    }));
 
     vi.resetModules();
     const ghFresh = await import('../src/services/github-api.js');
@@ -756,6 +759,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     const mainFresh = await import('../src/main.js');
     await vi.advanceTimersByTimeAsync(10);
 
+    ghFresh.setEphemeralToken('ghp_old_limited_pat_0000000000000001');
     await mainFresh.handleExplore('acme/widget');
     expect(document.getElementById('app').textContent).toContain('Telemetry toolkit repository');
 

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { JSDOM } from 'jsdom';
 import { clearApiCache, clearEphemeralToken } from '../src/services/github-api.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 
 function buildHeadMarkup() {
   return `
@@ -57,7 +58,7 @@ function buildHeaderAndAppMarkup({ includeModeNav = true } = {}) {
 }
 
 function createCoreApiFetchMock() {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+  const githubMock = (url) => {
     const u = String(url);
     if (u.endsWith('/rate_limit')) {
       return Promise.resolve(
@@ -116,7 +117,8 @@ function createCoreApiFetchMock() {
       );
     }
     return Promise.resolve(new Response('{}', { status: 404 }));
-  });
+  };
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(withAnalyzeApiBridge(githubMock));
 }
 
 async function bootAppAt(urlPath, { includeModeNav = true } = {}) {
@@ -235,7 +237,7 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
       await vi.waitFor(() => {
         expect(document.getElementById('tab-overview')).not.toBeNull();
       });
-      expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith('/repos/acme/alpha'))).toBe(true);
+      expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/analyze?owner=acme&repo=alpha'))).toBe(true);
       fetchSpy.mockRestore();
     }
 
@@ -248,8 +250,8 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
       await vi.waitFor(() => {
         expect(document.getElementById('btn-exit-compare')).not.toBeNull();
       });
-      expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith('/repos/acme/gamma'))).toBe(true);
-      expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith('/repos/acme/delta'))).toBe(true);
+      expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/analyze?owner=acme&repo=gamma'))).toBe(true);
+      expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/analyze?owner=acme&repo=delta'))).toBe(true);
       fetchSpy.mockRestore();
     }
   });

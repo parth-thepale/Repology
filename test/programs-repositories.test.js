@@ -9,6 +9,7 @@ import {
   getAllProgramRepositories,
 } from '../src/hub/programs-directories.js';
 import { clearApiCache, clearEphemeralToken } from '../src/services/github-api.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 
 function makeJsonResponse(payload, status = 200, headers = {}) {
   return new Response(JSON.stringify(payload), {
@@ -53,7 +54,7 @@ function buildAppShellMarkup() {
 }
 
 function createCoreRepoFetchSpy() {
-  return vi.fn(async (url) => {
+  return vi.fn(withAnalyzeApiBridge(async (url) => {
     const u = String(url);
     if (u === 'https://api.github.com/rate_limit') {
       return makeJsonResponse({
@@ -107,7 +108,7 @@ function createCoreRepoFetchSpy() {
       return makeJsonResponse([]);
     }
     return makeJsonResponse({}, 404);
-  });
+  }));
 }
 
 describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repositories)', () => {
@@ -453,7 +454,7 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
       expect(document.getElementById('app').textContent).toContain('rust-lang/rust');
     });
     expect(fetchSpy).toHaveBeenCalledWith(
-      'https://api.github.com/repos/rust-lang/rust',
+      '/api/analyze?owner=rust-lang&repo=rust&mode=full',
       expect.any(Object)
     );
   });
@@ -474,7 +475,7 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
       expect(document.getElementById('app').textContent).toContain('Verified public repository facebook/react');
     });
     expect(fetchSpy).toHaveBeenCalledWith(
-      'https://api.github.com/repos/facebook/react',
+      '/api/analyze?owner=facebook&repo=react&mode=full',
       expect.any(Object)
     );
   });

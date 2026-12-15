@@ -853,9 +853,31 @@ describe('Batch 0: Response Helpers, Vercel Routing, & Handler Compatibility', (
     // Helper modules reside strictly under api/_lib/ and export no Vercel HTTP handlers
     const libDir = path.resolve(__dirname, '../api/_lib');
     const libFiles = fs.readdirSync(libDir).filter((f) => f.endsWith('.js'));
-    expect(libFiles.sort()).toEqual(['cache.js', 'github.js', 'rate-limit.js', 'response.js', 'validation.js']);
+    expect(libFiles.sort()).toEqual([
+      'analyze-cache.js',
+      'analyze-github.js',
+      'analyze-service.js',
+      'cache.js',
+      'github.js',
+      'rate-limit.js',
+      'response.js',
+      'validation.js',
+    ]);
 
-    for (const mod of [validationMod, cacheMod, rateLimitMod, githubMod, responseMod]) {
+    const analyzeCacheMod = await import('../api/_lib/analyze-cache.js');
+    const analyzeGithubMod = await import('../api/_lib/analyze-github.js');
+    const analyzeServiceMod = await import('../api/_lib/analyze-service.js');
+
+    for (const mod of [
+      validationMod,
+      cacheMod,
+      rateLimitMod,
+      githubMod,
+      responseMod,
+      analyzeCacheMod,
+      analyzeGithubMod,
+      analyzeServiceMod,
+    ]) {
       expect(mod.default).toBeUndefined();
       expect(mod.GET).toBeUndefined();
       expect(mod.POST).toBeUndefined();

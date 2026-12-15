@@ -285,6 +285,8 @@ describe('Batch 2: Accurate GitHub Rate-Limit Tracking', () => {
     });
 
     const mainMod = await import('../src/main.js');
+    const apiMod = await import('../src/services/github-api.js');
+    apiMod.setEphemeralToken('ghp_secondary_pat_test_1');
     await mainMod.handleExplore('acme/burst-ui');
 
     expect(document.getElementById('telemetry-rate-remaining').textContent).toBe('58/60');

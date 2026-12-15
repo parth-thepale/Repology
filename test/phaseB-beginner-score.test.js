@@ -7,6 +7,7 @@ import {
   clearEphemeralToken,
   cancelScheduledRateLimitRecovery,
 } from '../src/services/github-api.js';
+import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 import {
   analyzeRepository,
   clearAnalysisSnapshots,
@@ -254,7 +255,7 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
     const resetEpoch = Math.floor(BASE_NOW_MS / 1000) + 1200;
     const calledUrls = [];
 
-    globalThis.fetch = vi.fn(async (url) => {
+    globalThis.fetch = vi.fn(withAnalyzeApiBridge(async (url) => {
       const u = String(url);
       calledUrls.push(u);
       const hdrs = {
@@ -325,7 +326,7 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
         );
       }
       return makeJsonResponse({ message: 'Not Found' }, 404, hdrs);
-    });
+    }));
 
     const res = await analyzeRepository('acme', 'toolkit');
     expect(res.ok).toBe(true);
@@ -378,7 +379,7 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
     const resetEpoch = Math.floor(BASE_NOW_MS / 1000) + 1200;
     const requestedUrls = [];
 
-    globalThis.fetch = vi.fn(async (url) => {
+    globalThis.fetch = vi.fn(withAnalyzeApiBridge(async (url) => {
       const u = String(url);
       requestedUrls.push(u);
       // Low remaining quota = 1 (below CI threshold 6 & package.json threshold 2)
@@ -427,7 +428,7 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
         return makeJsonResponse({ JavaScript: 1000 }, 200, hdrs);
       }
       return makeJsonResponse({ message: 'Should not fetch budget-guarded file' }, 404, hdrs);
-    });
+    }));
 
     vi.resetModules();
     const mainFresh = await import('../src/main.js');

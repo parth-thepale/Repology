@@ -4,7 +4,15 @@
  * Adds Velocity & Pulse analytics, language breakdown, and telemetry export.
  */
 
-import { githubFetch, sessionRateLimit, getAuthState, subscribeRateLimitChange } from './github-api.js';
+import {
+  githubFetch,
+  sessionRateLimit,
+  getAuthState,
+  getEphemeralToken,
+  formatResetTime,
+  parseRetryAfterHeader,
+  subscribeRateLimitChange,
+} from './github-api.js';
 import { encodePathSegments, formatTimestamp } from '../core/formatters.js';
 import { detectProject } from '../core/detect-project.js';
 import { generateSetupGuides } from '../core/setup-guides.js';
@@ -21,6 +29,315 @@ import { DEMO_DIRECTORY_CONTENTS, DEMO_ISSUES } from './demo-snapshot.js';
 
 const MAX_ANALYSIS_SNAPSHOTS = 10;
 const analysisSnapshotCache = new Map();
+const serverAnalysisInFlight = new Map();
+
+const BACKEND_ERROR_KIND_MAP = {
+  NOT_FOUND: 'not-found',
+  EMPTY_REPO: 'empty-repo',
+  PRIVATE_REPO: 'private-repo',
+  RATE_LIMITED: 'rate-limit',
+  SECONDARY_RATE_LIMIT: 'rate-limit',
+  UPSTREAM_TIMEOUT: 'network',
+  INVALID_PARAMETER: 'invalid-response',
+  UPSTREAM_FORBIDDEN: 'forbidden',
+  ANALYSIS_UNCONFIGURED: 'server',
+  UPSTREAM_AUTH_ERROR: 'server',
+  UPSTREAM_ERROR: 'server',
+};
+
+function buildServerApiError(response, payload, nowMs = Date.now()) {
+  const status = Number.isFinite(response?.status) ? response.status : 0;
+  const rawErr = payload && typeof payload === 'object' ? payload.error : null;
+  const code = typeof rawErr?.code === 'string' && rawErr.code ? rawErr.code : '';
+  const bodyRetry = Number(rawErr?.retryAfterSeconds);
+  const headerRetry = parseRetryAfterHeader(response?.headers?.get?.('retry-after'), null, nowMs);
+  const retryAfterSeconds =
+    Number.isFinite(bodyRetry) && bodyRetry > 0 ? Math.ceil(bodyRetry) : headerRetry?.seconds ?? null;
+  const rateLimitReset =
+    retryAfterSeconds !== null ? Math.floor(nowMs / 1000) + retryAfterSeconds : null;
+
+  let kind = BACKEND_ERROR_KIND_MAP[code] || 'server';
+  if (!code) {
+    if (status === 404) kind = 'not-found';
+    else if (status === 403) kind = 'forbidden';
+    else if (status === 429) kind = 'rate-limit';
+    else if (status === 504) kind = 'network';
+    else if (status === 400 || status === 422) kind = 'invalid-response';
+  }
+
+  const isSecondary = code === 'SECONDARY_RATE_LIMIT';
+  const defaultMessage =
+    status === 429
+      ? 'GitHub API capacity for repository analysis is temporarily cooling down. Please retry shortly.'
+      : status === 503
+        ? 'Repository analysis backend is temporarily unavailable.'
+        : status === 504
+          ? 'Repository analysis backend timed out while contacting GitHub.'
+          : status
+            ? `Repository analysis backend returned HTTP ${status}.`
+            : 'Unable to reach repository analysis backend (/api/analyze).';
+
+  return {
+    kind,
+    status,
+    message: typeof rawErr?.message === 'string' && rawErr.message ? rawErr.message : defaultMessage,
+    rateLimitReset,
+    rateLimitRemaining: kind === 'rate-limit' && !isSecondary ? 0 : null,
+    resetTimeFormatted: rateLimitReset ? formatResetTime(rateLimitReset) : null,
+    ...(kind === 'rate-limit'
+      ? {
+          limitType: isSecondary ? 'secondary' : 'primary',
+          primaryResetEpoch: !isSecondary ? rateLimitReset : null,
+          primaryResetFormatted: !isSecondary && rateLimitReset ? formatResetTime(rateLimitReset) : null,
+          secondaryResetEpoch: isSecondary ? rateLimitReset : null,
+        }
+      : {}),
+    ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
+    ...(code === 'UPSTREAM_TIMEOUT' || status === 504 ? { isTimeout: true } : {}),
+    ...(code ? { code } : {}),
+  };
+}
+
+function buildAbortApiError() {
+  return {
+    kind: 'network',
+    status: 0,
+    message: 'Request was cancelled.',
+    rateLimitReset: null,
+    rateLimitRemaining: null,
+    resetTimeFormatted: null,
+  };
+}
+
+function buildSupersededApiError() {
+  return {
+    kind: 'network',
+    status: 0,
+    message: 'Request superseded by authentication change.',
+    rateLimitReset: null,
+    rateLimitRemaining: null,
+    resetTimeFormatted: null,
+  };
+}
+
+function awaitSharedAnalysis(inFlightKey, entry, externalSignal) {
+  if (externalSignal?.aborted) {
+    return Promise.resolve({ ok: false, error: buildAbortApiError() });
+  }
+  const waiter = {};
+  entry.waiters.add(waiter);
+
+  if (!externalSignal) {
+    return entry.promise.finally(() => {
+      entry.waiters.delete(waiter);
+    });
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      entry.waiters.delete(waiter);
+      externalSignal.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    const onAbort = () => {
+      entry.waiters.delete(waiter);
+      if (entry.waiters.size === 0 && !entry.settled) {
+        if (serverAnalysisInFlight.get(inFlightKey) === entry) {
+          serverAnalysisInFlight.delete(inFlightKey);
+        }
+        entry.controller.abort();
+      }
+      finish({ ok: false, error: buildAbortApiError() });
+    };
+    externalSignal.addEventListener('abort', onAbort, { once: true });
+    entry.promise.then(finish, () =>
+      finish({
+        ok: false,
+        error: {
+          kind: 'network',
+          status: 0,
+          message: 'Unable to reach repository analysis backend (/api/analyze).',
+          rateLimitReset: null,
+          rateLimitRemaining: null,
+          resetTimeFormatted: null,
+        },
+      })
+    );
+  });
+}
+
+async function fetchServerAnalysis(owner, repo, onProgress, { signal, mode = 'full', forceRefresh = false, requestAuthGen } = {}) {
+  const isCompareMode = mode === 'compare';
+  const modeKey = isCompareMode ? 'compare' : 'full';
+  onProgress?.({ phase: 'metadata', message: 'Fetching repository analysis from Repology backend...' });
+
+  if (signal?.aborted) {
+    return { ok: false, error: buildAbortApiError() };
+  }
+
+  const params = new URLSearchParams({
+    owner: String(owner || '').trim(),
+    repo: String(repo || '').trim(),
+    mode: modeKey,
+  });
+  if (forceRefresh) {
+    params.set('refresh', '1');
+  }
+  const url = `/api/analyze?${params.toString()}`;
+  const canDedupe = !forceRefresh;
+  const inFlightKey = `g${requestAuthGen}:${String(owner || '').toLowerCase()}/${String(repo || '').toLowerCase()}:${modeKey}`;
+
+  if (canDedupe && serverAnalysisInFlight.has(inFlightKey)) {
+    return awaitSharedAnalysis(inFlightKey, serverAnalysisInFlight.get(inFlightKey), signal);
+  }
+
+  const controller = new AbortController();
+  const entry = {
+    controller,
+    waiters: new Set(),
+    settled: false,
+    promise: null,
+  };
+
+  entry.promise = (async () => {
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+
+      if (requestAuthGen !== getAuthState().generation) {
+        return { ok: false, error: buildSupersededApiError() };
+      }
+
+      const contentType = String(response?.headers?.get?.('content-type') || '').toLowerCase();
+      const isHtml = contentType.includes('text/html');
+      let payload = null;
+      if (!isHtml) {
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+      }
+
+      if (requestAuthGen !== getAuthState().generation) {
+        return { ok: false, error: buildSupersededApiError() };
+      }
+
+      if (!response.ok || (payload && payload.ok === false)) {
+        const error = buildServerApiError(response, payload);
+        let cachedAnalysis = null;
+        if (!['private-repo', 'not-found', 'empty-repo', 'invalid-response', 'forbidden'].includes(error.kind)) {
+          const prev = getCachedAnalysis(owner, repo);
+          if (prev) {
+            cachedAnalysis = {
+              ...prev,
+              isStaleCache: true,
+              wasRefreshed: false,
+              revalidated: false,
+              cacheSource: prev.cacheSource || 'stale-fallback',
+            };
+            cachedAnalysis.beginnerScore = computeBeginnerFriendlinessScore(cachedAnalysis);
+          }
+        }
+        return {
+          ok: false,
+          error,
+          ...(cachedAnalysis ? { cachedAnalysis } : {}),
+        };
+      }
+
+      if (isHtml || !payload || typeof payload !== 'object' || payload.ok !== true || !payload.data) {
+        return {
+          ok: false,
+          error: {
+            kind: 'server',
+            status: response.status || 502,
+            message: isHtml
+              ? 'Analysis endpoint returned HTML instead of JSON. Ensure /api/analyze is active (use vercel dev locally).'
+              : 'Repository analysis backend returned malformed data.',
+            rateLimitReset: null,
+            rateLimitRemaining: null,
+            resetTimeFormatted: null,
+          },
+        };
+      }
+
+      const resultData = payload.data;
+      if (resultData.metadata?.private === true) {
+        return {
+          ok: false,
+          error: {
+            kind: 'private-repo',
+            status: 403,
+            message: 'Private repositories are not supported by Repology. Only public GitHub repositories can be analyzed.',
+            rateLimitReset: null,
+            rateLimitRemaining: null,
+            resetTimeFormatted: null,
+          },
+        };
+      }
+
+      if (!isCompareMode && requestAuthGen === getAuthState().generation) {
+        saveAnalysisSnapshot(resultData, requestAuthGen);
+      }
+
+      return { ok: true, data: resultData };
+    } catch (err) {
+      if (requestAuthGen !== getAuthState().generation) {
+        return { ok: false, error: buildSupersededApiError() };
+      }
+      if (err?.name === 'AbortError' || controller.signal.aborted) {
+        return { ok: false, error: buildAbortApiError() };
+      }
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const error = {
+        kind: 'network',
+        status: 0,
+        isOffline,
+        message: isOffline
+          ? 'You appear to be offline. Reconnect to reach the Repology analysis backend, or inspect cached/demo data.'
+          : 'Unable to reach repository analysis backend (/api/analyze). Check connectivity or ensure vercel dev is running locally.',
+        rateLimitReset: null,
+        rateLimitRemaining: null,
+        resetTimeFormatted: null,
+      };
+      const prev = getCachedAnalysis(owner, repo);
+      const cachedAnalysis = prev
+        ? {
+            ...prev,
+            isStaleCache: true,
+            wasRefreshed: false,
+            revalidated: false,
+            cacheSource: prev.cacheSource || 'stale-fallback',
+          }
+        : null;
+      if (cachedAnalysis) {
+        cachedAnalysis.beginnerScore = computeBeginnerFriendlinessScore(cachedAnalysis);
+      }
+      return {
+        ok: false,
+        error,
+        ...(cachedAnalysis ? { cachedAnalysis } : {}),
+      };
+    } finally {
+      entry.settled = true;
+      if (canDedupe && serverAnalysisInFlight.get(inFlightKey) === entry) {
+        serverAnalysisInFlight.delete(inFlightKey);
+      }
+    }
+  })();
+
+  if (canDedupe) {
+    serverAnalysisInFlight.set(inFlightKey, entry);
+  }
+  return awaitSharedAnalysis(inFlightKey, entry, signal);
+}
 
 subscribeRateLimitChange((event) => {
   if (event?.cacheCleared) {
@@ -558,7 +875,19 @@ export function generateJsonReport(data) {
  * @param {(progress: { phase: string, message: string }) => void} [onProgress]
  */
 export async function analyzeRepository(owner, repo, onProgress, { signal, mode = 'full', forceRefresh = false } = {}) {
+  const userPat = getEphemeralToken();
   const requestAuthGen = getAuthState().generation;
+  // Public repository analysis routes through the authenticated backend when no user PAT is configured.
+  // When a user supplies an ephemeral PAT in sessionStorage, preserve the direct PAT path unchanged.
+  if (!userPat) {
+    return fetchServerAnalysis(owner, repo, onProgress, {
+      signal,
+      mode,
+      forceRefresh,
+      requestAuthGen,
+    });
+  }
+
   const fetchOpts = {
     ...(signal ? { signal } : {}),
     ...(forceRefresh ? { bypassCache: true } : {}),
