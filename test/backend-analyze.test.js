@@ -744,4 +744,17 @@ describe('Backend Optimization Phase 1: Server-side Analysis & Commit-aware Cach
     expect(hubRes.ok).toBe(true);
     expect(hubFetch.mock.calls[0][1].headers.has('Authorization')).toBe(false);
   });
+
+  it('Batch 7: preserves metadata.archived as null when omitted by GitHub instead of assuming archived: false', async () => {
+    const partialMeta = makeRepoMeta();
+    delete partialMeta.archived;
+    const analysisFetch = makeGitHubFetchMock({ meta: partialMeta });
+    const { handler } = createHarness(analysisFetch);
+
+    const resp = await handler(new Request('https://repology.vercel.app/api/analyze?owner=vitejs&repo=vite'));
+    expect(resp.status).toBe(200);
+    const body = await resp.json();
+    expect(body.ok).toBe(true);
+    expect(body.data.metadata.archived).toBeNull();
+  });
 });

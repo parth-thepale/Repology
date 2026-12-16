@@ -70,6 +70,15 @@ function cancelActiveRequests() {
   }
 }
 
+function resetMainState() {
+  currentRequestId += 1;
+  lastSearchedRepo = '';
+  activeComparePair = null;
+  inFlightExploreTarget = '';
+  activeView = { kind: 'landing', target: '' };
+  coreRateLimitProbed = false;
+}
+
 function isHubRouteActive() {
   return activeView.kind === 'hub' || isHubPath(window.location.pathname);
 }
@@ -82,26 +91,59 @@ function ensureCoreRateLimitProbed() {
     .catch(() => {});
 }
 
-function syncHeaderModeState(mode) {
+function syncHeaderModeState(mode, hubSubroute = '') {
   const isHub = mode === 'hub';
-  const analyzerNav = document.getElementById('nav-analyzer');
-  const hubNav = document.getElementById('nav-hub');
+  const activeKey = !isHub
+    ? 'analyzer'
+    : hubSubroute === 'repos'
+      ? 'repos'
+      : hubSubroute === 'issues'
+        ? 'issues'
+        : hubSubroute === 'programs' || hubSubroute === 'program-repositories' || hubSubroute === 'program-beginner'
+          ? 'programs'
+          : 'hub';
 
-  if (analyzerNav) {
-    analyzerNav.classList.toggle('active', !isHub);
-    if (!isHub) analyzerNav.setAttribute('aria-current', 'page');
-    else analyzerNav.removeAttribute('aria-current');
+  const navTargets = [
+    { id: 'nav-analyzer', key: 'analyzer' },
+    { id: 'nav-repos', key: 'repos' },
+    { id: 'nav-issues', key: 'issues' },
+    { id: 'nav-programs', key: 'programs' },
+    { id: 'nav-hub', key: 'hub' },
+  ];
+
+  for (const item of navTargets) {
+    const el = document.getElementById(item.id);
+    if (!el) continue;
+    const isActive = item.key === activeKey;
+    el.classList.toggle('active', isActive);
+    if (isActive) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
   }
 
-  if (hubNav) {
-    hubNav.classList.toggle('active', isHub);
-    if (isHub) hubNav.setAttribute('aria-current', 'page');
-    else hubNav.removeAttribute('aria-current');
-  }
+  document.querySelectorAll('[data-mobile-nav]').forEach((el) => {
+    const isActive = el.getAttribute('data-mobile-nav') === activeKey;
+    el.classList.toggle('active', isActive);
+    if (isActive) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
 
   const telemetryBtn = document.getElementById('header-rate-telemetry');
   if (telemetryBtn) {
     telemetryBtn.hidden = isHub;
+  }
+
+  const sysStatusEl = document.getElementById('header-system-status');
+  if (sysStatusEl) {
+    sysStatusEl.hidden = isHub;
+  }
+
+  const escBtn = document.getElementById('header-btn-esc');
+  if (escBtn) {
+    const nextEscLabel = isHub && hubSubroute !== 'discover' ? 'Hub Home' : 'Home';
+    if (escBtn.textContent !== nextEscLabel) {
+      escBtn.textContent = nextEscLabel;
+    }
+    escBtn.title = isHub && hubSubroute !== 'discover' ? 'Return to Open Source Hub overview' : 'Return to Analyzer home';
   }
 
   const appContainer = getAppContainer();
@@ -134,17 +176,17 @@ function syncTokenDialogQuota() {
       : 'Awaiting first GitHub API response header';
 
   const lines = [
-    `<div><strong>QUOTA:</strong> <code>${remainingText}</code> requests remaining (${sessionRateLimit.hasCustomToken ? 'authenticated PAT' : 'unauthenticated IP'})</div>`,
-    `<div><strong>PRIMARY_RESET:</strong> <code>${resetText}</code></div>`,
+    `<div><strong>Requests left:</strong> <code>${remainingText}</code> (${sessionRateLimit.hasCustomToken ? 'with your GitHub token' : 'shared IP limit'})</div>`,
+    `<div><strong>Resets:</strong> <code>${resetText}</code></div>`,
   ];
 
   if (sessionRateLimit.limitType === 'secondary' && sessionRateLimit.isLimited) {
     const secCd =
       sessionRateLimit.secondaryResetEpoch !== null
         ? formatResetCountdown(sessionRateLimit.secondaryResetEpoch)
-        : 'PAUSED';
+        : 'Paused';
     lines.push(
-      `<div><strong>SECONDARY_RETRY_AFTER:</strong> <code>${secCd}</code>${sessionRateLimit.retryAfterSeconds ? ` (${sessionRateLimit.retryAfterSeconds}s Retry-After)` : ''}</div>`
+      `<div><strong>Temporary cooldown:</strong> <code>${secCd}</code>${sessionRateLimit.retryAfterSeconds ? ` (${sessionRateLimit.retryAfterSeconds}s wait)` : ''}</div>`
     );
   }
 
@@ -163,11 +205,11 @@ function updateHeaderTelemetry() {
   if (tokenBadgeEl) {
     const { hasToken, tokenError } = getAuthState();
     const nextText = !hasToken
-      ? '[NO_TOKEN]'
+      ? 'No Token'
       : tokenError
-      ? '[TOKEN_ERR_401]'
-      : '[TOKEN_5K]';
-    const nextColor = !hasToken ? '' : tokenError ? '#EF4444' : '#10B981';
+      ? 'Token Error'
+      : 'Token 5k/hr';
+    const nextColor = !hasToken ? '' : tokenError ? 'var(--color-critical)' : 'var(--color-nominal)';
     if (tokenBadgeEl.textContent !== nextText || tokenBadgeEl.style.color !== nextColor) {
       tokenBadgeEl.textContent = nextText;
       tokenBadgeEl.style.color = nextColor;
@@ -181,9 +223,9 @@ function updateHeaderTelemetry() {
   if (remainingEl) {
     const nextColor =
       sessionRateLimit.remaining === 0
-        ? '#EF4444'
+        ? 'var(--color-critical)'
         : sessionRateLimit.limitType === 'secondary' && sessionRateLimit.isLimited
-          ? '#F59E0B'
+          ? 'var(--color-warning)'
           : '';
     if (remainingEl.textContent !== remainingText || remainingEl.style.color !== nextColor) {
       remainingEl.textContent = remainingText;
@@ -195,13 +237,13 @@ function updateHeaderTelemetry() {
   if (sessionRateLimit.limitType === 'secondary' && sessionRateLimit.isLimited) {
     if (sessionRateLimit.secondaryResetEpoch !== null) {
       const secCd = formatResetCountdown(sessionRateLimit.secondaryResetEpoch);
-      resetText = secCd === 'READY' ? 'READY' : `RETRY ${secCd}`;
+      resetText = secCd === 'READY' ? 'Ready' : `Retry ${secCd}`;
     } else {
-      resetText = 'COOLDOWN';
+      resetText = 'Cooldown';
     }
   } else if (sessionRateLimit.resetEpoch !== null) {
     const cd = formatResetCountdown(sessionRateLimit.resetEpoch);
-    resetText = cd === 'READY' ? 'READY' : `${cd} (${formatResetTime(sessionRateLimit.resetEpoch)})`;
+    resetText = cd === 'READY' ? 'Ready' : `${cd} (${formatResetTime(sessionRateLimit.resetEpoch)})`;
   } else {
     resetText = '--:--';
   }
@@ -211,8 +253,8 @@ function updateHeaderTelemetry() {
   }
 
   if (headerBtn) {
-    headerBtn.title = `GitHub API Quota: ${remainingText} | Reset: ${resetText}. Click for telemetry & optional PAT.`;
-    headerBtn.setAttribute('aria-label', `GitHub API quota ${remainingText}, reset ${resetText}. Open token settings.`);
+    headerBtn.title = `GitHub API Limit: ${remainingText} · Resets: ${resetText}. Click for details or optional token.`;
+    headerBtn.setAttribute('aria-label', `GitHub API limit ${remainingText}, resets ${resetText}. Open token settings.`);
   }
 
   const sysStatusEl = document.getElementById('header-system-status');
@@ -221,19 +263,19 @@ function updateHeaderTelemetry() {
     const auth = getAuthState();
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     let statusKind = 'ready';
-    let statusLabel = 'API Ready';
+    let statusLabel = 'Ready';
     if (isOffline) {
       statusKind = 'warning';
       statusLabel = 'Offline';
     } else if (auth.tokenError) {
       statusKind = 'critical';
-      statusLabel = 'Token Invalid';
+      statusLabel = 'Invalid Token';
     } else if (sessionRateLimit.limitType === 'secondary' && sessionRateLimit.isLimited) {
       statusKind = 'warning';
-      statusLabel = 'Cooldown Active';
+      statusLabel = 'Cooldown';
     } else if (sessionRateLimit.isLimited || sessionRateLimit.remaining === 0) {
       statusKind = 'critical';
-      statusLabel = 'Quota Exhausted';
+      statusLabel = 'Limit Reached';
     }
     if (sysStatusEl.dataset.status !== statusKind) {
       sysStatusEl.dataset.status = statusKind;
@@ -410,11 +452,11 @@ export function showLanding(initialError = '', { pushHistory = true } = {}) {
     syncUrlWithRepo('');
   }
   updateSeoMeta({
-    title: 'Repology — Understand Public GitHub Repositories',
+    title: 'Repology - Understand Public GitHub Repositories',
     description:
       'Explore any public GitHub repository before opening the code: plain-English overviews, source-backed setup commands, codebase structure, beginner scores, and Open Source Hub.',
     canonicalUrl: 'https://repology.vercel.app/',
-    ogTitle: 'Repology — Understand Public GitHub Repositories',
+    ogTitle: 'Repology - Understand Public GitHub Repositories',
     ogDescription:
       'Every repository has a story. Understand it before you code: architecture, setup commands, beginner friendliness, and Open Source Hub.',
   });
@@ -450,7 +492,7 @@ export function handleLoadDemo({ pushHistory = true } = {}) {
     syncUrlWithDemo();
   }
   updateSeoMeta({
-    title: `${lastSearchedRepo} (Demo) — Repology`,
+    title: `${lastSearchedRepo} (Demo) - Repology`,
     description: `Offline demo fixture for ${lastSearchedRepo} on Repology.`,
     canonicalUrl: 'https://repology.vercel.app/?demo=1',
   });
@@ -543,7 +585,7 @@ export async function handleCompare(rawInputA, rawInputB, { pushHistory = true }
   }
 
   updateSeoMeta({
-    title: `${nameA} vs ${nameB} — Comparison | Repology`,
+    title: `${nameA} vs ${nameB} - Comparison | Repology`,
     description: `Side-by-side repository comparison: ${nameA} versus ${nameB} on Repology.`,
     canonicalUrl: `https://repology.vercel.app/?target=${encodeURIComponent(nameA)}&vs=${encodeURIComponent(nameB)}`,
   });
@@ -555,7 +597,7 @@ export async function handleCompare(rawInputA, rawInputB, { pushHistory = true }
   const abortController = new AbortController();
   activeAbortController = abortController;
   const thisRequestId = ++currentRequestId;
-  renderLoadingSkeleton(appContainer, `BENCHMARKING DUAL TARGETS: ${nameA} VS ${nameB}...`);
+  renderLoadingSkeleton(appContainer, `Comparing ${nameA} and ${nameB}...`);
 
   const [resA, resB] = await Promise.all([
     analyzeRepository(parsedA.data.owner, parsedA.data.repo, undefined, { signal: abortController.signal, mode: 'compare' }),
@@ -645,7 +687,7 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
 
   // Update initial page title & meta for loading phase
   updateSeoMeta({
-    title: `Loading ${fullName} — Repology`,
+    title: `Loading ${fullName} - Repology`,
     description: `Analyzing public GitHub repository ${fullName} for architecture, manifests, and setup commands.`,
     canonicalUrl: `https://repology.vercel.app/?target=${fullName}`,
   });
@@ -674,7 +716,7 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
         if (thisRequestId === currentRequestId) {
           const statusEl = appContainer.querySelector('.loading-status-text');
           if (statusEl) {
-            statusEl.textContent = `> ${progress.message.toUpperCase()}`;
+            statusEl.textContent = progress.message;
           }
         }
       },
@@ -714,7 +756,7 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
 
     activeView = { kind: 'error', target: fullName };
     updateSeoMeta({
-      title: `${fullName} — Unavailable | Repology`,
+      title: `${fullName} - Unavailable | Repology`,
       description: `Could not analyze ${fullName} right now on Repology.`,
       canonicalUrl: `https://repology.vercel.app/?target=${fullName}`,
     });
@@ -737,10 +779,10 @@ export async function handleExplore(rawInput, { pushHistory = true, forceRefresh
     `Explore ${fullName} repository structure, setup commands, and documentation on Repology.`;
 
   updateSeoMeta({
-    title: `${fullName} — Repository Analysis | Repology`,
+    title: `${fullName} - Repository Analysis | Repology`,
     description: repoDesc.length > 200 ? repoDesc.slice(0, 197) + '...' : repoDesc,
     canonicalUrl: `https://repology.vercel.app/?target=${fullName}`,
-    ogTitle: `${fullName} — Repository Analysis | Repology`,
+    ogTitle: `${fullName} - Repository Analysis | Repology`,
     ogDescription: repoDesc.length > 200 ? repoDesc.slice(0, 197) + '...' : repoDesc,
   });
   announceStatus(`Loaded analysis for ${fullName}.`);
@@ -834,21 +876,21 @@ function setupTokenDialog(signal) {
     if (tokenStatusEl) {
       if (storageError) {
         tokenStatusEl.className = 'badge-tag badge-tag-warning';
-        tokenStatusEl.textContent = '[STATUS: SESSION_STORAGE_UNAVAILABLE] Browser storage is blocked or inaccessible.';
+        tokenStatusEl.textContent = 'Browser session storage is blocked or unavailable.';
       } else if (hasToken && tokenError) {
         tokenStatusEl.className = 'badge-tag badge-tag-critical';
-        tokenStatusEl.textContent = '[STATUS: SESSION_TOKEN_REJECTED_401] Enter a replacement PAT or click [CLEAR_TOKEN].';
+        tokenStatusEl.textContent = 'Token rejected by GitHub (401). Enter a new token or click Clear Token.';
       } else if (hasToken) {
         tokenStatusEl.className = 'badge-tag badge-tag-nominal';
-        tokenStatusEl.textContent = '[STATUS: ACTIVE_SESSION_TOKEN_CONFIGURED] Stored in sessionStorage (hidden). Enter a new PAT to replace it.';
+        tokenStatusEl.textContent = 'Token saved for this browser tab (hidden). Enter a new token to replace it.';
       } else {
         tokenStatusEl.className = 'badge-tag';
-        tokenStatusEl.textContent = '[STATUS: NO_TOKEN_CONFIGURED] Using unauthenticated GitHub REST quota (60/hr per IP).';
+        tokenStatusEl.textContent = 'No token set. Using GitHub shared limit (60 requests/hr per IP).';
       }
     }
     if (tokenInput) {
       tokenInput.placeholder = hasToken
-        ? 'Active token in sessionStorage — enter a new PAT to replace'
+        ? 'Active token saved for this tab (enter a new token to replace)'
         : 'ghp_xxxxxxxxxxxxxxxxxxxx or github_pat_xxxx';
     }
     syncTokenDialogQuota();
@@ -1089,7 +1131,7 @@ export function navigateToHub(
     window.history.pushState({ hubSubroute: route.subroute }, '', nextPathWithSearch);
   }
 
-  syncHeaderModeState('hub');
+  syncHeaderModeState('hub', route.subroute);
   updateSeoMeta(route.seo);
 
   const appContainer = getAppContainer();
@@ -1099,6 +1141,8 @@ export function navigateToHub(
     search: resolved.search,
     historyState: window.history.state,
     restoreFocus,
+    getCachedRepoAnalysis: getCachedAnalysis,
+    listCachedRepoAnalyses: listCachedAnalyses,
     onNavigateHub: (nextPath) => navigateToHub(nextPath, { pushHistory: true }),
     onNavigateCore: () => showLanding('', { pushHistory: true }),
     onInspectRepo: (repoFullName) => handleExplore(repoFullName),
@@ -1127,9 +1171,18 @@ export function teardownApp() {
   if (typeof globalThis.__repologyMainCleanup === 'function') {
     globalThis.__repologyMainCleanup();
   } else {
+    cancelScheduledRateLimitRecovery({ invalidateInFlight: true });
     cancelActiveRequests();
     unmountHub();
+    resetMainState();
   }
+}
+
+/**
+ * Explicitly boots (or re-boots after teardown) the application into the current DOM.
+ */
+export function bootApp() {
+  init();
 }
 
 /**
@@ -1178,40 +1231,87 @@ function init() {
     onExplore: (repo) => {
       handleExplore(repo);
     },
+    onNavigate: (path) => {
+      if (path === '/') showLanding();
+      else navigateToHub(path);
+    },
     getCurrentRepo: () => lastSearchedRepo,
   });
 
-  // Brand header logo and top-level ANALYZER / HUB navigation links
-  const brandLink = document.getElementById('brand-home-link');
-  brandLink?.addEventListener(
+  // Mobile navigation drawer wiring
+  const mobileNavToggle = document.getElementById('mobile-nav-toggle');
+  const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+  const setMobileMenuOpen = (open) => {
+    if (!mobileNavToggle || !mobileNavDrawer) return;
+    mobileNavDrawer.hidden = !open;
+    mobileNavToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    mobileNavToggle.textContent = open ? 'Close' : 'Menu';
+  };
+  mobileNavToggle?.addEventListener(
+    'click',
+    () => {
+      setMobileMenuOpen(Boolean(mobileNavDrawer?.hidden));
+    },
+    { signal: listenerSignal }
+  );
+  mobileNavDrawer?.addEventListener(
     'click',
     (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const actionBtn = e.target?.closest?.('[data-mobile-action="palette"]');
+      if (actionBtn) {
+        setMobileMenuOpen(false);
+        palette.open();
+        return;
+      }
+      const navLink = e.target?.closest?.('a[data-mobile-nav]');
+      if (!navLink || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const href = navLink.getAttribute('href') || '/';
       e.preventDefault();
-      showLanding();
+      setMobileMenuOpen(false);
+      if (href === '/') showLanding();
+      else navigateToHub(href);
+    },
+    { signal: listenerSignal }
+  );
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (!mobileNavDrawer || mobileNavDrawer.hidden) return;
+      if (e.target?.closest?.('.app-header')) return;
+      setMobileMenuOpen(false);
+    },
+    { signal: listenerSignal }
+  );
+  window.addEventListener(
+    'resize',
+    () => {
+      if (window.innerWidth > 900 && mobileNavDrawer && !mobileNavDrawer.hidden) {
+        setMobileMenuOpen(false);
+      }
     },
     { signal: listenerSignal }
   );
 
-  document.getElementById('nav-analyzer')?.addEventListener(
-    'click',
-    (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      e.preventDefault();
-      showLanding();
-    },
-    { signal: listenerSignal }
-  );
-
-  document.getElementById('nav-hub')?.addEventListener(
-    'click',
-    (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      e.preventDefault();
-      navigateToHub('/hub');
-    },
-    { signal: listenerSignal }
-  );
+  // Brand header logo and top-level primary navigation links
+  const bindTopNav = (id, targetPath) => {
+    document.getElementById(id)?.addEventListener(
+      'click',
+      (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        setMobileMenuOpen(false);
+        if (targetPath === '/') showLanding();
+        else navigateToHub(targetPath);
+      },
+      { signal: listenerSignal }
+    );
+  };
+  bindTopNav('brand-home-link', '/');
+  bindTopNav('nav-analyzer', '/');
+  bindTopNav('nav-repos', '/hub/repos');
+  bindTopNav('nav-issues', '/hub/issues');
+  bindTopNav('nav-programs', '/hub/programs');
+  bindTopNav('nav-hub', '/hub');
 
   // SPA delegation for Hub discovery links surfaced inside Core Analyzer cards
   document.getElementById('app')?.addEventListener(
@@ -1329,6 +1429,9 @@ function init() {
         if (tokenDialogController) tokenDialogController.close();
         else if (typeof dialog.close === 'function') dialog.close();
         else dialog.removeAttribute('open');
+      } else if (mobileNavDrawer && !mobileNavDrawer.hidden) {
+        setMobileMenuOpen(false);
+        mobileNavToggle?.focus();
       } else {
         handleEscapeAction({ allowSelectBypass: false, isKeyboard: true });
       }
@@ -1465,6 +1568,7 @@ function init() {
     clearInterval(telemetryInterval);
     cancelActiveRequests();
     unmountHub();
+    resetMainState();
     if (globalThis.__repologyMainCleanup === cleanup) {
       globalThis.__repologyMainCleanup = null;
     }

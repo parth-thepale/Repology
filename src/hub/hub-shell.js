@@ -36,7 +36,7 @@ function createHeaderBadge(label, variantClass = '') {
 export function mountHubShell(
   container,
   route,
-  { tabs = [], eyebrow = '01 // OPEN_SOURCE_HUB', badges = [] } = {}
+  { tabs = [], eyebrow = 'Open Source Hub', badges = [] } = {}
 ) {
   if (!container || !route) {
     return {
@@ -77,7 +77,7 @@ export function mountHubShell(
 
   const coordsEl = document.createElement('span');
   coordsEl.className = 'blueprint-coords';
-  coordsEl.textContent = `[ROUTE: ${String(route.pathname || '/hub').toUpperCase()}]`;
+  coordsEl.textContent = String(route.pathname || '/hub');
 
   blueprintBar.append(eyebrowEl, coordsEl);
   root.appendChild(blueprintBar);
@@ -132,7 +132,7 @@ export function mountHubShell(
   titleEl.id = 'hub-shell-title';
   titleEl.className = 'hub-page-title';
   titleEl.tabIndex = -1;
-  titleEl.textContent = route.headline || 'OPEN SOURCE HUB';
+  titleEl.textContent = route.headline || 'Open Source Hub';
   titleGroup.appendChild(titleEl);
 
   if (route.summary) {

@@ -42,7 +42,7 @@ function buildCoreReturnLink() {
   link.href = '/';
   link.className = 'btn btn-secondary btn-sm';
   link.dataset.coreHomeLink = 'true';
-  link.textContent = '← RETURN_TO_ANALYZER';
+  link.textContent = '← Analyzer';
   return link;
 }
 
@@ -52,11 +52,11 @@ function buildRestProvenanceDisclosure() {
 
   const badge = document.createElement('span');
   badge.className = 'badge-tag';
-  badge.textContent = '[REST_ISSUE_SEARCH // NO_N+1_HYDRATION]';
+  badge.textContent = 'Open issues only (PRs excluded)';
 
   const text = document.createElement('p');
   text.textContent =
-    'Open public issues only (pull requests excluded). Labels come directly from GitHub; difficulty is unverified and repository language/stars/cadence are omitted to preserve Search API capacity.';
+    'Labels are set by repository maintainers on GitHub, so difficulty is not independently verified. Repo language and stars may be omitted to keep search fast and save GitHub quota.';
 
   strip.append(badge, text);
   return strip;
@@ -67,7 +67,7 @@ function buildIssueFilterControls(filters) {
     {
       type: 'select',
       name: 'category',
-      label: 'Category',
+      label: 'Label Category',
       value: filters.category,
       options: ALLOWED_ISSUE_CATEGORIES.map((c) => ({
         value: c,
@@ -82,17 +82,25 @@ function buildIssueFilterControls(filters) {
       options: [{ value: '', label: 'Any Language' }, ...ALLOWED_LANGUAGES.map((l) => ({ value: l, label: l }))],
     },
     {
+      type: 'toggle',
+      name: 'unassigned',
+      label: 'Unassigned only',
+      checked: Boolean(filters.unassigned),
+    },
+    {
       type: 'text',
       name: 'repo',
       label: 'Repository (owner/repo)',
       placeholder: 'e.g. vitejs/vite',
       value: filters.repo,
+      secondary: true,
     },
     {
       type: 'select',
       name: 'activity',
-      label: 'Activity',
+      label: 'Last Updated',
       value: filters.activity,
+      secondary: true,
       options: ALLOWED_ISSUE_ACTIVITY.map((a) => ({
         value: a,
         label: ISSUE_ACTIVITY_LABELS[a] || a,
@@ -103,6 +111,7 @@ function buildIssueFilterControls(filters) {
       name: 'sort',
       label: 'Sort By',
       value: filters.sort,
+      secondary: true,
       options: ALLOWED_ISSUE_SORTS.map((s) => ({
         value: s,
         label: ISSUE_SORT_LABELS[s] || s,
@@ -113,13 +122,8 @@ function buildIssueFilterControls(filters) {
       name: 'perPage',
       label: 'Per Page',
       value: String(filters.perPage),
+      secondary: true,
       options: [10, 20, 25].map((n) => ({ value: String(n), label: `${n} / page` })),
-    },
-    {
-      type: 'toggle',
-      name: 'unassigned',
-      label: 'Unassigned only',
-      checked: Boolean(filters.unassigned),
     },
   ];
 }
@@ -186,13 +190,13 @@ export function mountHubIssuesView(
     const emptyHost = document.createElement('div');
     const idleHandle = renderHubEmptyState(emptyHost, {
       kind: 'idle',
-      badgeLabel: '[ISSUES // ZERO_AUTO_FETCH]',
-      title: 'SEARCH LABELED CONTRIBUTION ISSUES',
+      badgeLabel: 'Ready to search',
+      title: 'Search starter and help-wanted issues',
       description:
-        'Select a label category or enter keywords / owner/repo and click SEARCH. Dropdown changes remain draft-only until submitted.',
+        'Pick a label category or add keywords and click Search. Changing filters will not fetch until you submit.',
       details: [
-        'Default scope: Good First Issue, unassigned, updated in 90d, pull requests excluded.',
-        'Category labels are GitHub-labeled and difficulty is unverified.',
+        'Defaults: Good First Issue, unassigned, updated in the last 90 days, pull requests excluded.',
+        'Issue labels come directly from GitHub maintainers (difficulty is not verified by Repology).',
       ],
       signal: viewAbort.signal,
     });
@@ -221,8 +225,8 @@ export function mountHubIssuesView(
       shell.slots.pagination.replaceChildren();
       const loadHandle = renderHubLoadingState(shell.slots.content, {
         message: filters.repo
-          ? `SEARCHING PUBLIC ISSUES IN ${filters.repo}...`
-          : 'SEARCHING PUBLIC GITHUB ISSUES...',
+          ? `Searching open issues in ${filters.repo}...`
+          : 'Searching open GitHub issues...',
         variant: 'list',
         count: 4,
         onCancel: () => {
@@ -282,17 +286,17 @@ export function mountHubIssuesView(
       mapPaginationMeta: mapIssuePaginationMeta,
       listLayout: 'stack',
       listAriaLabel: 'Open public GitHub issues',
-      resultsHeadingText: `PUBLIC ISSUES • ${ISSUE_CATEGORY_LABELS[filters.category] || filters.category}`,
+      resultsHeadingText: `Issues · ${ISSUE_CATEGORY_LABELS[filters.category] || filters.category}`,
       headerNote: buildRestProvenanceDisclosure(),
       preserveExistingOnRefreshError,
       hasRenderedResults,
       wasRefreshed: bypassCache,
       emptyOptions: {
-        title: 'NO MATCHING PUBLIC ISSUES',
+        title: 'No matching open issues found',
         description:
-          'No open public issues matched your selected category, repository, or activity filters.',
+          'No open public issues matched your selected category, repository, or update window.',
         primaryAction: {
-          label: 'RESET_FILTERS',
+          label: 'Reset Filters',
           onClick: handleReset,
           variant: 'primary',
         },
@@ -329,6 +333,13 @@ export function mountHubIssuesView(
     renderIdle({ announceReset: true });
   }
 
+  const issueDefaultsForInit = getIssueDefaultFilters();
+  const hasSecondaryIssueFilter =
+    Boolean(committedFilters.repo) ||
+    committedFilters.activity !== issueDefaultsForInit.activity ||
+    committedFilters.sort !== issueDefaultsForInit.sort ||
+    committedFilters.perPage !== issueDefaultsForInit.perPage;
+
   const filterBar = createHubFilterBar({
     id: 'hub-issues-filter-form',
     ariaLabel: 'Issue search filters',
@@ -341,8 +352,10 @@ export function mountHubIssuesView(
     },
     controls: buildIssueFilterControls(committedFilters),
     activeChips: buildIssueActiveChips(committedFilters),
-    submitLabel: 'SEARCH',
-    resetLabel: 'RESET',
+    submitLabel: 'Search',
+    resetLabel: 'Reset',
+    moreLabel: 'More filters',
+    moreOpenByDefault: hasSecondaryIssueFilter,
     onControlChange: (_name, _val, allValues) => {
       const draft = normalizeIssueFilters({ ...allValues, cursor: '' });
       filterBar.setActiveChips(buildIssueActiveChips(draft));

@@ -128,7 +128,7 @@ function buildCoreReturnLink() {
   link.href = '/';
   link.className = 'btn btn-secondary btn-sm';
   link.dataset.coreHomeLink = 'true';
-  link.textContent = '← RETURN_TO_ANALYZER';
+  link.textContent = '← Analyzer';
   return link;
 }
 
@@ -149,7 +149,7 @@ function createProgramRepositoryCard(repo, { onInspectRepo, signal }) {
     {
       eyebrow: `${repo.programName} ${repo.programYear}`,
       badges: [
-        { label: statusMeta.label, tone: statusMeta.tone },
+        { label: statusMeta.displayLabel || statusMeta.label, tone: statusMeta.tone },
         { label: repo.sourceIndicator || 'Public Repository', tone: 'default' },
       ],
       title: repo.fullName,
@@ -160,13 +160,13 @@ function createProgramRepositoryCard(repo, { onInspectRepo, signal }) {
       subtitle: `Organization: ${repo.organizationName}`,
       description: repo.description || 'No repository description provided.',
       metrics: [
-        { label: 'LANGUAGE', value: repo.language || null, format: 'raw' },
-        { label: 'STARS', value: repo.stars, format: 'compact' },
-        { label: 'PROGRAM', value: `${repo.programName} ${repo.programYear}`, format: 'raw' },
+        { label: 'Language', value: repo.language || null, format: 'raw' },
+        { label: 'Stars', value: repo.stars, format: 'compact' },
+        { label: 'Program', value: `${repo.programName} ${repo.programYear}`, format: 'raw' },
       ],
       actions: [
         {
-          label: 'ANALYZE_REPOSITORY →',
+          label: 'Analyze Repo',
           ariaLabel: `Analyze ${repo.fullName} in Core Analyzer`,
           href: coreHref,
           coreRepoUrl: repo.repositoryUrl,
@@ -222,7 +222,7 @@ export function mountHubProgramReposView(
     }
     if (communitySearchBtn) {
       communitySearchBtn.disabled = false;
-      communitySearchBtn.textContent = 'LOAD_COMMUNITY_DISCOVERY';
+      communitySearchBtn.textContent = 'Search community repos';
     }
     shell.setBusy(false);
   };
@@ -252,7 +252,7 @@ export function mountHubProgramReposView(
     programsBackLink.href = '/hub/programs';
     programsBackLink.className = 'btn btn-secondary btn-sm';
     programsBackLink.dataset.hubLink = '/hub/programs';
-    programsBackLink.textContent = '← PROGRAMS_OVERVIEW';
+    programsBackLink.textContent = '← Programs';
     shell.slots.headerActions.replaceChildren(programsBackLink, buildCoreReturnLink());
   }
 
@@ -294,13 +294,14 @@ export function mountHubProgramReposView(
   clearBtn.type = 'button';
   clearBtn.id = 'btn-program-repos-clear';
   clearBtn.className = 'btn btn-secondary btn-sm';
-  clearBtn.textContent = 'CLEAR_FILTERS';
+  clearBtn.textContent = 'Clear filters';
 
   const communitySearchBtn = document.createElement('button');
   communitySearchBtn.type = 'button';
   communitySearchBtn.id = 'btn-program-repos-community-search';
   communitySearchBtn.className = 'btn btn-secondary btn-sm';
-  communitySearchBtn.textContent = 'LOAD_COMMUNITY_DISCOVERY';
+  communitySearchBtn.textContent = 'Search community repos';
+  communitySearchBtn.title = 'Run a live GitHub search for related community repos (unverified participation)';
 
   actionsWrap.append(clearBtn, communitySearchBtn);
   primaryRow.append(searchField, actionsWrap);
@@ -308,7 +309,21 @@ export function mountHubProgramReposView(
   const controlsGrid = document.createElement('div');
   controlsGrid.className = 'hub-filter-controls';
 
-  function createSelectField(id, name, labelText) {
+  const moreFiltersDetails = document.createElement('details');
+  moreFiltersDetails.className = 'hub-filters-more';
+  moreFiltersDetails.open =
+    state.verification !== 'all' ||
+    Boolean(state.organization) ||
+    state.sort !== DEFAULT_SORT ||
+    state.perPage !== DEFAULT_PER_PAGE;
+  const moreFiltersSummary = document.createElement('summary');
+  moreFiltersSummary.className = 'hub-filters-more-summary';
+  moreFiltersSummary.innerHTML = '<span>More filters</span><span class="badge-tag">4 options</span>';
+  const moreControlsGrid = document.createElement('div');
+  moreControlsGrid.className = 'hub-filter-controls hub-filters-more-grid';
+  moreFiltersDetails.append(moreFiltersSummary, moreControlsGrid);
+
+  function createSelectField(id, name, labelText, targetGrid = controlsGrid) {
     const field = document.createElement('div');
     field.className = 'hub-field';
     const lbl = document.createElement('label');
@@ -320,19 +335,19 @@ export function mountHubProgramReposView(
     sel.name = name;
     sel.className = 'hub-select';
     field.append(lbl, sel);
-    controlsGrid.appendChild(field);
+    targetGrid.appendChild(field);
     return sel;
   }
 
-  const programSelect = createSelectField('program-repos-filter-program', 'program', 'Program');
-  const yearSelect = createSelectField('program-repos-filter-year', 'year', 'Program Year');
-  const verificationSelect = createSelectField('program-repos-filter-verification', 'verification', 'Verification Status');
-  const languageSelect = createSelectField('program-repos-filter-language', 'language', 'Primary Language');
-  const organizationSelect = createSelectField('program-repos-filter-org', 'organization', 'Organization');
-  const sortSelect = createSelectField('program-repos-filter-sort', 'sort', 'Sort By');
-  const perPageSelect = createSelectField('program-repos-filter-per-page', 'perPage', 'Per Page');
+  const programSelect = createSelectField('program-repos-filter-program', 'program', 'Program', controlsGrid);
+  const yearSelect = createSelectField('program-repos-filter-year', 'year', 'Year', controlsGrid);
+  const languageSelect = createSelectField('program-repos-filter-language', 'language', 'Language', controlsGrid);
+  const verificationSelect = createSelectField('program-repos-filter-verification', 'verification', 'Verification', moreControlsGrid);
+  const organizationSelect = createSelectField('program-repos-filter-org', 'organization', 'Organization', moreControlsGrid);
+  const sortSelect = createSelectField('program-repos-filter-sort', 'sort', 'Sort By', moreControlsGrid);
+  const perPageSelect = createSelectField('program-repos-filter-per-page', 'perPage', 'Per Page', moreControlsGrid);
 
-  form.append(primaryRow, controlsGrid);
+  form.append(primaryRow, controlsGrid, moreFiltersDetails);
   shell.slots.toolbar.replaceChildren(form);
   shell.slots.banner.replaceChildren();
 
@@ -413,10 +428,10 @@ export function mountHubProgramReposView(
     };
 
     ctrls.append(
-      makePageBtn('« FIRST', 1, state.page <= 1, 'first'),
-      makePageBtn('‹ PREV', Math.max(1, state.page - 1), state.page <= 1, 'prev'),
-      makePageBtn('NEXT ›', Math.min(totalPages, state.page + 1), state.page >= totalPages, 'next'),
-      makePageBtn('LAST »', totalPages, state.page >= totalPages, 'last')
+      makePageBtn('« First', 1, state.page <= 1, 'first'),
+      makePageBtn('‹ Prev', Math.max(1, state.page - 1), state.page <= 1, 'prev'),
+      makePageBtn('Next ›', Math.min(totalPages, state.page + 1), state.page >= totalPages, 'next'),
+      makePageBtn('Last »', totalPages, state.page >= totalPages, 'last')
     );
 
     nav.append(meta, ctrls);
@@ -462,7 +477,10 @@ export function mountHubProgramReposView(
 
       const verificationOptions = [
         { value: 'all', label: 'All Verification Statuses' },
-        ...VERIFICATION_STATUS_ORDER.map((s) => ({ value: s, label: s })),
+        ...VERIFICATION_STATUS_ORDER.map((s) => ({
+          value: s,
+          label: VERIFICATION_STATUS_META[s]?.displayLabel || s,
+        })),
       ];
       populateSelect(verificationSelect, verificationOptions, state.verification);
 
@@ -570,13 +588,14 @@ export function mountHubProgramReposView(
     headingEl.id = 'hub-results-heading';
     headingEl.className = 'hub-results-title';
     headingEl.tabIndex = -1;
-    headingEl.textContent = `${totalCount.toLocaleString()} MATCHING REPOSITORIES (${allRepos.length.toLocaleString()} TOTAL IN DIRECTORY)`;
+    headingEl.textContent = `${totalCount.toLocaleString()} matching repositories (${allRepos.length.toLocaleString()} total)`;
 
     const statusCountsRow = document.createElement('div');
     statusCountsRow.className = 'hub-freshness-row';
     for (const stKey of VERIFICATION_STATUS_ORDER) {
       const span = document.createElement('span');
-      span.textContent = `${stKey}: ${outcome.countsByStatus[stKey] || 0}`;
+      const label = VERIFICATION_STATUS_META[stKey]?.displayLabel || stKey;
+      span.textContent = `${label}: ${outcome.countsByStatus[stKey] || 0}`;
       statusCountsRow.appendChild(span);
     }
     if (communityStatusNote) {
@@ -585,6 +604,10 @@ export function mountHubProgramReposView(
       statusCountsRow.appendChild(noteSpan);
     }
 
+    const freshnessDetails = document.createElement('details');
+    freshnessDetails.className = 'hub-meta-details';
+    const freshnessSummary = document.createElement('summary');
+    freshnessSummary.className = 'hub-meta-details-summary';
     const freshnessRow = document.createElement('div');
     freshnessRow.className = 'hub-freshness-row';
     const scopedPreset = resolveCatalogPresetForFilter(state.program, state.year);
@@ -592,21 +615,22 @@ export function mountHubProgramReposView(
     if (scopedProgramId && directories[scopedProgramId]) {
       const scopedStatus = scopedPreset ? computeProgramStatus(scopedPreset, nowFn()) : null;
       const scopedFresh = evaluateDirectoryFreshness(directories[scopedProgramId], scopedStatus, nowFn());
+      freshnessSummary.textContent = `Data freshness: ${scopedFresh.freshnessLabel} · Verified ${scopedFresh.lastVerified || 'Unavailable'}`;
       const parts = [
         `Status: ${scopedFresh.freshnessLabel}`,
-        `Mode: ${scopedFresh.ingestionMode === 'manual' ? 'Manual Snapshot (automated API blocked by robots.txt)' : scopedFresh.ingestionMode === 'automated' ? 'Automated Official Source' : 'Unconfigured'}`,
-        `Last Source Fetch: ${scopedFresh.lastSourceFetch ? formatDate(scopedFresh.lastSourceFetch) : 'Unavailable'}`,
-        `Last Snapshot Refresh: ${
+        `Source mode: ${scopedFresh.ingestionMode === 'manual' ? 'Manual snapshot (automated API blocked by robots.txt)' : scopedFresh.ingestionMode === 'automated' ? 'Automated official source' : 'Unconfigured'}`,
+        `Last fetch: ${scopedFresh.lastSourceFetch ? formatDate(scopedFresh.lastSourceFetch) : 'Unavailable'}`,
+        `Last refresh: ${
           scopedFresh.lastSnapshotRefresh
             ? formatDate(scopedFresh.lastSnapshotRefresh)
             : scopedFresh.freshnessState === 'not-yet-published'
               ? 'Not yet published'
               : 'Unavailable'
         }`,
-        `Last Verified: ${scopedFresh.lastVerified || 'Unavailable'}`,
+        `Last verified: ${scopedFresh.lastVerified || 'Unavailable'}`,
       ];
       if (scopedFresh.freshnessState === 'not-yet-published' && directories[scopedProgramId]?.expectedPublicationDate) {
-        parts.push(`Upcoming Roster Publish Date: ${directories[scopedProgramId].expectedPublicationDate.slice(0, 10)}`);
+        parts.push(`Expected roster date: ${directories[scopedProgramId].expectedPublicationDate.slice(0, 10)}`);
       }
       for (const p of parts) {
         const span = document.createElement('span');
@@ -616,9 +640,10 @@ export function mountHubProgramReposView(
     } else {
       const gsocMeta = getProgramFreshnessMeta('gsoc-2026');
       const gssocMeta = getProgramFreshnessMeta('gssoc-2026');
+      freshnessSummary.textContent = `Data freshness: GSoC verified ${gsocMeta?.lastVerified || 'Unavailable'} · GSSoC verified ${gssocMeta?.lastVerified || 'Unavailable'}`;
       const itemsSummary = [
-        `GSoC Snapshot Verified: ${gsocMeta?.lastVerified || 'Unavailable'} (Automated Official API)`,
-        `GSSoC Snapshot Verified: ${gssocMeta?.lastVerified || 'Unavailable'} (Manually Maintained Snapshot; robots.txt Disallow: /api/)`,
+        `GSoC snapshot: verified ${gsocMeta?.lastVerified || 'Unavailable'} (automated official API)`,
+        `GSSoC snapshot: verified ${gssocMeta?.lastVerified || 'Unavailable'} (manual snapshot; robots.txt blocks automated API)`,
       ];
       for (const sText of itemsSummary) {
         const span = document.createElement('span');
@@ -626,8 +651,9 @@ export function mountHubProgramReposView(
         freshnessRow.appendChild(span);
       }
     }
+    freshnessDetails.append(freshnessSummary, freshnessRow);
 
-    titleGroup.append(headingEl, statusCountsRow, freshnessRow);
+    titleGroup.append(headingEl, statusCountsRow, freshnessDetails);
     resultsBar.appendChild(titleGroup);
     wrapper.appendChild(resultsBar);
 
@@ -642,23 +668,23 @@ export function mountHubProgramReposView(
       renderHubEmptyState(emptyBox, {
         kind: 'empty',
         badgeLabel: isUpcoming2027
-          ? '[2027_DIRECTORY_UNPUBLISHED]'
+          ? '2027 list not published yet'
           : isCommunityFilter && communityRepos.length === 0
-            ? '[COMMUNITY_DISCOVERY // ZERO_AUTO_FETCH]'
-            : '[0_MATCHING_REPOSITORIES]',
+            ? 'Live search not run yet'
+            : 'No matching repositories',
         title: isUpcoming2027
-          ? '2027 OFFICIAL REPOSITORY LISTS NOT YET PUBLISHED'
+          ? '2027 official repository lists are not published yet'
           : isCommunityFilter && communityRepos.length === 0
-            ? 'NO COMMUNITY DISCOVERY REPOSITORIES LOADED YET'
-            : 'NO PROGRAM REPOSITORIES MATCH YOUR FILTERS',
+            ? 'No community search results loaded yet'
+            : 'No program repositories match your filters',
         description: isUpcoming2027
-          ? 'Repology does not reuse 2026 participating repositories as 2027 participants. View the 2026 historical cohort archive or load unverified COMMUNITY_DISCOVERY repositories via GitHub search.'
+          ? 'Repology never reuses 2026 participants as 2027 participants. Browse the 2026 archive or run a live community search labeled as unverified.'
           : isCommunityFilter && communityRepos.length === 0
-            ? 'Click LOAD_COMMUNITY_DISCOVERY above to run a public GitHub search classified strictly as COMMUNITY_DISCOVERY without claiming official participation.'
-            : 'Adjust or clear filters to inspect all repositories across GSoC, GSSoC, Outreachy, and Community Discovery.',
+            ? 'Click Search community repos above to search GitHub. Results are marked Community match (unverified).'
+            : 'Adjust or clear filters to browse repositories across GSoC, GSSoC, Outreachy, and community results.',
         primaryAction: isUpcoming2027
           ? {
-              label: 'VIEW_2026_ARCHIVE',
+              label: 'View 2026 archive',
               variant: 'primary',
               onClick: () => {
                 state = { ...state, program: archiveProgramKey, year: '2026', page: 1 };
@@ -667,14 +693,14 @@ export function mountHubProgramReposView(
               },
             }
           : {
-              label: 'CLEAR_FILTERS',
+              label: 'Clear filters',
               variant: 'primary',
               onClick: handleClearFilters,
             },
         secondaryAction:
           isCommunityFilter && communityRepos.length === 0
             ? {
-                label: 'LOAD_COMMUNITY_DISCOVERY',
+                label: 'Search community repos',
                 variant: 'secondary',
                 onClick: runCommunityDiscoverySearch,
               }
@@ -744,7 +770,7 @@ export function mountHubProgramReposView(
     });
 
     communitySearchBtn.disabled = true;
-    communitySearchBtn.textContent = 'LOADING_COMMUNITY...';
+    communitySearchBtn.textContent = 'Searching...';
     shell.setBusy(true);
     shell.announce(`Searching GitHub community repositories for ${queryTerm}...`);
 
@@ -757,14 +783,14 @@ export function mountHubProgramReposView(
       if (mySeq === communitySeq) {
         communityAbort = null;
         communitySearchBtn.disabled = false;
-        communitySearchBtn.textContent = 'LOAD_COMMUNITY_DISCOVERY';
+        communitySearchBtn.textContent = 'Search community repos';
         shell.setBusy(false);
       }
       return;
     }
     communityAbort = null;
     communitySearchBtn.disabled = false;
-    communitySearchBtn.textContent = 'LOAD_COMMUNITY_DISCOVERY';
+    communitySearchBtn.textContent = 'Search community repos';
     shell.setBusy(false);
 
     if (!res.ok) {
@@ -858,7 +884,7 @@ export function mountHubProgramReposView(
     renderDirectory();
   } else {
     renderHubLoadingState(shell.slots.content, {
-      message: 'LOADING OFFICIAL PROGRAM REPOSITORY SNAPSHOTS...',
+      message: 'Loading saved program repository lists...',
       variant: 'cards',
       count: 4,
       signal: viewAbort.signal,

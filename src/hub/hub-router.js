@@ -4,6 +4,7 @@
  * delegated Hub route-click interception, view mounting, and active mount cleanup (unmountHub).
  */
 
+import { mountHubBeginnerView } from './hub-beginner-view.js';
 import { mountHubDiscoverView } from './hub-discover-view.js';
 import { mountHubIssuesView } from './hub-issues-view.js';
 import { mountHubProgramsView } from './hub-programs-view.js';
@@ -17,33 +18,33 @@ const HUB_ROUTE_DEFINITIONS = Object.freeze({
   '/hub': Object.freeze({
     subroute: 'discover',
     pathname: '/hub',
-    code: '01 // HUB_DISCOVER',
-    headline: 'OPEN SOURCE HUB // DISCOVER',
+    code: 'Overview',
+    headline: 'Open Source Hub',
     summary:
-      'Explore curated static open-source presets and jump directly to searchable Repositories or Issues.',
+      'Start here to browse active repositories, beginner-friendly issues, and open-source mentorship programs. Nothing fetches until you click Search or Preview.',
     seo: Object.freeze({
-      title: 'HUB // DISCOVER // REPOLOGY',
+      title: 'Open Source Hub - Repology',
       description:
-        'Explore open-source GitHub repositories and beginner-friendly contribution opportunities on Repology Hub.',
+        'Explore open-source GitHub repositories, beginner-friendly issues, and mentorship programs on Repology Hub.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub`,
-      ogTitle: 'REPOLOGY_HUB // DISCOVER',
+      ogTitle: 'Open Source Hub - Repology',
       ogDescription:
-        'Explore open-source GitHub repositories and beginner-friendly contribution opportunities on Repology Hub.',
+        'Explore open-source GitHub repositories, beginner-friendly issues, and mentorship programs on Repology Hub.',
     }),
   }),
   '/hub/repos': Object.freeze({
     subroute: 'repos',
     pathname: '/hub/repos',
-    code: '02 // HUB_REPOSITORIES',
-    headline: 'OPEN SOURCE HUB // REPOSITORIES',
+    code: 'Repositories',
+    headline: 'Repositories',
     summary:
-      'Search and filter active public GitHub repositories by language, topic, stars, activity, and beginner-friendly signals.',
+      'Search active public GitHub repositories by language, topic, stars, recent updates, and beginner-friendly signals.',
     seo: Object.freeze({
-      title: 'HUB // REPOSITORIES // REPOLOGY',
+      title: 'Repositories - Open Source Hub | Repology',
       description:
         'Search and filter active public GitHub repositories for open-source contribution on Repology Hub.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/repos`,
-      ogTitle: 'REPOLOGY_HUB // REPOSITORIES',
+      ogTitle: 'Repositories - Open Source Hub | Repology',
       ogDescription:
         'Search and filter active public GitHub repositories for open-source contribution on Repology Hub.',
     }),
@@ -51,16 +52,16 @@ const HUB_ROUTE_DEFINITIONS = Object.freeze({
   '/hub/issues': Object.freeze({
     subroute: 'issues',
     pathname: '/hub/issues',
-    code: '03 // HUB_ISSUES',
-    headline: 'OPEN SOURCE HUB // ISSUES',
+    code: 'Issues',
+    headline: 'Issues',
     summary:
-      'Browse open public GitHub issues by label category, language, repository, and assignee availability.',
+      'Find open GitHub issues by label (like good first issue or help wanted), language, repository, and whether someone is already assigned.',
     seo: Object.freeze({
-      title: 'HUB // ISSUES // REPOLOGY',
+      title: 'Issues - Open Source Hub | Repology',
       description:
         'Browse labeled public GitHub issues including good-first-issue and help-wanted tasks on Repology Hub.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/issues`,
-      ogTitle: 'REPOLOGY_HUB // ISSUES',
+      ogTitle: 'Issues - Open Source Hub | Repology',
       ogDescription:
         'Browse labeled public GitHub issues including good-first-issue and help-wanted tasks on Repology Hub.',
     }),
@@ -68,35 +69,35 @@ const HUB_ROUTE_DEFINITIONS = Object.freeze({
   '/hub/programs': Object.freeze({
     subroute: 'programs',
     pathname: '/hub/programs',
-    code: '04 // PROGRAMS_EXPLORER',
-    headline: 'OPEN SOURCE HUB // PROGRAMS EXPLORER',
+    code: 'Programs',
+    headline: 'Programs',
     summary:
-      'Discover verified open-source mentorship programs and competitions including GSoC, GSSoC, MLH Fellowship, Season of KDE, LFX / CNCF Mentorship, FOSS United, Outreachy, and Hacktoberfest.',
+      'Browse open-source mentorship programs and competitions (such as GSoC, GSSoC, MLH Fellowship, LFX / CNCF, Outreachy, Season of KDE, FOSS United, and Hacktoberfest) with timelines and eligibility.',
     seo: Object.freeze({
-      title: 'HUB // PROGRAMS // REPOLOGY',
+      title: 'Programs - Open Source Hub | Repology',
       description:
-        'Explore verified open-source mentorship programs and competitions with status badges, timelines, eligibility, official links, and repository directories.',
+        'Explore open-source mentorship programs and competitions with status badges, timelines, eligibility, official links, and repository directories.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs`,
-      ogTitle: 'REPOLOGY_HUB // PROGRAMS_EXPLORER',
+      ogTitle: 'Programs - Open Source Hub | Repology',
       ogDescription:
-        'Explore verified open-source mentorship programs and competitions with status badges, timelines, eligibility, official links, and repository directories.',
+        'Explore open-source mentorship programs and competitions with status badges, timelines, eligibility, official links, and repository directories.',
     }),
   }),
   '/hub/programs/repositories': Object.freeze({
     subroute: 'program-repositories',
     pathname: '/hub/programs/repositories',
-    code: '05 // PROGRAM_REPOSITORIES',
-    headline: 'OPEN SOURCE HUB // PROGRAM REPOSITORIES',
+    code: 'Program Repos',
+    headline: 'Program Repositories',
     summary:
-      'Browse every verified repository across GSoC, GSSoC, CNCF LFX Mentorship, FOSS Hack, Outreachy, and community discovery with strict verification labels.',
+      'Browse saved repository lists tied to specific programs (unlike Repositories, which searches all of GitHub live).',
     seo: Object.freeze({
-      title: 'HUB // PROGRAM REPOSITORIES // REPOLOGY',
+      title: 'Program Repositories - Open Source Hub | Repology',
       description:
-        'Filter, sort, and explore every verified repository across GSoC, GSSoC, CNCF LFX, FOSS Hack, and Outreachy with strict verification status and direct Core Analyzer inspection.',
+        'Filter, sort, and explore repositories across GSoC, GSSoC, CNCF LFX, FOSS Hack, and Outreachy with clear verification labels.',
       canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs/repositories`,
-      ogTitle: 'REPOLOGY_HUB // PROGRAM_REPOSITORIES',
+      ogTitle: 'Program Repositories - Open Source Hub | Repology',
       ogDescription:
-        'Filter, sort, and explore every verified repository across GSoC, GSSoC, CNCF LFX, FOSS Hack, and Outreachy with strict verification status and direct Core Analyzer inspection.',
+        'Filter, sort, and explore repositories across GSoC, GSSoC, CNCF LFX, FOSS Hack, and Outreachy with clear verification labels.',
     }),
   }),
 });
@@ -127,27 +128,48 @@ export function getHubRouteTabs() {
  * @param {string} [pathname]
  * @returns {object | null}
  */
+const HUB_PROGRAM_BEGINNER_ROUTE = Object.freeze({
+  subroute: 'program-beginner',
+  pathname: '/hub/programs/beginner',
+  code: 'Beginner Guide',
+  headline: 'GSoC & GSSoC Beginner-First',
+  summary:
+    'Find beginner-friendly GSoC and GSSoC organizations, archived project counts kept separate from verified student intake, and deterministically scored GitHub issues.',
+  seo: Object.freeze({
+    title: 'GSoC & GSSoC Beginner-First - Open Source Hub | Repology',
+    description:
+      'Discover beginner-friendly GSoC and GSSoC organizations and open GitHub issues scored deterministically without AI.',
+    canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub/programs/beginner`,
+    ogTitle: 'GSoC & GSSoC Beginner-First - Open Source Hub | Repology',
+    ogDescription:
+      'Discover beginner-friendly GSoC and GSSoC organizations and open GitHub issues scored deterministically without AI.',
+  }),
+});
+
 export function parseHubRoute(pathname = window.location.pathname) {
   const cleanPath = normalizePathname(pathname);
   if (HUB_ROUTE_DEFINITIONS[cleanPath]) {
     return HUB_ROUTE_DEFINITIONS[cleanPath];
+  }
+  if (cleanPath === '/hub/programs/beginner') {
+    return HUB_PROGRAM_BEGINNER_ROUTE;
   }
   if (cleanPath.startsWith('/hub/')) {
     return {
       subroute: 'not-found',
       isNotFound: true,
       pathname: cleanPath,
-      code: '00 // HUB_NOT_FOUND',
-      headline: 'HUB // ROUTE_NOT_FOUND',
-      summary: `Unrecognized Hub path "${cleanPath}". Choose Discover, Repositories, or Issues to continue inside Repology Hub.`,
+      code: 'Not found',
+      headline: 'Hub page not found',
+      summary: `No Open Source Hub page exists at "${cleanPath}". Choose Overview, Repositories, Issues, or Programs to continue.`,
       seo: {
-        title: 'HUB // ROUTE_NOT_FOUND // REPOLOGY',
+        title: 'Page Not Found - Open Source Hub | Repology',
         description:
-          'Requested Open Source Hub route does not exist on Repology. Navigate to Discover, Repositories, or Issues.',
+          'Requested Open Source Hub route does not exist on Repology. Navigate to Overview, Repositories, Issues, or Programs.',
         canonicalUrl: `${HUB_CANONICAL_ORIGIN}/hub`,
-        ogTitle: 'REPOLOGY_HUB // ROUTE_NOT_FOUND',
+        ogTitle: 'Page Not Found - Open Source Hub | Repology',
         ogDescription:
-          'Requested Open Source Hub route does not exist on Repology. Navigate to Discover, Repositories, or Issues.',
+          'Requested Open Source Hub route does not exist on Repology. Navigate to Overview, Repositories, Issues, or Programs.',
       },
     };
   }
@@ -196,10 +218,10 @@ function buildNotFoundPanel(route) {
 
   const pathInfo = document.createElement('span');
   pathInfo.className = 'hub-placeholder-path';
-  pathInfo.append('UNRECOGNIZED_PATH: ');
+  pathInfo.append('Unknown path: ');
   const strongPath = document.createElement('strong');
   strongPath.textContent = route.pathname;
-  pathInfo.append(strongPath, ' • ZERO_API_REQUESTS');
+  pathInfo.append(strongPath, ' (no API request made)');
 
   const actions = document.createElement('div');
   actions.className = 'hub-placeholder-actions';
@@ -208,13 +230,13 @@ function buildNotFoundPanel(route) {
   discoverLink.href = '/hub';
   discoverLink.className = 'btn btn-primary';
   discoverLink.dataset.hubLink = '/hub';
-  discoverLink.textContent = 'OPEN_HUB_DISCOVER';
+  discoverLink.textContent = 'Go to Hub Overview';
 
   const coreLink = document.createElement('a');
   coreLink.href = '/';
   coreLink.className = 'btn btn-secondary';
   coreLink.dataset.coreHomeLink = 'true';
-  coreLink.textContent = '← RETURN_TO_ANALYZER';
+  coreLink.textContent = '← Analyzer';
 
   actions.append(discoverLink, coreLink);
   row.append(pathInfo, actions);
@@ -239,6 +261,8 @@ export function mountHubRoute(
     historyState = null,
     restoreFocus = false,
     hubClient,
+    getCachedRepoAnalysis,
+    listCachedRepoAnalyses,
     onNavigateHub,
     onNavigateCore,
     onInspectRepo,
@@ -254,17 +278,17 @@ export function mountHubRoute(
   const isNotFound = Boolean(route.isNotFound || route.subroute === 'not-found');
   const badges = isNotFound
     ? [
-        { label: '[HUB_404 // UNKNOWN_SUBROUTE]', variant: 'badge-tag-warning' },
-        { label: '[ZERO_API_REQUESTS]' },
+        { label: '404 · Unknown Hub route', variant: 'badge-tag-warning' },
+        { label: 'No API request made' },
       ]
     : [
-        { label: '[PUBLIC_READ_ONLY]', variant: 'badge-tag-nominal' },
-        { label: '[TOKENLESS_SEARCH]' },
+        { label: 'Public & Read-Only', variant: 'badge-tag-nominal' },
+        { label: 'No sign-in required' },
       ];
 
   const shell = mountHubShell(container, route, {
     tabs: getHubRouteTabs(),
-    eyebrow: '01 // OPEN_SOURCE_HUB // PUBLIC_READ_ONLY',
+    eyebrow: 'Open Source Hub',
     badges,
   });
 
@@ -297,6 +321,16 @@ export function mountHubRoute(
       ...(hubClient ? { hubClient } : {}),
       onSyncHubUrl,
       onNavigateHub,
+      onNavigateCore,
+      onInspectRepo,
+    });
+  } else if (route.subroute === 'program-beginner') {
+    mountHubBeginnerView(shell, {
+      search,
+      ...(hubClient ? { hubClient } : {}),
+      ...(typeof getCachedRepoAnalysis === 'function' ? { getCachedRepoAnalysis } : {}),
+      ...(typeof listCachedRepoAnalyses === 'function' ? { listCachedRepoAnalyses } : {}),
+      onSyncHubUrl,
       onNavigateCore,
       onInspectRepo,
     });

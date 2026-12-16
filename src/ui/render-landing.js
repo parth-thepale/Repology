@@ -26,7 +26,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   blueprintBar.className = 'section-blueprint-bar';
   blueprintBar.innerHTML = `
     <span class="blueprint-eyebrow">Public GitHub Explorer</span>
-    <span class="blueprint-coords">Read-only · Zero execution</span>
+    <span class="blueprint-coords">Read-only · No code runs in your browser</span>
   `;
   consoleWrapper.appendChild(blueprintBar);
 
@@ -39,7 +39,7 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   metaRow.innerHTML = `
     <span class="badge-tag badge-tag-nominal">Public Repos Only</span>
     <span class="badge-tag">No Sign-In</span>
-    <span class="badge-tag">Zero Code Execution</span>
+    <span class="badge-tag">Safe Read-Only</span>
   `;
   heroBlock.appendChild(metaRow);
 
@@ -256,6 +256,34 @@ export function renderLanding(container, { onSubmit, onLoadDemo, initialValue = 
   }
 
   heroBlock.appendChild(radarPanel);
+
+  // Clear pathways for students who don't have a repository URL yet
+  const exploreStrip = document.createElement('nav');
+  exploreStrip.className = 'landing-explore-strip';
+  exploreStrip.setAttribute('aria-label', 'Explore open source without a repository URL');
+  exploreStrip.innerHTML = `
+    <span class="landing-explore-label">New to open source or don't have a repo URL yet?</span>
+    <div class="landing-explore-grid">
+      <a href="/hub/repos" data-core-hub-link="true" class="landing-explore-card">
+        <strong>Browse Repositories</strong>
+        <span>Filter active public projects by language, topic, and beginner signals.</span>
+      </a>
+      <a href="/hub/issues" data-core-hub-link="true" class="landing-explore-card">
+        <strong>Explore Issues</strong>
+        <span>Find open good-first-issue and help-wanted tasks ready for contributors.</span>
+      </a>
+      <a href="/hub/programs" data-core-hub-link="true" class="landing-explore-card">
+        <strong>Find Programs</strong>
+        <span>Browse mentorship programs and open-source competitions with timelines.</span>
+      </a>
+      <a href="/hub" data-core-hub-link="true" class="landing-explore-card">
+        <strong>Open Source Hub</strong>
+        <span>Start from one-click curated presets with no automatic API calls.</span>
+      </a>
+    </div>
+  `;
+  heroBlock.appendChild(exploreStrip);
+
   consoleWrapper.appendChild(heroBlock);
 
   // Form submit handler

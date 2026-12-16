@@ -1329,4 +1329,75 @@ describe('Batch 2B: Hub API Client Caching, Deduplication, Cancellation & Cooldo
     expect(blockedRes.error.retryAfterSeconds).toBe(90);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('Batch 7: exposes partial-response flags, never caches L1_STALE_FALLBACK in client cache, and redacts token strings in errors', async () => {
+    const fetchSpy = vi
+      .fn()
+      // 1. L1_STALE_FALLBACK incomplete payload -> must NOT enter 120s fresh client cache
+      .mockResolvedValueOnce(
+        makeJsonResponse({
+          ok: true,
+          source: 'github-rest-search',
+          meta: {
+            perPage: 25,
+            totalCount: 1,
+            incompleteResults: true,
+            malformedItemCount: 1,
+            partialResponse: true,
+            cache: 'L1_STALE_FALLBACK',
+            degraded: true,
+          },
+          items: [{ id: 'a/b#1', number: 1, title: 'Fallback issue' }],
+        })
+      )
+      // 2. Subsequent call hits network cleanly because stale fallback wasn't client-cached
+      .mockResolvedValueOnce(
+        makeJsonResponse({
+          ok: true,
+          source: 'github-rest-search',
+          meta: {
+            perPage: 25,
+            totalCount: 1,
+            incompleteResults: false,
+            malformedItemCount: 0,
+            partialResponse: false,
+            cache: 'MISS',
+            degraded: false,
+          },
+          items: [{ id: 'a/b#1', number: 1, title: 'Recovered fresh issue' }],
+        })
+      )
+      // 3. 401/403 upstream message accidentally containing token string -> sanitized cleanly
+      .mockResolvedValueOnce(
+        makeJsonResponse(
+          {
+            ok: false,
+            error: {
+              code: 'UPSTREAM_ERROR',
+              message: 'Rejected credential ghp_LeakedSecretTokenValue999 on upstream call',
+            },
+          },
+          { status: 403 }
+        )
+      );
+
+    const client = createHubApiClient({ fetchImpl: fetchSpy, nowFn: () => fakeNowMs });
+    const staleRes = await client.fetchIssues({ repo: 'a/b' });
+    expect(staleRes.ok).toBe(true);
+    expect(staleRes.isStaleFallback).toBe(true);
+    expect(staleRes.isPartialResponse).toBe(true);
+    expect(staleRes.incompleteResults).toBe(true);
+    expect(staleRes.malformedItemCount).toBe(1);
+
+    const recoveredRes = await client.fetchIssues({ repo: 'a/b' });
+    expect(recoveredRes.ok).toBe(true);
+    expect(recoveredRes.fromClientCache).toBe(false);
+    expect(recoveredRes.isPartialResponse).toBe(false);
+    expect(recoveredRes.items[0].title).toBe('Recovered fresh issue');
+
+    const errRes = await client.fetchIssues({ repo: 'c/d' });
+    expect(errRes.ok).toBe(false);
+    expect(errRes.error.message).toContain('[REDACTED]');
+    expect(errRes.error.message).not.toContain('ghp_LeakedSecretTokenValue999');
+  });
 });

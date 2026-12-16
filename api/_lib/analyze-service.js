@@ -82,7 +82,7 @@ function normalizeRepoMetadata(raw, fallbackOwner, fallbackRepo) {
     forks_count: Number.isFinite(Number(raw?.forks_count)) ? Number(raw.forks_count) : 0,
     open_issues_count: Number.isFinite(Number(raw?.open_issues_count)) ? Number(raw.open_issues_count) : 0,
     has_issues: raw?.has_issues !== false,
-    archived: Boolean(raw?.archived),
+    archived: raw?.archived === true ? true : raw?.archived === false ? false : null,
     fork: Boolean(raw?.fork),
     size: raw?.size !== undefined && raw?.size !== null && Number.isFinite(Number(raw.size)) ? Number(raw.size) : null,
     topics: Array.isArray(raw?.topics)

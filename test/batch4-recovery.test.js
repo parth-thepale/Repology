@@ -157,7 +157,7 @@ describe('Batch 4: Automatic Rate-Limit Recovery & Visibility Resume', () => {
     });
 
     expect(document.getElementById('telemetry-rate-remaining').textContent).toBe('60/60');
-    expect(document.getElementById('app').textContent).toContain('[QUOTA_RECOVERED // READY]');
+    expect(document.getElementById('app').textContent).toContain('Limit Reset · Ready');
     expect(document.getElementById('btn-error-retry-stream')).not.toBeNull();
 
     // Clicking restored retry button succeeds without manual token dialog toggle

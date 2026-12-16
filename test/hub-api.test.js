@@ -462,8 +462,49 @@ describe('Batch 1 (Tokenless): GET /api/hub/issues (REST-Only)', () => {
       },
     });
     expect(body.items[0].body).toBeUndefined();
+    expect(body.items[0].descriptionEvidence.status).toBe('unavailable');
     expect(normalizeRestIssueItem({ pull_request: {} })).toBeNull();
     expect(normalizeRestIssueItem({ repository: { private: true } })).toBeNull();
+  });
+
+  it('extracts bounded descriptionEvidence from REST /search/issues body without N+1 calls or exposing raw body', async () => {
+    const fetchSpy = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          total_count: 1,
+          items: [
+            createSampleRestIssueItem({
+              number: 188,
+              title: 'Quick fix for login helper',
+              state_reason: null,
+              body: 'Refactor OAuth authentication across 6 files, add a database schema migration, and write integration tests. Blocked by #42.',
+            }),
+          ],
+        }),
+        { status: 200, headers: { 'x-ratelimit-remaining': '9', 'x-ratelimit-limit': '10' } }
+      )
+    );
+
+    const handler = createIssuesHandler(createTestDeps(fetchSpy));
+    const resp = await handler(
+      new Request('https://repology.vercel.app/api/hub/issues?repo=vitejs/vite&category=good-first-issue')
+    );
+    expect(resp.status).toBe(200);
+    // Single GitHub REST search call — zero N+1 /repos/*/issues/* requests
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const body = await resp.json();
+    expect(body.items[0].body).toBeUndefined();
+    expect(body.items[0].descriptionEvidence).toMatchObject({
+      status: 'present',
+      complexityLevel: 'high',
+      hasExternalBlocker: true,
+      dependencyRefs: ['#42'],
+      testingLevel: 'integration-or-e2e',
+      mentionsLargeScopeNumber: true,
+    });
+    expect(body.items[0].descriptionEvidence.complexityHits).toEqual(
+      expect.arrayContaining(['Architecture / refactor', 'Security / auth', 'Database / schema migration'])
+    );
   });
 
   it('fixes REST pagination cursors across pages (startCursor = rest_page_(N-1)) and caps at 1,000 results', async () => {
@@ -766,5 +807,117 @@ describe('Batch 1 (Tokenless): GET /api/hub/issues (REST-Only)', () => {
     const recPayload = await recovered.json();
     expect(recPayload.meta.cache).toBe('MISS');
     expect(recPayload.items[0].title).toBe('Recovered fresh issue');
+  });
+
+  it('keeps unknown issue state, missing assignees, draft/locked flags, and archived flag accurate in normalizeRestIssueItem without N+1 calls', () => {
+    const partial = normalizeRestIssueItem({
+      id: 404,
+      number: 404,
+      title: 'Partial payload from GitHub search',
+      html_url: 'https://github.com/vitejs/vite/issues/404',
+      repository_url: 'https://api.github.com/repos/vitejs/vite',
+      state: undefined,
+      draft: true,
+      locked: true,
+      active_lock_reason: 'too heated',
+      repository: { archived: true },
+    });
+    expect(partial.state).toBe('UNKNOWN');
+    expect(partial.isUnassigned).toBeNull();
+    expect(partial.isDraft).toBe(true);
+    expect(partial.isLocked).toBe(true);
+    expect(partial.activeLockReason).toBe('too heated');
+    expect(partial.repository.isArchived).toBe(true);
+    expect(partial.repository.archiveStatus).toBe('archived');
+    expect(partial.commentsCount).toBeNull();
+    expect(partial.createdAt).toBeNull();
+    expect(partial.updatedAt).toBeNull();
+
+    const omittedArchived = normalizeRestIssueItem({
+      id: 405,
+      number: 405,
+      title: 'Issue without archived or comments fields',
+      html_url: 'https://github.com/vitejs/vite/issues/405',
+      repository_url: 'https://api.github.com/repos/vitejs/vite',
+      state: 'open',
+      assignees: [],
+    });
+    expect(omittedArchived.repository.isArchived).toBeNull();
+    expect(omittedArchived.repository.archiveStatus).toBe('unknown');
+    expect(omittedArchived.commentsCount).toBeNull();
+
+    // Spoofed/PR URL without pull_request object is rejected cleanly
+    expect(
+      normalizeRestIssueItem({
+        id: 406,
+        number: 406,
+        title: 'Disguised PR URL',
+        html_url: 'https://github.com/vitejs/vite/pull/406',
+        repository_url: 'https://api.github.com/repos/vitejs/vite',
+        state: 'open',
+      })
+    ).toBeNull();
+    expect(
+      normalizeRestIssueItem({
+        id: 407,
+        number: 407,
+        title: 'Mismatched repo HTML URL',
+        html_url: 'https://github.com/evil/other/issues/407',
+        repository_url: 'https://api.github.com/repos/vitejs/vite',
+        state: 'open',
+      })
+    ).toBeNull();
+  });
+
+  it('Batch 7: rejects malformed non-array upstream payloads and surfaces incomplete_results & skipped malformed items', async () => {
+    const fetchSpy = vi
+      .fn()
+      // 1. Malformed upstream JSON missing `items` array -> 502 UPSTREAM_ERROR (not silently empty 200)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ total_count: 5 }), {
+          status: 200,
+          headers: { 'x-ratelimit-remaining': '9' },
+        })
+      )
+      // 2. Partial upstream response (incomplete_results: true, missing total_count, one corrupt item)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            incomplete_results: true,
+            items: [
+              createSampleRestIssueItem({ number: 511, title: 'Valid partial issue', repository: { archived: false } }),
+              { id: 999, number: 999, title: 'Corrupt item missing html_url', repository_url: 'https://api.github.com/repos/vitejs/vite' },
+            ],
+          }),
+          { status: 200, headers: { 'x-ratelimit-remaining': '8' } }
+        )
+      );
+
+    const deps = createTestDeps(fetchSpy);
+    const handler = createIssuesHandler(deps);
+
+    const badResp = await handler(new Request('https://repology.vercel.app/api/hub/issues?repo=vitejs/vite'));
+    expect(badResp.status).toBe(502);
+    const badBody = await badResp.json();
+    expect(badBody.ok).toBe(false);
+    expect(badBody.error.code).toBe('UPSTREAM_ERROR');
+    expect(deps.cache.size()).toBe(0);
+
+    const partialResp = await handler(
+      new Request('https://repology.vercel.app/api/hub/issues?repo=vitejs/vite&category=documentation')
+    );
+    expect(partialResp.status).toBe(200);
+    const partialBody = await partialResp.json();
+    expect(partialBody.ok).toBe(true);
+    expect(partialBody.items.length).toBe(1);
+    expect(partialBody.items[0].repository.isArchived).toBe(false);
+    expect(partialBody.items[0].repository.archiveStatus).toBe('active');
+    expect(partialBody.meta).toMatchObject({
+      incompleteResults: true,
+      malformedItemCount: 1,
+      partialResponse: true,
+      totalCountKnown: false,
+      degraded: true,
+    });
   });
 });

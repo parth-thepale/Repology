@@ -139,17 +139,35 @@ export function createReposHandler({
           return upstreamRes;
         }
 
-        const rawData = upstreamRes.data || {};
-        const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
+        const rawData = upstreamRes.data;
+        if (!rawData || typeof rawData !== 'object' || !Array.isArray(rawData.items)) {
+          return {
+            ok: false,
+            status: 502,
+            code: 'UPSTREAM_ERROR',
+            message: 'GitHub returned an invalid repository search payload (missing items array).',
+            retryAfterSeconds: null,
+          };
+        }
+
+        const rawItems = rawData.items;
         const currentMs = nowFn();
-        const items = rawItems
-          .map((item) => normalizeRepoItem(item, { beginnerFriendly: params.beginnerFriendly, nowMs: currentMs }))
-          .filter(Boolean);
+        let malformedItemCount = 0;
+        const items = [];
+        for (const rawItem of rawItems) {
+          const normalized = normalizeRepoItem(rawItem, { beginnerFriendly: params.beginnerFriendly, nowMs: currentMs });
+          if (normalized) {
+            items.push(normalized);
+          } else if (!(rawItem && typeof rawItem === 'object' && rawItem.private === true)) {
+            malformedItemCount += 1;
+          }
+        }
 
         const totalCount = Math.max(0, Number(rawData.total_count) || 0);
         const maxReachable = Math.min(MAX_SEARCH_RESULTS, MAX_REPO_PAGE * params.perPage);
         const cappedTotalCount = Math.min(totalCount, maxReachable);
         const hasNextPage = params.page < MAX_REPO_PAGE && params.page * params.perPage < cappedTotalCount;
+        const incompleteResults = Boolean(rawData.incomplete_results);
 
         return {
           ok: true,
@@ -161,11 +179,13 @@ export function createReposHandler({
               perPage: params.perPage,
               totalCount,
               cappedTotalCount,
-              incompleteResults: Boolean(rawData.incomplete_results),
+              incompleteResults,
+              malformedItemCount,
+              partialResponse: incompleteResults || malformedItemCount > 0,
               hasNextPage,
               hasPrevPage: params.page > 1,
               cache: 'MISS',
-              degraded: false,
+              degraded: incompleteResults || malformedItemCount > 0,
               generatedAt: new Date(currentMs).toISOString(),
             },
             items,

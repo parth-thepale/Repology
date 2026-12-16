@@ -133,7 +133,7 @@ describe('Open Source Programs 2027 Season Verification', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(host.textContent).toContain('2027 dates and application details have not yet been officially announced.');
-    expect(host.textContent).toContain('UNANNOUNCED_DATES');
+    expect(host.textContent).toContain('Dates not announced');
     expect(host.textContent).toContain('2027 eligibility criteria have not yet been officially published');
     expect(host.querySelector('a[href*="gssoc.girlscript.org/apply"]')).toBeNull();
     // Never leaks 2026 GSSoC dates onto 2027
@@ -246,7 +246,7 @@ describe('Open Source Programs 2027 Season Verification', () => {
 
     // Filter by Completed inside 2027 on Dec 13, 2026 -> empty state with reset
     host.querySelector('[data-status-filter="completed"]').click();
-    expect(host.textContent).toContain('NO PROGRAMS MATCH SELECTED YEAR AND STATUS');
+    expect(host.textContent).toContain('No programs match the selected year and status');
 
     // Reset back to All Years + filter Active -> includes Outreachy Dec 2026 + rolling announced programs
     host.querySelector('[data-year-filter="all"]').click();
@@ -341,7 +341,7 @@ describe('Open Source Programs 2027 Season Verification', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(host.textContent).toContain('Mystery OSS 2027');
     expect(host.textContent).toContain('Organizer: Unavailable');
-    expect(host.textContent).toContain('LAST_VERIFIED: UNAVAILABLE');
+    expect(host.textContent).toContain('Verification date unavailable');
     expect(host.textContent).toContain('Program description is currently unavailable.');
     expect(host.textContent).toContain('Verified eligibility criteria have not yet been officially published.');
     expect(host.textContent).toContain('Official timeline dates have not yet been published.');

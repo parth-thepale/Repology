@@ -336,10 +336,10 @@ describe('Phase D — Repository Structure Intelligence', () => {
       repo: 'svc',
       defaultBranch: 'main',
     });
-    expect(archContainer.textContent).toContain('START_HERE // RECOMMENDED_READING_ORDER');
-    expect(archContainer.textContent).toContain('FILE_RESPONSIBILITY_MAP');
-    expect(archContainer.textContent).toContain('[PARSED]');
-    expect(archContainer.textContent).toContain('[INFERRED]');
+    expect(archContainer.textContent).toContain('Suggested reading order');
+    expect(archContainer.textContent).toContain('File responsibility map');
+    expect(archContainer.textContent).toContain('From files');
+    expect(archContainer.textContent).toContain('Estimated');
     expect(archContainer.textContent).toContain('Parsed pyproject.toml');
 
     const setupGuides = generateSetupGuides({
@@ -355,9 +355,9 @@ describe('Phase D — Repository Structure Intelligence', () => {
 
     const setupContainer = document.createElement('div');
     renderSetup(setupContainer, { guides: setupGuides, owner: 'acme', repo: 'svc' });
-    expect(setupContainer.textContent).toContain('[INSTALL]');
-    expect(setupContainer.textContent).toContain('[DEV]');
-    expect(setupContainer.textContent).toContain('[TEST]');
+    expect(setupContainer.textContent).toContain('Install');
+    expect(setupContainer.textContent).toContain('Dev');
+    expect(setupContainer.textContent).toContain('Test');
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -409,10 +409,10 @@ describe('Phase D — Repository Structure Intelligence', () => {
       },
     });
 
-    expect(resultsContainer.textContent).toContain('STRUCTURAL_OVERVIEW // README_MISSING');
-    expect(resultsContainer.textContent).toContain('RUN_COMMANDS // EVIDENCE_BACKED');
-    expect(resultsContainer.textContent).toContain('RECOMMENDED_READING_ORDER');
-    expect(resultsContainer.textContent).toContain('FILE_BY_FILE_EXPLANATION // KEY_FILES');
+    expect(resultsContainer.textContent).toContain('Built from files (no README)');
+    expect(resultsContainer.textContent).toContain('How to run locally');
+    expect(resultsContainer.textContent).toContain('Suggested reading order');
+    expect(resultsContainer.textContent).toContain('Key files explained');
 
     const copyBtn = resultsContainer.querySelector('.run-command-copy-btn');
     expect(copyBtn).not.toBeNull();

@@ -55,11 +55,11 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
 
   titleGroup.innerHTML = `
     <div class="coords-breadcrumbs">
-      <span class="badge-tag badge-tag-nominal">RADAR_DOGFIGHT</span>
-      <span class="badge-tag">[DUAL_TELEMETRY_BENCHMARK]</span>
+      <span class="badge-tag badge-tag-nominal">Comparison</span>
+      <span class="badge-tag">Side-by-side</span>
       <h1 class="coords-repo" style="font-size: 1.1rem;">
         <span style="color: #FFFFFF;">${escapeHtml(repoA)}</span>
-        <span style="color: #F59E0B; margin: 0 0.5rem;">VS</span>
+        <span style="color: var(--color-warning); margin: 0 0.5rem;">vs</span>
         <span style="color: #FFFFFF;">${escapeHtml(repoB)}</span>
       </h1>
     </div>
@@ -79,16 +79,16 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   copyMdBtn.type = 'button';
   copyMdBtn.id = 'btn-copy-compare-md';
   copyMdBtn.className = 'btn btn-secondary btn-sm';
-  copyMdBtn.textContent = '[COPY_BENCHMARK_MD]';
-  copyMdBtn.title = 'Copy executive comparison benchmark markdown';
+  copyMdBtn.textContent = 'Copy Markdown';
+  copyMdBtn.title = 'Copy comparison summary as Markdown';
   copyMdBtn.addEventListener('click', async () => {
     const md = generateComparisonMarkdown(dataA, dataB, metrics);
     const ok = await copyTextToClipboard(md);
     if (ok) {
-      showButtonFeedback(copyMdBtn, '[MD_COPIED ✓]', { resetText: '[COPY_BENCHMARK_MD]' });
+      showButtonFeedback(copyMdBtn, 'Copied ✓', { resetText: 'Copy Markdown' });
       announceLiveStatus('Copied comparison markdown to clipboard.');
     } else {
-      showButtonFeedback(copyMdBtn, '[COPY_FAILED]', { resetText: '[COPY_BENCHMARK_MD]', isError: true });
+      showButtonFeedback(copyMdBtn, 'Copy Failed', { resetText: 'Copy Markdown', isError: true });
       announceLiveStatus('Failed to copy comparison markdown.');
     }
   });
@@ -100,8 +100,8 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
     swapBtn.type = 'button';
     swapBtn.id = 'btn-swap-sides';
     swapBtn.className = 'btn btn-secondary btn-sm';
-    swapBtn.textContent = '[SWAP_SIDES ⇄]';
-    swapBtn.title = 'Swap Repository A and B positions';
+    swapBtn.textContent = 'Swap Sides';
+    swapBtn.title = 'Swap the left and right repositories';
     swapBtn.addEventListener('click', onSwap);
     actionsGroup.appendChild(swapBtn);
   }
@@ -111,16 +111,16 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   shareBtn.type = 'button';
   shareBtn.id = 'btn-share-compare-url';
   shareBtn.className = 'btn btn-secondary btn-sm';
-  shareBtn.textContent = '[SHARE_URL]';
-  shareBtn.title = 'Copy direct comparison URL';
+  shareBtn.textContent = 'Share Link';
+  shareBtn.title = 'Copy direct link to this comparison';
   shareBtn.addEventListener('click', async () => {
     const url = `${window.location.origin}/?target=${encodeURIComponent(repoA)}&vs=${encodeURIComponent(repoB)}`;
     const ok = await copyTextToClipboard(url);
     if (ok) {
-      showButtonFeedback(shareBtn, '[URL_COPIED ✓]', { resetText: '[SHARE_URL]' });
+      showButtonFeedback(shareBtn, 'Link Copied ✓', { resetText: 'Share Link' });
       announceLiveStatus('Copied comparison link to clipboard.');
     } else {
-      showButtonFeedback(shareBtn, '[COPY_FAILED]', { resetText: '[SHARE_URL]', isError: true });
+      showButtonFeedback(shareBtn, 'Copy Failed', { resetText: 'Share Link', isError: true });
       announceLiveStatus('Failed to copy comparison link.');
     }
   });
@@ -131,7 +131,7 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   backBtn.type = 'button';
   backBtn.id = 'btn-exit-compare';
   backBtn.className = 'btn btn-primary btn-sm';
-  backBtn.innerHTML = '← EXIT_COMPARE <span class="keycap">ESC</span>';
+  backBtn.textContent = '← Exit Compare';
   backBtn.addEventListener('click', onBack);
   actionsGroup.appendChild(backBtn);
 
@@ -167,31 +167,31 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   table.innerHTML = `
     <thead>
       <tr>
-        <th style="width: 25%;">BENCHMARK_SIGNAL</th>
-        <th style="width: 35%; color: #FFFFFF;">${escapeHtml(repoA)}</th>
-        <th style="width: 35%; color: #FFFFFF;">${escapeHtml(repoB)}</th>
-        <th style="width: 15%; text-align: right;">ADVANTAGE</th>
+        <th style="width: 24%;">Comparison Metric</th>
+        <th style="width: 31%; color: #FFFFFF;">${escapeHtml(repoA)}</th>
+        <th style="width: 31%; color: #FFFFFF;">${escapeHtml(repoB)}</th>
+        <th style="width: 14%; text-align: right;">Summary</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><strong>COMMUNITY_STARS</strong></td>
-        <td><code>${metrics.starsA.toLocaleString()} ★</code></td>
-        <td><code>${metrics.starsB.toLocaleString()} ★</code></td>
+        <td><strong>Stars</strong></td>
+        <td><code>${metrics.starsA.toLocaleString()}</code></td>
+        <td><code>${metrics.starsB.toLocaleString()}</code></td>
         <td style="text-align: right;">
           <span class="badge-tag ${metrics.starDelta !== 0 ? 'badge-tag-nominal' : ''}">${escapeHtml(starAdvantageText)}</span>
         </td>
       </tr>
       <tr>
-        <td><strong>FORK_TRACTION</strong></td>
-        <td><code>${metrics.forksA.toLocaleString()} 🍴</code></td>
-        <td><code>${metrics.forksB.toLocaleString()} 🍴</code></td>
+        <td><strong>Forks</strong></td>
+        <td><code>${metrics.forksA.toLocaleString()}</code></td>
+        <td><code>${metrics.forksB.toLocaleString()}</code></td>
         <td style="text-align: right;">
           <span class="badge-tag">${escapeHtml(metrics.forksA >= metrics.forksB ? dataA.repo : dataB.repo)}</span>
         </td>
       </tr>
       <tr>
-        <td><strong>OPEN_TICKETS</strong></td>
+        <td><strong>Open Issues &amp; PRs</strong></td>
         <td><code>${metrics.issuesA.toLocaleString()}</code></td>
         <td><code>${metrics.issuesB.toLocaleString()}</code></td>
         <td style="text-align: right;">
@@ -199,49 +199,49 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
         </td>
       </tr>
       <tr>
-        <td><strong>LAST_PUSH_VELOCITY</strong></td>
-        <td><code>${metrics.daysA === 0 ? 'Today' : `${metrics.daysA}d ago`}</code> <span class="badge-tag" style="color: ${safeCssColor(dataA.pulse?.color)}; font-size: 10px;">[${escapeHtml(metrics.cadenceA)}]</span></td>
-        <td><code>${metrics.daysB === 0 ? 'Today' : `${metrics.daysB}d ago`}</code> <span class="badge-tag" style="color: ${safeCssColor(dataB.pulse?.color)}; font-size: 10px;">[${escapeHtml(metrics.cadenceB)}]</span></td>
+        <td><strong>Last Update</strong></td>
+        <td><code>${metrics.daysA === 0 ? 'Today' : `${metrics.daysA}d ago`}</code> <span class="badge-tag" style="color: ${safeCssColor(dataA.pulse?.color)};">${escapeHtml(metrics.cadenceA)}</span></td>
+        <td><code>${metrics.daysB === 0 ? 'Today' : `${metrics.daysB}d ago`}</code> <span class="badge-tag" style="color: ${safeCssColor(dataB.pulse?.color)};">${escapeHtml(metrics.cadenceB)}</span></td>
         <td style="text-align: right;">
           <span class="badge-tag ${metrics.winnerVelocity !== 'TIE' ? 'badge-tag-nominal' : ''}">
-            ${escapeHtml(metrics.winnerVelocity === 'A' ? dataA.repo : metrics.winnerVelocity === 'B' ? dataB.repo : 'Identical')}
+            ${escapeHtml(metrics.winnerVelocity === 'A' ? dataA.repo : metrics.winnerVelocity === 'B' ? dataB.repo : 'Same')}
           </span>
         </td>
       </tr>
       <tr>
-        <td><strong>PROD_DEPENDENCIES</strong></td>
+        <td><strong>Runtime Packages</strong></td>
         <td><code>${metrics.depsA} packages</code></td>
         <td><code>${metrics.depsB} packages</code></td>
         <td style="text-align: right;">
-          <span class="badge-tag">${escapeHtml(metrics.depsA <= metrics.depsB ? `${dataA.repo} (Leaner)` : `${dataB.repo} (Leaner)`)}</span>
+          <span class="badge-tag">${escapeHtml(metrics.depsA <= metrics.depsB ? `${dataA.repo} (Fewer)` : `${dataB.repo} (Fewer)`)}</span>
         </td>
       </tr>
       <tr>
-        <td><strong>SPDX_LICENSE</strong></td>
+        <td><strong>License</strong></td>
         <td><code>${escapeHtml(metrics.licenseA)}</code></td>
         <td><code>${escapeHtml(metrics.licenseB)}</code></td>
         <td style="text-align: right;"><span class="badge-tag">License</span></td>
       </tr>
       <tr>
-        <td><strong>FRAMEWORK_SIGNATURE</strong></td>
-        <td><code>${escapeHtml(dataA.depData?.signatures?.framework || 'Vanilla')}</code></td>
-        <td><code>${escapeHtml(dataB.depData?.signatures?.framework || 'Vanilla')}</code></td>
-        <td style="text-align: right;"><span class="badge-tag">Architecture</span></td>
+        <td><strong>Framework</strong></td>
+        <td><code>${escapeHtml(dataA.depData?.signatures?.framework || 'None detected')}</code></td>
+        <td><code>${escapeHtml(dataB.depData?.signatures?.framework || 'None detected')}</code></td>
+        <td style="text-align: right;"><span class="badge-tag">Stack</span></td>
       </tr>
       <tr>
-        <td><strong>BUILD_TOOLCHAIN</strong></td>
+        <td><strong>Build Tool</strong></td>
         <td><code>${escapeHtml(dataA.depData?.signatures?.bundler || 'Standard')}</code></td>
         <td><code>${escapeHtml(dataB.depData?.signatures?.bundler || 'Standard')}</code></td>
         <td style="text-align: right;"><span class="badge-tag">Tooling</span></td>
       </tr>
       <tr>
-        <td><strong>TEST_HARNESS</strong></td>
+        <td><strong>Test Tool</strong></td>
         <td><code>${escapeHtml(dataA.depData?.signatures?.testRunner || 'None declared')}</code></td>
         <td><code>${escapeHtml(dataB.depData?.signatures?.testRunner || 'None declared')}</code></td>
-        <td style="text-align: right;"><span class="badge-tag">QA</span></td>
+        <td style="text-align: right;"><span class="badge-tag">Testing</span></td>
       </tr>
       <tr>
-        <td><strong>PRIMARY_RUN_SCRIPT</strong></td>
+        <td><strong>Main Run Command</strong></td>
         <td><code>${escapeHtml(dataA.setupGuides?.[0]?.command || 'None')}</code></td>
         <td><code>${escapeHtml(dataB.setupGuides?.[0]?.command || 'None')}</code></td>
         <td style="text-align: right;"><span class="badge-tag">Setup</span></td>
@@ -260,13 +260,13 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   cardA.className = 'bento-cell';
   cardA.innerHTML = `
     <div class="bento-eyebrow">
-      <span>DRILLDOWN // 01</span>
-      <span class="badge-tag badge-tag-nominal">ACTIVE_NODE</span>
+      <span>Repository A</span>
+      <span class="badge-tag badge-tag-nominal">Ready</span>
     </div>
     <h2 class="bento-title">${escapeHtml(repoA)}</h2>
     <p class="bento-desc">${escapeHtml(dataA.explainer?.overviewExplanation || dataA.metadata?.description || 'Repository overview')}</p>
     <button type="button" class="btn btn-primary btn-sm" id="btn-inspect-a" style="margin-top: 1rem;">
-      INSPECT ${escapeHtml(dataA.repo.toUpperCase())} EXCLUSIVELY →
+      Analyze ${escapeHtml(dataA.repo)}
     </button>
   `;
   cardA.querySelector('#btn-inspect-a')?.addEventListener('click', () => {
@@ -277,13 +277,13 @@ export function renderCompare(container, { dataA, dataB, onBack, onSwap, onExplo
   cardB.className = 'bento-cell';
   cardB.innerHTML = `
     <div class="bento-eyebrow">
-      <span>DRILLDOWN // 02</span>
-      <span class="badge-tag badge-tag-nominal">ACTIVE_NODE</span>
+      <span>Repository B</span>
+      <span class="badge-tag badge-tag-nominal">Ready</span>
     </div>
     <h2 class="bento-title">${escapeHtml(repoB)}</h2>
     <p class="bento-desc">${escapeHtml(dataB.explainer?.overviewExplanation || dataB.metadata?.description || 'Repository overview')}</p>
     <button type="button" class="btn btn-primary btn-sm" id="btn-inspect-b" style="margin-top: 1rem;">
-      INSPECT ${escapeHtml(dataB.repo.toUpperCase())} EXCLUSIVELY →
+      Analyze ${escapeHtml(dataB.repo)}
     </button>
   `;
   cardB.querySelector('#btn-inspect-b')?.addEventListener('click', () => {

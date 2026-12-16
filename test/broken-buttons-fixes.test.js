@@ -36,7 +36,7 @@ describe('Broken Buttons & Link Executions Fixes', () => {
 
     const compareBtn = container.querySelector('#btn-vs-compare');
     expect(compareBtn).toBeDefined();
-    expect(compareBtn.textContent).toContain('VS_COMPARE');
+    expect(compareBtn.textContent).toContain('Compare');
 
     compareBtn.click();
     expect(compared).toEqual({ curr: 'vitejs/vite', vs: 'webpack/webpack' });
@@ -109,7 +109,7 @@ describe('Broken Buttons & Link Executions Fixes', () => {
     input.dispatchEvent(new Event('input'));
 
     const emptyMsg = dialog.textContent;
-    expect(emptyMsg).toContain('NO_MATCHING_COMMANDS');
+    expect(emptyMsg).toContain('No matching sections or commands.');
 
     // Arrow down / up / enter should not throw or cause NaN
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
@@ -234,7 +234,7 @@ describe('Broken Buttons & Link Executions Fixes', () => {
 
     const patBtn = container.querySelector('#btn-error-configure-pat');
     expect(patBtn).toBeDefined();
-    expect(patBtn.textContent).toContain('CONFIGURE_PAT_TOKEN');
+    expect(patBtn.textContent).toContain('Add GitHub Token');
 
     patBtn.click();
     expect(openedDialog).toBe(true);

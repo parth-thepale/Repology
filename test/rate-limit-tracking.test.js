@@ -202,9 +202,9 @@ describe('Batch 2: Accurate GitHub Rate-Limit Tracking', () => {
 
     const primaryContainer = document.createElement('div');
     renderErrorState(primaryContainer, { error: primaryErr, onRetry: () => {} });
-    expect(primaryContainer.textContent).toContain('[403_IP_RATE_LIMIT_EXCEEDED]');
+    expect(primaryContainer.textContent).toContain('Hourly Limit Reached');
     expect(primaryContainer.querySelector('#btn-error-configure-pat')).not.toBeNull();
-    expect(primaryContainer.textContent).not.toContain('RETRY_STREAM');
+    expect(primaryContainer.querySelector('#btn-error-retry-stream')).toBeNull();
 
     // 2. Secondary rate limit without Retry-After header must NOT display hourly X-RateLimit-Reset
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
@@ -235,8 +235,8 @@ describe('Batch 2: Accurate GitHub Rate-Limit Tracking', () => {
 
     const secContainer = document.createElement('div');
     renderErrorState(secContainer, { error: secNoRetry.error, onRetry: () => {} });
-    expect(secContainer.textContent).toContain('[403_SECONDARY_RATE_LIMIT]');
-    expect(secContainer.textContent).toContain('RETRY_STREAM');
+    expect(secContainer.textContent).toContain('Temporary Pause');
+    expect(secContainer.querySelector('#btn-error-retry-stream')).not.toBeNull();
     expect(secContainer.querySelector('#btn-error-configure-pat')).toBeNull();
 
     // 3. 403 permission error with positive remaining and no rate-limit wording stays forbidden
@@ -290,8 +290,8 @@ describe('Batch 2: Accurate GitHub Rate-Limit Tracking', () => {
     await mainMod.handleExplore('acme/burst-ui');
 
     expect(document.getElementById('telemetry-rate-remaining').textContent).toBe('58/60');
-    expect(document.getElementById('telemetry-rate-reset').textContent).toBe('RETRY 45s');
-    expect(document.getElementById('app').textContent).toContain('[429_SECONDARY_RATE_LIMIT]');
+    expect(document.getElementById('telemetry-rate-reset').textContent).toBe('Retry 45s');
+    expect(document.getElementById('app').textContent).toContain('Temporary Pause');
 
     // Verify manual request succeeding after cooldown clears secondary limit cleanly (no auto-recovery timer needed)
     vi.setSystemTime(BASE_NOW_MS + 46 * 1000);

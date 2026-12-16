@@ -11,34 +11,34 @@ function getCriterionBadge(criterion) {
   if (criterion.status === 'passed') {
     return {
       cls: 'badge-tag-nominal',
-      text: `[PASS +${criterion.points}/${criterion.maxPoints}]`,
+      text: `Pass (${criterion.points}/${criterion.maxPoints})`,
     };
   }
   if (criterion.status === 'partial') {
     return {
       cls: 'badge-tag-info',
-      text: `[PARTIAL +${criterion.points}/${criterion.maxPoints} (-${criterion.maxPoints - criterion.points})]`,
+      text: `Partial (${criterion.points}/${criterion.maxPoints})`,
     };
   }
   if (criterion.status === 'unavailable') {
     return {
       cls: 'badge-tag-warning',
-      text: `[UNAVAILABLE -/${criterion.maxPoints}]`,
+      text: `Unavailable (-/${criterion.maxPoints})`,
     };
   }
   return {
     cls: 'badge-tag-critical',
-    text: `[FAIL 0/${criterion.maxPoints} (-${criterion.maxPoints})]`,
+    text: `Missing (0/${criterion.maxPoints})`,
   };
 }
 
 function getProvenanceBadge(provenance) {
-  if (provenance === 'inferred') return '<span class="badge-tag badge-tag-warning">[INFERRED]</span>';
-  if (provenance === 'deferred') return '<span class="badge-tag">[DEFERRED_SCAN]</span>';
-  if (provenance === 'cached-api-fact') return '<span class="badge-tag badge-tag-warning">[CACHED]</span>';
-  if (provenance === 'demo-fixture') return '<span class="badge-tag badge-tag-warning">[DEMO_FIXTURE]</span>';
-  if (provenance === 'unavailable') return '<span class="badge-tag badge-tag-warning">[DATA_UNAVAILABLE]</span>';
-  return '<span class="badge-tag badge-tag-nominal">[VERIFIED_SIGNAL]</span>';
+  if (provenance === 'inferred') return '<span class="badge-tag badge-tag-warning">Estimated</span>';
+  if (provenance === 'deferred') return '<span class="badge-tag">Not checked yet</span>';
+  if (provenance === 'cached-api-fact') return '<span class="badge-tag badge-tag-warning">Cached</span>';
+  if (provenance === 'demo-fixture') return '<span class="badge-tag badge-tag-warning">Demo sample</span>';
+  if (provenance === 'unavailable') return '<span class="badge-tag badge-tag-warning">Unavailable</span>';
+  return '<span class="badge-tag badge-tag-nominal">Verified</span>';
 }
 
 /**
@@ -100,12 +100,12 @@ export function buildBeginnerScoreSection(
           </div>
           <p class="beginner-criterion-reason">${escapeHtml(c.reason)}</p>
           <div class="beginner-criterion-footer">
-            ${linksHtml ? `<span class="beginner-criterion-links">EVIDENCE: ${linksHtml}</span>` : ''}
+            ${linksHtml ? `<span class="beginner-criterion-links">Evidence: ${linksHtml}</span>` : ''}
             ${
               showScanBtn
                 ? `<button type="button" class="btn btn-secondary btn-sm beginner-scan-issues-btn" ${
                     isLoadingIssues ? 'disabled' : ''
-                  }>${isLoadingIssues ? 'SCANNING_ISSUES...' : 'SCAN_GOOD_FIRST_ISSUES'}</button>`
+                  }>${isLoadingIssues ? 'Checking issues...' : 'Check Good First Issues'}</button>`
                 : ''
             }
           </div>
@@ -114,28 +114,44 @@ export function buildBeginnerScoreSection(
     })
     .join('');
 
+  const hubLabelMap = {
+    REPO_ISSUES_IN_HUB: 'Repo Issues',
+    BEGINNER_FRIENDLY_REPOS: 'Beginner-Friendly Repos',
+    HUB_DISCOVER_PRESETS: 'Hub Presets',
+  };
   const hubLinksHtml = (scoreData.hubLinks || [])
     .filter((l) => typeof l.href === 'string' && l.href.startsWith('/hub'))
     .map(
       (link) => `
         <a href="${escapeHtml(link.href)}" data-core-hub-link="true" class="btn btn-secondary btn-sm beginner-hub-link" title="${escapeHtml(link.description)}">
-          ${escapeHtml(link.label)} →
+          ${escapeHtml(hubLabelMap[link.label] || link.label)} →
         </a>
       `
     )
     .join('');
 
+  const criteriaCount = Array.isArray(scoreData.criteria) ? scoreData.criteria.length : 0;
+  const criteriaBlock = compact
+    ? `<details class="beginner-score-details">
+         <summary class="beginner-score-details-summary">
+           <span>Show score breakdown (${criteriaCount} checks)</span>
+           <span class="badge-tag">Expand</span>
+         </summary>
+         <div class="beginner-criteria-grid">${rowsHtml}</div>
+       </details>`
+    : `<div class="beginner-criteria-grid">${rowsHtml}</div>`;
+
   section.innerHTML = `
     <div class="beginner-score-header">
       <div class="beginner-score-title-group">
-        <span class="panel-id-label">BEGINNER_FRIENDLINESS_SCORE</span>
-        <span class="badge-tag badge-tag-${escapeHtml(scoreData.tierTone || 'info')}">[${escapeHtml(scoreData.tier)}]</span>
+        <span class="panel-id-label">Beginner Friendliness Score</span>
+        <span class="badge-tag badge-tag-${escapeHtml(scoreData.tierTone || 'info')}">${escapeHtml(scoreData.tier)}</span>
         ${
           scoreData.unavailableMax > 0
-            ? `<span class="badge-tag badge-tag-warning">[${scoreData.unavailableMax}_PTS_UNAVAILABLE]</span>`
+            ? `<span class="badge-tag badge-tag-warning" title="These checks were skipped or unavailable, not counted as failures.">${scoreData.unavailableMax} pts not checked</span>`
             : ''
         }
-        ${scoreData.hasInferredCriteria ? '<span class="badge-tag badge-tag-warning">[INCLUDES_INFERRED_SIGNALS]</span>' : ''}
+        ${scoreData.hasInferredCriteria ? '<span class="badge-tag badge-tag-warning">Includes estimates</span>' : ''}
       </div>
       <div class="beginner-score-total-box">
         <span class="beginner-score-number" aria-label="Beginner friendliness score ${escapeHtml(scoreText)}">${escapeHtml(scoreText)}</span>
@@ -144,11 +160,9 @@ export function buildBeginnerScoreSection(
     </div>
     <p class="beginner-score-method">${escapeHtml(scoreData.methodologyNote)}</p>
     ${caveatsHtml}
-    <div class="beginner-criteria-grid">
-      ${rowsHtml}
-    </div>
+    ${criteriaBlock}
     <div class="beginner-hub-bridge">
-      <div class="beginner-hub-bridge-label">OPEN_SOURCE_HUB // DISCOVERY (0 API calls until clicked):</div>
+      <div class="beginner-hub-bridge-label">Explore more projects (no API call until you click):</div>
       <div class="beginner-hub-bridge-actions">${hubLinksHtml}</div>
     </div>
   `;

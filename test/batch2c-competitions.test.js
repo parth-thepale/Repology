@@ -182,9 +182,9 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
 
     const mlhCard = host.querySelector('[data-program-card="mlh-fellowship-2027"]');
     expect(mlhCard.textContent).toContain('MLH Fellowship (Spring 2027)');
-    expect(mlhCard.textContent).toContain('OPEN');
+    expect(mlhCard.textContent).toContain('Open');
     expect(mlhCard.textContent).toContain('Spring 2027 Batch');
-    expect(mlhCard.textContent).toContain('VIEW DETAILS →');
+    expect(mlhCard.textContent).toContain('View Details');
     // Minimal card excludes eligibility/process/source dump
     expect(mlhCard.textContent).not.toContain('ELIGIBILITY INFORMATION');
     expect(mlhCard.textContent).not.toContain('APPLICATION PROCESS');
@@ -192,7 +192,7 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
     // Open MLH detail view -> has full sections, NO fake EXPLORE ALL REPOSITORIES link
     mlhCard.querySelector('[data-program-id="mlh-fellowship-2027"]').click();
     expect(host.querySelector('[data-program-overview="mlh-fellowship-2027"]')).not.toBeNull();
-    expect(host.textContent).toContain('APPLICATION PROCESS');
+    expect(host.textContent).toContain('How to Apply');
     expect(host.textContent).toContain('Jan 4, 2027');
     expect(host.textContent).toContain('Global Hack Week');
     expect(host.querySelector('#btn-explore-all-repositories')).toBeNull();
@@ -202,7 +202,7 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
     expect(host.querySelectorAll('[data-program-card]').length).toBe(14);
     host.querySelector('[data-program-id="cncf-lfx-2026"]').click();
     await vi.waitFor(() => {
-      expect(host.textContent).toContain('PROGRAM REPOSITORY DIRECTORY (66)');
+      expect(host.textContent).toContain('Program Repository Directory (66)');
     });
     expect(host.querySelector('#btn-explore-all-repositories')?.getAttribute('href')).toBe(
       '/hub/programs/repositories?program=cncf-lfx&year=2026'
@@ -220,7 +220,7 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
       hubClient: createHubApiClient({ fetchImpl: fetchMock }),
     });
     await vi.waitFor(() => {
-      expect(repoHost.textContent).toContain('12 MATCHING REPOSITORIES');
+      expect(repoHost.textContent).toContain('12 matching repositories');
     });
     expect(repoHost.textContent).toContain('hoppscotch/hoppscotch');
     expect(repoHost.textContent).toContain('MANUALLY_MAINTAINED_SNAPSHOT');
@@ -262,13 +262,13 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
     // Season of KDE 2027: hosted on invent.kde.org (GitLab), never suggests Hacktoberfest search
     host.querySelector('[data-program-id="season-of-kde-2027"]').click();
     const sokText = host.textContent;
-    expect(sokText).toContain('[EXTERNAL_HOST // NON_GITHUB]');
-    expect(sokText).toContain('HOSTED OUTSIDE GITHUB — NO GITHUB ROSTER');
+    expect(sokText).toContain('Hosted outside GitHub');
+    expect(sokText).toContain('Hosted outside GitHub (no GitHub roster)');
     expect(sokText).toContain('invent.kde.org');
-    expect(sokText).not.toContain('SEARCH_HACKTOBERFEST_TOPIC_REPOS');
+    expect(sokText).not.toContain('Search "hacktoberfest" Topic Repos');
     expect(host.querySelector('#btn-explore-all-repositories')).toBeNull();
     const ideasLink = Array.from(host.querySelectorAll('a')).find((a) =>
-      a.textContent.includes('VIEW_OFFICIAL_IDEAS')
+      a.textContent.includes('View Official Ideas')
     );
     expect(ideasLink?.getAttribute('href')).toBe('https://community.kde.org/MentorshipPrograms/2027');
     expect(ideasLink?.getAttribute('rel')).toBe('noopener noreferrer');
@@ -277,9 +277,9 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
     host.querySelector('#btn-programs-back').click();
     host.querySelector('[data-program-id="mlh-fellowship-2027"]').click();
     const mlhText = host.textContent;
-    expect(mlhText).toContain('NO VERIFIED REPOSITORY LISTING AVAILABLE');
+    expect(mlhText).toContain('No verified repository listing available');
     expect(mlhText).toContain('partner engineering pods');
-    expect(mlhText).toContain('COMMUNITY_DISCOVERY');
+    expect(mlhText).toContain('unverified community matches');
     expect(mlhText).not.toContain('SEARCH_HACKTOBERFEST_TOPIC_REPOS');
     expect(host.querySelector('#btn-explore-all-repositories')).toBeNull();
 
@@ -287,17 +287,17 @@ describe('Batch 2C — Competition Coverage, Verification & Detail Views', () =>
     host.querySelector('#btn-programs-back').click();
     host.querySelector('[data-program-id="cncf-lfx-2026"]').click();
     await vi.waitFor(() => {
-      expect(host.textContent).toContain('PROGRAM REPOSITORY DIRECTORY (66)');
+      expect(host.textContent).toContain('Program Repository Directory (66)');
     });
     const searchInput = host.querySelector('#programs-local-search-input') || host.querySelector('input[type="search"]');
     searchInput.value = 'zzzz-no-such-cncf-repo';
     searchInput.dispatchEvent(new Event('input'));
     const emptyPanel = host.querySelector('.hub-state-panel');
-    expect(emptyPanel?.textContent).toContain('[NO_MATCHING_DIRECTORY_REPOS]');
+    expect(emptyPanel?.textContent).toContain('No matching repos');
     expect(emptyPanel?.textContent).not.toContain('salsa.debian.org');
     expect(emptyPanel?.textContent).not.toContain('SEARCH_HACKTOBERFEST_TOPIC_REPOS');
     const emptyExploreLink = Array.from(emptyPanel?.querySelectorAll('a') || []).find((a) =>
-      a.textContent.includes('EXPLORE_ALL_REPOSITORIES')
+      a.textContent.includes('Explore All Repositories')
     );
     expect(emptyExploreLink?.getAttribute('href')).toBe('/hub/programs/repositories?program=cncf-lfx&year=2026');
 

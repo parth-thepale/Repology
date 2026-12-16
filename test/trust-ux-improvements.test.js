@@ -91,7 +91,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
     });
     expect(jsHost.textContent).toContain('Matched react in package.json -> dependencies');
     expect(jsHost.textContent).toContain('Matched vite in package.json -> devDependencies');
-    expect(jsHost.textContent).toContain('MANIFEST_SOURCE');
+    expect(jsHost.textContent).toContain('Parsed: package.json');
     expect(jsHost.textContent).toContain('How dependencies & signatures were determined');
 
     const pyDepData = scanDependencies(null, {
@@ -122,8 +122,8 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       onRetryRefresh: retrySpy,
     });
 
-    expect(host.textContent).toContain('DEPENDENCIES_UNAVAILABLE');
-    expect(host.textContent).not.toContain('NO_PACKAGE_DEPENDENCIES_DISCOVERED');
+    expect(host.textContent).toContain('Dependencies could not be loaded');
+    expect(host.textContent).not.toContain('No packages found');
     expect(host.textContent).toContain('package.json');
     host.querySelector('#btn-retry-deps')?.click();
     expect(retrySpy).toHaveBeenCalledTimes(1);
@@ -155,8 +155,8 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       envError: { kind: 'server', message: 'GitHub 503' },
       onRetryRefresh: () => {},
     });
-    expect(unavailableHost.textContent).toContain('CONFIGURATION_TEMPLATE_UNAVAILABLE');
-    expect(unavailableHost.textContent).not.toContain('NO_CONFIGURATION_TEMPLATE_DETECTED');
+    expect(unavailableHost.textContent).toContain('Environment template could not be loaded');
+    expect(unavailableHost.textContent).not.toContain('No .env template file found');
   });
 
   it('exposes explicit script bodies, entry links, and method disclosures in setup & architecture views', () => {
@@ -173,7 +173,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
 
     const setupHost = document.createElement('div');
     renderSetup(setupHost, { guides, owner: 'acme', repo: 'app' });
-    expect(setupHost.textContent).toContain('SCRIPT_BODY: vitest run');
+    expect(setupHost.textContent).toContain('Runs: vitest run');
     expect(setupHost.textContent).toContain('How setup commands were determined');
     expect(setupHost.querySelector('.badge-led')).toBeNull();
 
@@ -184,7 +184,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       repo: 'vite',
       defaultBranch: 'main',
     });
-    expect(archHost.textContent).toContain('ENTRY_POINTS // SOURCE_LINKS');
+    expect(archHost.textContent).toContain('Entry points (where code starts)');
     expect(archHost.textContent).toContain('How architecture paths & roles were determined');
     expect(archHost.querySelector('.badge-led')).toBeNull();
   });
@@ -205,7 +205,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       onRetryRefresh: retrySpy,
     });
 
-    expect(host.textContent).toContain('Cached snapshot (HTTP 304 revalidated)');
+    expect(host.textContent).toContain('Saved copy (re-checked with GitHub)');
     const refreshBtn = host.querySelector('#btn-refresh-analysis');
     expect(refreshBtn).not.toBeNull();
     refreshBtn.click();
@@ -283,7 +283,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       onRefresh: () => {},
     });
     expect(preservedOutcome.renderedResults).toBe(true);
-    expect(banner.textContent).toContain('REFRESH_FAILED // PRESERVING_PREVIOUS_RESULTS');
+    expect(banner.textContent).toContain('Refresh failed · showing previous results');
     expect(content.textContent).toContain('vitejs/vite');
   });
 
@@ -299,8 +299,8 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       onRetry: () => {},
       onLoadDemo: () => {},
     });
-    expect(errHost.textContent).toContain('[NET_OFFLINE]');
-    expect(errHost.textContent).toContain('OFFLINE MODE DETECTED');
+    expect(errHost.textContent).toContain('Offline');
+    expect(errHost.textContent).toContain('You appear to be offline');
 
     const readmeHost = document.createElement('div');
     const retryReadme = vi.fn();
@@ -311,7 +311,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       error: { kind: 'server', status: 503, message: 'GitHub upstream timeout' },
       onRetryRefresh: retryReadme,
     });
-    expect(readmeHost.textContent).toContain('[README_UNAVAILABLE]');
+    expect(readmeHost.textContent).toContain('README unavailable');
     readmeHost.querySelector('#btn-retry-readme')?.click();
     expect(retryReadme).toHaveBeenCalledTimes(1);
 
@@ -322,7 +322,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       repo: 'app',
       error: { kind: 'not-found', status: 404, message: 'Not Found' },
     });
-    expect(notFoundHost.textContent).toContain('[README_BUFFER_NOT_FOUND]');
+    expect(notFoundHost.textContent).toContain('No README found');
     expect(notFoundHost.querySelector('#btn-retry-readme')).toBeNull();
 
     const partialHost = document.createElement('div');
@@ -410,7 +410,7 @@ describe('Trust-First UX & Anti-AI-Slop Improvements', () => {
       expect(liveHost.textContent).toContain('Recent unlabeled bug report');
     });
     expect(fetchCount).toBe(2);
-    expect(liveHost.textContent).toContain('RECENT_OPEN_ISSUES [UNFILTERED');
+    expect(liveHost.textContent).toContain('Recent open issues (1, not filtered by difficulty)');
   });
 
   it('never reports false-positive clipboard success when clipboard API is absent or fails', async () => {

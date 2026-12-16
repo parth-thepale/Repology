@@ -598,6 +598,7 @@
 .hub-shell .hub-filter-controls {
   display: grid;
   grid-template-columns: 1fr;
+  align-items: end;
   gap: 0.6rem;
   min-width: 0;
 }
@@ -615,12 +616,11 @@
 }
 
 .hub-shell .hub-field-label {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-secondary);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .hub-shell .hub-search-box {
@@ -688,6 +688,7 @@
 .hub-shell .hub-select {
   width: 100%;
   min-width: 0;
+  height: var(--hub-control-min-h);
   min-height: var(--hub-control-min-h);
   background-color: #000000;
   border: 1px solid var(--border-strong);
@@ -696,6 +697,7 @@
   font-size: var(--hub-input-font-size);
   padding: 0.4rem 0.6rem;
   border-radius: var(--radius-none);
+  text-overflow: ellipsis;
 }
 
 .hub-shell .hub-toggle {
@@ -706,7 +708,7 @@
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--border-default);
   background-color: #030303;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-xs);
   color: var(--text-primary);
   cursor: pointer;
@@ -950,11 +952,12 @@
 }
 
 .hub-shell .hub-programs-filter-label {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  letter-spacing: 0.05em;
-  min-width: 92px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+  min-width: 80px;
 }
 
 .hub-shell .hub-programs-filter-group .preset-chip.active {
@@ -1075,10 +1078,10 @@
 
 .hub-shell .hub-program-col-title {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
 }
 
@@ -1407,5 +1410,611 @@
 @media (prefers-reduced-motion: reduce) {
   .hub-shell .hub-skeleton-line {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   Feature 1 UX Foundation: Progressive Filter & Metadata Disclosures
+   ========================================================================== */
+
+.hub-shell .hub-filters-more,
+.hub-shell .hub-meta-details {
+  border: 1px solid var(--border-subtle);
+  background-color: #030303;
+  min-width: 0;
+}
+
+.hub-shell .hub-filters-more-summary,
+.hub-shell .hub-meta-details-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+  transition: background-color var(--duration-snap) var(--ease-mechanical),
+    color var(--duration-snap) var(--ease-mechanical);
+}
+
+.hub-shell .hub-filters-more-summary::-webkit-details-marker,
+.hub-shell .hub-meta-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.hub-shell .hub-filters-more-summary::before,
+.hub-shell .hub-meta-details-summary::before {
+  content: '▸';
+  color: var(--text-muted);
+  font-size: 0.85em;
+  flex-shrink: 0;
+}
+
+.hub-shell details[open] > .hub-filters-more-summary::before,
+.hub-shell details[open] > .hub-meta-details-summary::before {
+  content: '▾';
+  color: #FFFFFF;
+}
+
+.hub-shell .hub-filters-more-summary:hover,
+.hub-shell .hub-meta-details-summary:hover {
+  background-color: var(--bg-surface-hover);
+  color: #FFFFFF;
+}
+
+.hub-shell .hub-filters-more-summary:focus-visible,
+.hub-shell .hub-meta-details-summary:focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: -2px;
+}
+
+.hub-shell .hub-filters-more-grid {
+  padding: 0.75rem 0.85rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hub-shell .hub-meta-details[open] > :not(summary) {
+  margin-left: 0.85rem;
+  margin-right: 0.85rem;
+}
+
+.hub-shell .hub-meta-details[open] > :last-child {
+  margin-bottom: 0.7rem;
+}
+
+@media (max-width: 640px) {
+  .hub-shell .hub-filters-more-summary,
+  .hub-shell .hub-meta-details-summary {
+    min-height: var(--touch-target-min, 44px);
+  }
+}
+
+/* ==========================================================================
+   Feature 2: GSoC / GSSoC Beginner-First Discovery (Strictly .hub-shell)
+   ========================================================================== */
+
+.hub-shell .hub-beginner-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.hub-shell .hub-beginner-notice,
+.hub-shell .hub-beginner-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border-default);
+  background-color: #030303;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.hub-shell .hub-beginner-notice p {
+  margin: 0;
+  flex: 1 1 260px;
+  line-height: 1.45;
+}
+
+.hub-shell .hub-beginner-feedback {
+  border-color: var(--color-warning-border);
+  color: var(--color-warning);
+}
+
+.hub-shell .hub-beginner-feedback[hidden] {
+  display: none;
+}
+
+.hub-shell .hub-beginner-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.hub-shell .hub-beginner-tab.active {
+  border-color: var(--color-nominal);
+  color: #FFFFFF;
+}
+
+.hub-shell .hub-beginner-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-beginner-card {
+  gap: 0.7rem;
+}
+
+.hub-shell .hub-beginner-card--recommended {
+  background-color: var(--bg-surface-2, var(--bg-surface-1));
+}
+
+.hub-shell .hub-beginner-card--excluded {
+  opacity: 0.82;
+  border-left-color: var(--border-subtle);
+}
+
+.hub-shell .hub-beginner-facts {
+  margin: 0;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.45rem 0.9rem;
+  font-size: var(--text-xs);
+}
+
+.hub-shell .hub-beginner-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-beginner-fact dt {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.hub-shell .hub-beginner-fact dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-beginner-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hub-shell .hub-beginner-card .is-pinned {
+  border-color: var(--color-nominal-border);
+  color: var(--color-nominal);
+}
+
+/* Wrap long status/evidence badges cleanly on narrow mobile viewports */
+.hub-shell .badge-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.hub-shell .hub-org-profile .hub-profile-prov-tag {
+  align-self: flex-start;
+  margin-top: 0.2rem;
+}
+
+.hub-shell .hub-profile-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.hub-shell .hub-profile-check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+}
+
+.hub-shell .hub-profile-check-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .hub-shell .hub-beginner-tab,
+  .hub-shell .hub-beginner-card .btn,
+  .hub-shell .hub-org-profile .btn,
+  .hub-shell .hub-skill-banner .btn,
+  .hub-shell .hub-skill-editor-card .btn,
+  .hub-shell .hub-skill-tier-btn,
+  .hub-shell .hub-pathway-view .btn,
+  .hub-shell .hub-contrib-view .btn,
+  .hub-shell .hub-contrib-view .hub-select,
+  .hub-shell .hub-contrib-view .hub-input,
+  .hub-shell .hub-contrib-view .hub-checkbox-label,
+  .hub-shell .hub-learning-view .btn,
+  .hub-shell .hub-learning-view .hub-select,
+  .hub-shell .hub-learning-view .hub-input,
+  .hub-shell .hub-workspace-view .btn,
+  .hub-shell .hub-workspace-view .hub-select,
+  .hub-shell .hub-workspace-view .hub-input,
+  .hub-shell .hub-pathway-stage-label,
+  .hub-shell .hub-pathway-personal-toggle {
+    min-height: var(--touch-target-min, 44px);
+    box-sizing: border-box;
+  }
+  .hub-shell .hub-beginner-tab,
+  .hub-shell .hub-contrib-subtab,
+  .hub-shell .hub-learning-subtab,
+  .hub-shell .hub-workspace-subtab {
+    min-height: 46px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+  }
+  .hub-shell .hub-contrib-view .hub-checkbox-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  .hub-shell .hub-pathway-view .hub-source-ref-link {
+    min-height: var(--touch-target-min, 44px);
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* ==========================================================================
+   Product Enhancement Phase 1: Student Skill Profile & Match UI (.hub-shell)
+   ========================================================================== */
+
+.hub-shell .hub-skill-banner {
+  justify-content: space-between;
+}
+
+.hub-shell .hub-skill-banner[hidden] {
+  display: none;
+}
+
+.hub-shell .hub-skill-editor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.hub-shell .hub-skill-fieldset {
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+  padding: 0.75rem 0.9rem;
+  margin: 0;
+  min-width: 0;
+}
+
+.hub-shell .hub-skill-fieldset legend {
+  padding: 0 0.35rem;
+}
+
+.hub-shell .hub-skill-exp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+}
+
+.hub-shell .hub-skill-exp-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-default);
+  background-color: #000000;
+  cursor: pointer;
+}
+
+.hub-shell .hub-skill-exp-option.is-selected {
+  border-color: var(--color-nominal);
+  background-color: var(--color-nominal-bg);
+}
+
+.hub-shell .hub-skill-exp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+
+.hub-shell .hub-skill-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+}
+
+.hub-shell .hub-skill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #000000;
+  min-width: 0;
+}
+
+.hub-shell .hub-skill-name {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.hub-shell .hub-skill-tier-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.hub-shell .hub-skill-tier-btn {
+  padding: 0.25rem 0.55rem;
+  font-size: var(--text-2xs);
+}
+
+.hub-shell .hub-skill-tier-btn.is-active {
+  border-color: var(--color-nominal);
+  background-color: var(--color-nominal-bg);
+  color: #FFFFFF;
+}
+
+.hub-shell .hub-skill-tier-btn[data-skill-tier="familiar"].is-active {
+  border-color: var(--color-info);
+  background-color: var(--color-info-bg);
+}
+
+.hub-shell .hub-skill-tier-btn[data-skill-tier="learning"].is-active {
+  border-color: var(--color-warning);
+  background-color: var(--color-warning-bg);
+}
+
+.hub-shell .hub-skill-breakdown-list {
+  margin: 0.25rem 0 0;
+}
+
+/* ==========================================================================
+   Product Enhancement Phase 2: Guided Contribution Pathway (.hub-shell)
+   ========================================================================== */
+
+.hub-shell .hub-skill-pathway-cta {
+  margin-top: 0.5rem;
+}
+
+.hub-shell .hub-pathway-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-pathway-topbar {
+  margin-top: 0;
+}
+
+.hub-shell .hub-pathway-readiness-card,
+.hub-shell .hub-pathway-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-pathway-personal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.hub-shell .hub-pathway-personal-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-nominal);
+  flex-shrink: 0;
+}
+
+.hub-shell .hub-pathway-cmd {
+  display: block;
+  margin-top: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.hub-shell .hub-pathway-stage-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.hub-shell .hub-pathway-stage {
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+  transition: border-color 0.15s ease;
+}
+
+.hub-shell .hub-pathway-stage.is-complete {
+  border-color: var(--color-nominal);
+  background-color: var(--color-nominal-bg);
+}
+
+.hub-shell .hub-pathway-stage-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.hub-shell .hub-pathway-stage-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 0.15rem;
+  accent-color: var(--color-nominal);
+  flex-shrink: 0;
+}
+
+.hub-shell .hub-pathway-stage-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Product Enhancement Phase 3: Contribution Tracking & Portfolio (.hub-shell)
+   ========================================================================== */
+
+.hub-shell .hub-contrib-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-contrib-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.hub-shell .hub-contrib-overview-grid {
+  margin-top: 0.5rem;
+}
+
+.hub-shell .hub-contrib-form,
+.hub-shell .hub-portfolio-print-root {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-shell .hub-contrib-portfolio-prefs {
+  margin-top: 0.5rem;
+}
+
+/* ==========================================================================
+   Product Enhancement Phase 4: Learning & Growth Intelligence (.hub-shell)
+   ========================================================================== */
+
+.hub-shell .hub-learning-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-learning-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.hub-shell .hub-learning-goal-form {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   Product Enhancement Phase 5: Program Application & Proposal Workspace
+   ========================================================================== */
+
+.hub-shell .hub-workspace-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.hub-shell .hub-workspace-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.hub-shell .hub-workspace-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  background-color: #050505;
+  min-width: 0;
+}
+
+.hub-shell .hub-workspace-textarea {
+  width: 100%;
+  min-height: 5.5rem;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+@media print {
+  .hub-shell .hub-header,
+  .hub-shell .hub-beginner-tabs,
+  .hub-shell .hub-skill-banner,
+  .hub-shell .hub-contrib-print-hide {
+    display: none !important;
+  }
+  .hub-shell .hub-portfolio-print-root {
+    border: none !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
   }
 }

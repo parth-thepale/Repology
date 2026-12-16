@@ -23,6 +23,7 @@ export const VERIFICATION_STATUS_META = Object.freeze({
   [VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING]: Object.freeze({
     status: VERIFICATION_STATUS.OFFICIALLY_PARTICIPATING,
     label: 'OFFICIALLY_PARTICIPATING',
+    displayLabel: 'Official participant',
     shortLabel: 'OFFICIAL_PARTICIPANT',
     tone: 'nominal',
     priority: 3,
@@ -31,6 +32,7 @@ export const VERIFICATION_STATUS_META = Object.freeze({
   [VERIFICATION_STATUS.ORGANIZATION_REPOSITORY]: Object.freeze({
     status: VERIFICATION_STATUS.ORGANIZATION_REPOSITORY,
     label: 'ORGANIZATION_REPOSITORY',
+    displayLabel: 'Org repo (project unconfirmed)',
     shortLabel: 'ORG_REPO // UNCONFIRMED_PROJECT',
     tone: 'info',
     priority: 2,
@@ -39,6 +41,7 @@ export const VERIFICATION_STATUS_META = Object.freeze({
   [VERIFICATION_STATUS.COMMUNITY_DISCOVERY]: Object.freeze({
     status: VERIFICATION_STATUS.COMMUNITY_DISCOVERY,
     label: 'COMMUNITY_DISCOVERY',
+    displayLabel: 'Community match (unverified)',
     shortLabel: 'COMMUNITY // UNVERIFIED',
     tone: 'warning',
     priority: 1,

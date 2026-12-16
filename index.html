@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-    <title>Repology — Understand Public GitHub Repositories</title>
+    <title>Repology - Understand Public GitHub Repositories</title>
     <meta
       name="description"
       content="Explore any public GitHub repository before opening the code: plain-English overviews, source-backed setup commands, codebase structure, beginner scores, and Open Source Hub."
@@ -23,7 +23,7 @@
     <meta name="apple-mobile-web-app-title" content="Repology" />
 
     <!-- OpenGraph Metadata for Social / Crawlers (static site-level preview image) -->
-    <meta property="og:title" content="Repology — Understand Public GitHub Repositories" />
+    <meta property="og:title" content="Repology - Understand Public GitHub Repositories" />
     <meta
       property="og:description"
       content="Every repository has a story. Understand it before you code: architecture, setup commands, beginner friendliness, and Open Source Hub."
@@ -40,7 +40,7 @@
 
     <!-- Twitter Card Metadata -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Repology — Understand Public GitHub Repositories" />
+    <meta name="twitter:title" content="Repology - Understand Public GitHub Repositories" />
     <meta
       name="twitter:description"
       content="Every repository has a story. Understand it before you code: architecture, setup commands, beginner friendliness, and Open Source Hub."
@@ -107,12 +107,13 @@
     <link rel="stylesheet" href="/src/styles/hub.css" />
   </head>
   <body class="canvas-root">
+    <a href="#app" class="skip-link">Skip to main content</a>
     <!-- Outer structural boundary rails -->
     <div class="structural-rail rail-left" aria-hidden="true"></div>
     <div class="structural-rail rail-right" aria-hidden="true"></div>
 
     <div class="app-layout-frame">
-      <!-- Sticky Mission-Control Header Bar -->
+      <!-- Sticky Top Navigation Bar -->
       <header class="app-header" role="banner">
         <div class="header-inner">
           <div class="header-left">
@@ -121,67 +122,107 @@
               <span class="brand-title">REPOLOGY</span>
               <span class="brand-sub">GitHub Explorer</span>
             </a>
-            <nav class="header-mode-nav" aria-label="Primary sections">
+            <nav class="header-mode-nav" id="primary-nav" aria-label="Primary sections">
               <a href="/" class="header-nav-link active" id="nav-analyzer" aria-current="page">Analyzer</a>
+              <a href="/hub/repos" class="header-nav-link" id="nav-repos">Repositories</a>
+              <a href="/hub/issues" class="header-nav-link" id="nav-issues">Issues</a>
+              <a href="/hub/programs" class="header-nav-link" id="nav-programs">Programs</a>
               <a href="/hub" class="header-nav-link" id="nav-hub">Hub</a>
             </nav>
-            <div class="system-status-pill" id="header-system-status" data-status="ready" title="GitHub API operational status">
+            <div class="system-status-pill" id="header-system-status" data-status="ready" title="GitHub API status for the Analyzer">
               <span class="status-dot" aria-hidden="true"></span>
-              <span class="status-text" id="header-system-status-text">API Ready</span>
+              <span class="status-text" id="header-system-status-text">Ready</span>
             </div>
           </div>
 
           <div class="header-right">
-            <!-- Dynamic Rate Limit Telemetry Display (Clickable for Ephemeral PAT Slot) -->
+            <!-- GitHub API Limit Button (Analyzer only; opens optional token dialog) -->
             <button
               type="button"
               class="header-telemetry-btn"
               id="header-rate-telemetry"
-              aria-label="GitHub API quota status and optional personal access token settings"
-              title="View GitHub API quota details or configure optional read-only token"
+              aria-label="GitHub API limit status and optional token settings"
+              title="View GitHub API hourly limit or add an optional read-only token"
             >
-              <span class="telemetry-label">Quota</span>
+              <span class="telemetry-label">API Limit</span>
               <span class="telemetry-val" id="telemetry-rate-remaining">--/60</span>
               <span class="telemetry-divider" aria-hidden="true">|</span>
-              <span class="telemetry-label">Reset</span>
+              <span class="telemetry-label">Resets</span>
               <span class="telemetry-val" id="telemetry-rate-reset">--:--</span>
-              <span class="telemetry-badge-token" id="telemetry-token-status">[NO_TOKEN]</span>
+              <span class="telemetry-badge-token" id="telemetry-token-status">No Token</span>
             </button>
 
             <!-- Quick Actions -->
             <div class="header-hotkeys-hint">
               <button type="button" class="keycap keycap-btn" id="header-btn-search" aria-label="Focus search input" title="Focus search bar (/)">Search</button>
-              <button type="button" class="keycap keycap-btn" id="header-btn-palette" aria-label="Open command menu" title="Open command palette (Cmd+K)">Menu</button>
-              <button type="button" class="keycap keycap-btn" id="header-btn-esc" aria-label="Reset view or close modal" title="Close modal or return to landing view">Reset</button>
+              <button type="button" class="keycap keycap-btn" id="header-btn-palette" aria-label="Open quick jump menu" title="Open quick jump menu (Ctrl/Cmd+K)">Jump</button>
+              <button type="button" class="keycap keycap-btn" id="header-btn-esc" aria-label="Return to Analyzer home or Hub overview" title="Return to home view">Home</button>
             </div>
+
+            <button
+              type="button"
+              class="header-action-btn mobile-nav-toggle"
+              id="mobile-nav-toggle"
+              aria-expanded="false"
+              aria-controls="mobile-nav-drawer"
+              aria-label="Toggle navigation menu"
+            >
+              Menu
+            </button>
 
             <a
               href="https://github.com/parth-thepale/Repology"
-              class="header-action-btn"
+              class="header-action-btn header-github-link"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Open Repology source code on GitHub"
+              aria-label="Open Repology source code on GitHub (opens in new tab)"
             >
               GitHub <span aria-hidden="true">↗</span>
             </a>
           </div>
         </div>
+        <nav class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Mobile navigation" hidden>
+          <a href="/" class="mobile-nav-link active" data-mobile-nav="analyzer" aria-current="page">
+            <span>Analyzer</span>
+            <span class="mobile-nav-hint">Inspect any GitHub repository</span>
+          </a>
+          <a href="/hub/repos" class="mobile-nav-link" data-mobile-nav="repos">
+            <span>Repositories</span>
+            <span class="mobile-nav-hint">Discover active public repos</span>
+          </a>
+          <a href="/hub/issues" class="mobile-nav-link" data-mobile-nav="issues">
+            <span>Issues</span>
+            <span class="mobile-nav-hint">Find starter &amp; help-wanted tasks</span>
+          </a>
+          <a href="/hub/programs" class="mobile-nav-link" data-mobile-nav="programs">
+            <span>Programs</span>
+            <span class="mobile-nav-hint">Mentorship programs &amp; competitions</span>
+          </a>
+          <a href="/hub" class="mobile-nav-link" data-mobile-nav="hub">
+            <span>Open Source Hub</span>
+            <span class="mobile-nav-hint">Starter presets &amp; overview</span>
+          </a>
+          <div class="mobile-nav-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-mobile-action="palette">Quick Jump</button>
+            <a href="https://github.com/parth-thepale/Repology" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">Repology on GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+        </nav>
       </header>
 
       <div id="app-live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
       <!-- Main Operational Surface with Prerendered Semantic Landing -->
-      <main id="app" class="main-content" role="main" aria-live="polite">
+      <main id="app" class="main-content" role="main" aria-live="polite" tabindex="-1">
         <div class="landing-console">
           <div class="section-blueprint-bar">
             <span class="blueprint-eyebrow">Public GitHub Explorer</span>
-            <span class="blueprint-coords">Read-only · Zero execution</span>
+            <span class="blueprint-coords">Read-only · No code runs in your browser</span>
           </div>
           <section class="hero-block">
             <div class="hero-header-meta">
               <span class="badge-tag badge-tag-nominal">Public Repos Only</span>
               <span class="badge-tag">No Sign-In</span>
-              <span class="badge-tag">Zero Code Execution</span>
+              <span class="badge-tag">Safe Read-Only</span>
             </div>
             <h1 class="hero-headline">Understand any public GitHub repository before opening the code.</h1>
             <p class="hero-subline">
@@ -205,6 +246,27 @@
                 </div>
               </div>
             </div>
+            <nav class="landing-explore-strip" aria-label="Explore without a repository URL">
+              <span class="landing-explore-label">New here or don't have a repo URL yet?</span>
+              <div class="landing-explore-grid">
+                <a href="/hub/repos" class="landing-explore-card">
+                  <strong>Repositories</strong>
+                  <span>Search active public projects by language, topic, and beginner signals</span>
+                </a>
+                <a href="/hub/issues" class="landing-explore-card">
+                  <strong>Issues</strong>
+                  <span>Find open good-first-issue and help-wanted tasks to contribute to</span>
+                </a>
+                <a href="/hub/programs" class="landing-explore-card">
+                  <strong>Programs</strong>
+                  <span>Browse mentorship programs and open-source competitions with timelines</span>
+                </a>
+                <a href="/hub" class="landing-explore-card">
+                  <strong>Open Source Hub</strong>
+                  <span>Start with one-click curated presets without using search quota</span>
+                </a>
+              </div>
+            </nav>
           </section>
         </div>
       </main>
@@ -240,7 +302,7 @@
               <span class="badge-tag badge-tag-warning">Security &amp; Storage Transparency</span>
               <ul class="token-privacy-list">
                 <li><strong>Storage:</strong> Kept only in browser <code>sessionStorage</code> for this tab session and never echoed back into the input. Authenticated API responses are never written to <code>localStorage</code>.</li>
-                <li><strong>Destination:</strong> Sent directly from your browser to <code>https://api.github.com</code> only—never to Repology Hub APIs, Vercel functions, or any other domain.</li>
+                <li><strong>Destination:</strong> Sent directly from your browser to <code>https://api.github.com</code> only, never to Repology Hub APIs, Vercel functions, or any other domain.</li>
                 <li><strong>Recommended scope:</strong> Use a fine-grained GitHub PAT with <em>Public Repositories (read-only)</em> access and zero write or private scopes.</li>
                 <li><strong>How to clear:</strong> Click <em>Clear Token</em> below at any time, or close this browser tab.</li>
                 <li><strong>Browser limit:</strong> Any same-origin script or privileged browser extension can read <code>sessionStorage</code>, so treat shared computers cautiously and prefer minimal read-only tokens.</li>
@@ -260,12 +322,12 @@
           <div class="footer-left">
             <span class="footer-mono-label">Repology</span>
             <span class="footer-text">
-              Public repositories only · Zero code execution · Read-only GitHub REST API · Sanitized Markdown rendering
+              Public repositories only · Read-only GitHub API · No code execution · Safe Markdown preview
             </span>
           </div>
           <div class="footer-right">
-            <span class="footer-tag">Shortcuts: / Search · 1-9 Tabs</span>
-            <span class="footer-tag">Static 30m Public Cache</span>
+            <span class="footer-tag">Shortcuts: / Search · Ctrl+K Jump · 1-9 Tabs</span>
+            <span class="footer-tag">30m Public Cache</span>
           </div>
         </div>
       </footer>

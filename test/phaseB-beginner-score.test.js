@@ -145,8 +145,8 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
 
     const card = buildBeginnerScoreSection(scoreA);
     expect(card.textContent).toContain('10 / 10');
-    expect(card.textContent).toContain('[BEGINNER_READY]');
-    expect(card.textContent).toContain('[PASS +2/2]');
+    expect(card.textContent).toContain('BEGINNER_READY');
+    expect(card.textContent).toContain('Pass (2/2)');
     expect(card.querySelector('a.provenance-link[href*="CONTRIBUTING.md"]')).not.toBeNull();
     expect(card.querySelector('a.provenance-link[href*=".github/workflows/ci.yml"]')).not.toBeNull();
     expect(card.querySelector('a.provenance-link[href*="README.md#installation"]')).not.toBeNull();
@@ -221,8 +221,8 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
 
     const unavailCard = buildBeginnerScoreSection(partialUnavailable);
     expect(unavailCard.textContent).toContain('-- / 10');
-    expect(unavailCard.textContent).toContain('[UNAVAILABLE -/2]');
-    expect(unavailCard.textContent).not.toContain('[FAIL 0/2 (-2)]');
+    expect(unavailCard.textContent).toContain('Unavailable (-/2)');
+    expect(unavailCard.textContent).not.toContain('Missing (0/2)');
 
     // Case 3: Inferred partial README setup + stale cached issues
     const inferredAndStale = computeBeginnerFriendlinessScore({
@@ -246,8 +246,8 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
     expect(inferredAndStale.hasInferredCriteria).toBe(true);
 
     const inferredCard = buildBeginnerScoreSection(inferredAndStale);
-    expect(inferredCard.textContent).toContain('[INFERRED]');
-    expect(inferredCard.textContent).toContain('[INCLUDES_INFERRED_SIGNALS]');
+    expect(inferredCard.textContent).toContain('Estimated');
+    expect(inferredCard.textContent).toContain('Includes estimates');
   });
 
   it('connects to Hub discovery routes with zero extra API calls until clicked and respects quota guards & lazy /issues', async () => {
@@ -350,7 +350,7 @@ describe('Phase B — Transparent Beginner Friendliness Score', () => {
     expect(calledUrls.some((u) => u.includes('/issues'))).toBe(false);
     const overviewScore = document.getElementById('overview-beginner-score-slot');
     expect(overviewScore.textContent).toContain('8 / 10');
-    expect(overviewScore.textContent).toContain('[2_PTS_UNAVAILABLE]');
+    expect(overviewScore.textContent).toContain('2 pts not checked');
 
     // Verify Hub discovery links match canonical Hub URLs
     const hubLinks = Array.from(overviewScore.querySelectorAll('a[data-core-hub-link="true"]')).map((a) =>

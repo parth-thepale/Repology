@@ -202,7 +202,7 @@ export function renderHubPagination(
   prevBtn.className = 'btn btn-secondary btn-sm';
   prevBtn.dataset.paginationDir = 'prev';
   prevBtn.setAttribute('aria-label', 'Previous page');
-  prevBtn.textContent = '← PREVIOUS';
+  prevBtn.textContent = '← Previous';
   const prevDisabled = Boolean(disabled || !pagination.hasPrev || pagination.prevTarget === null);
   prevBtn.disabled = prevDisabled;
   if (prevDisabled) prevBtn.setAttribute('aria-disabled', 'true');
@@ -212,7 +212,7 @@ export function renderHubPagination(
   nextBtn.className = 'btn btn-secondary btn-sm';
   nextBtn.dataset.paginationDir = 'next';
   nextBtn.setAttribute('aria-label', 'Next page');
-  nextBtn.textContent = 'NEXT →';
+  nextBtn.textContent = 'Next →';
   const nextDisabled = Boolean(disabled || !pagination.hasNext || pagination.nextTarget === null);
   nextBtn.disabled = nextDisabled;
   if (nextDisabled) nextBtn.setAttribute('aria-disabled', 'true');

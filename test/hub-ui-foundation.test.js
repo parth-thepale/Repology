@@ -225,7 +225,7 @@ describe('Batch 2C: States, Announcements & Cooldown Timer Lifecycle', () => {
     renderHubEmptyState(container, { kind: 'idle' });
     expect(container.querySelector('[aria-live]')).toBeNull();
     expect(container.querySelector('[role="status"]')).toBeNull();
-    expect(container.textContent).toContain('EXPLICIT_SEARCH_ONLY');
+    expect(container.textContent).toContain('Ready to search');
 
     renderHubStaleBanner(container, {
       isStaleFallback: true,
@@ -262,17 +262,17 @@ describe('Batch 2C: States, Announcements & Cooldown Timer Lifecycle', () => {
       onRetry,
     });
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
-    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'RETRY_SEARCH');
+    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Retry Search');
     expect(retryBtn).toBeDefined();
     retryBtn.click();
     expect(onRetry).toHaveBeenCalledTimes(1);
 
     // Distinct recovery guidance across OFFLINE, NETWORK_ERROR, TIMEOUT (504), and INVALID_RESPONSE
     for (const errCase of [
-      { status: 0, code: 'OFFLINE', heading: 'BROWSER OFFLINE' },
-      { status: 0, code: 'NETWORK_ERROR', heading: 'HUB API UNREACHABLE' },
-      { status: 504, code: 'TIMEOUT', heading: 'HUB REQUEST TIMED OUT' },
-      { status: 502, code: 'INVALID_RESPONSE', heading: 'INVALID HUB API RESPONSE' },
+      { status: 0, code: 'OFFLINE', heading: 'You appear to be offline' },
+      { status: 0, code: 'NETWORK_ERROR', heading: 'Hub search service is unreachable' },
+      { status: 504, code: 'TIMEOUT', heading: 'Search timed out' },
+      { status: 502, code: 'INVALID_RESPONSE', heading: 'Unexpected response from server' },
     ]) {
       const retryCase = vi.fn();
       renderHubErrorState(container, {
@@ -283,7 +283,7 @@ describe('Batch 2C: States, Announcements & Cooldown Timer Lifecycle', () => {
       const alert = container.querySelector('[role="alert"]');
       expect(alert).not.toBeNull();
       expect(alert.textContent).toContain(errCase.heading);
-      expect(alert.textContent).toContain('RETRY_SEARCH');
+      expect(alert.textContent).toContain('Retry Search');
     }
   });
 
@@ -319,7 +319,7 @@ describe('Batch 2C: States, Announcements & Cooldown Timer Lifecycle', () => {
 
     // Advance past expiry -> clears interval, enables Retry button, NEVER auto-calls onRetry or fetch
     vi.advanceTimersByTime(1500);
-    expect(container.textContent).toContain('COOLDOWN ENDED');
+    expect(container.textContent).toContain('Cooldown finished');
     expect(retryBtn.disabled).toBe(false);
     expect(onRetry).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

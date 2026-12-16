@@ -54,32 +54,38 @@ export function buildRepoCardProps(item, { onInspectRepo, onFindRepoIssues } = {
   if (item.primaryLanguage) {
     badges.push({ label: item.primaryLanguage, tone: 'info' });
   }
+  const cadenceLabels = {
+    ACTIVE: 'Active',
+    MODERATE: 'Moderate',
+    DORMANT: 'Inactive',
+    UNKNOWN: 'Activity unknown',
+  };
   badges.push({
-    label: cadence === 'UNKNOWN' ? 'CADENCE: UNKNOWN' : cadence,
+    label: cadenceLabels[cadence] || 'Activity unknown',
     tone: CADENCE_TONES[cadence] || 'default',
   });
   if (item.isFork) {
-    badges.push({ label: 'FORK', tone: 'default' });
+    badges.push({ label: 'Fork', tone: 'default' });
   }
   if (item.hasIssues === false) {
-    badges.push({ label: 'ISSUES_DISABLED', tone: 'warning' });
+    badges.push({ label: 'Issues off', tone: 'warning' });
   }
   if (item.signals?.hasBeginnerIssueFilterMatch) {
-    badges.push({ label: 'GOOD_FIRST_ISSUES', tone: 'nominal' });
+    badges.push({ label: 'Good first issues', tone: 'nominal' });
   }
 
   const actions = [];
   if (typeof onInspectRepo === 'function') {
     actions.push({
-      label: 'INSPECT_IN_ANALYZER',
-      ariaLabel: `Inspect ${fullName} in Core Analyzer`,
+      label: 'Analyze Repo',
+      ariaLabel: `Analyze ${fullName} in Core Analyzer`,
       variant: 'primary',
       onClick: () => onInspectRepo(fullName),
     });
   }
   if (item.hasIssues !== false && typeof onFindRepoIssues === 'function') {
     actions.push({
-      label: 'FIND_ISSUES',
+      label: 'Find Issues',
       ariaLabel: `Find open issues in ${fullName}`,
       variant: 'secondary',
       onClick: () => onFindRepoIssues(fullName),
@@ -87,7 +93,7 @@ export function buildRepoCardProps(item, { onInspectRepo, onFindRepoIssues } = {
   }
   if (item.htmlUrl) {
     actions.push({
-      label: 'GITHUB_REPO ↗',
+      label: 'GitHub ↗',
       ariaLabel: `Open ${fullName} on GitHub in a new tab`,
       href: item.htmlUrl,
       external: true,
@@ -96,7 +102,7 @@ export function buildRepoCardProps(item, { onInspectRepo, onFindRepoIssues } = {
   }
 
   return {
-    eyebrow: 'PUBLIC_REPOSITORY',
+    eyebrow: 'Public repository',
     badges,
     title: fullName,
     titleHref: item.htmlUrl || '',
@@ -105,11 +111,11 @@ export function buildRepoCardProps(item, { onInspectRepo, onFindRepoIssues } = {
     tags: Array.isArray(item.topics) ? item.topics : [],
     tagsLabel: `Topics for ${fullName}`,
     metrics: [
-      { label: 'STARS', value: item.stargazersCount, format: 'compact' },
-      { label: 'FORKS', value: item.forksCount, format: 'compact' },
-      { label: 'OPEN_ISSUES_&_PRS', value: item.openIssuesAndPrsCount, format: 'compact' },
-      { label: 'LICENSE', value: item.licenseSpdx, format: 'raw' },
-      { label: 'PUSHED', value: item.pushedAt ? formatDate(item.pushedAt) : null, format: 'raw' },
+      { label: 'Stars', value: item.stargazersCount, format: 'compact' },
+      { label: 'Forks', value: item.forksCount, format: 'compact' },
+      { label: 'Issues & PRs', value: item.openIssuesAndPrsCount, format: 'compact' },
+      { label: 'License', value: item.licenseSpdx, format: 'raw' },
+      { label: 'Updated', value: item.pushedAt ? formatDate(item.pushedAt) : null, format: 'raw' },
     ],
     provenance: {
       label: item.signals?.cadenceSource || 'Unavailable',
@@ -141,9 +147,9 @@ export function buildIssueCardProps(item, { onInspectRepo, onFilterRepo } = {}) 
   }
 
   const isUnassigned = Boolean(item.isUnassigned);
-  const stateLabel = String(item.state || 'OPEN').toUpperCase();
+  const stateLabel = String(item.state || 'open').toLowerCase() === 'open' ? 'Open' : String(item.state || 'Closed');
   const badges = [
-    { label: isUnassigned ? 'UNASSIGNED' : 'ASSIGNED', tone: isUnassigned ? 'nominal' : 'warning' },
+    { label: isUnassigned ? 'Unassigned' : 'Assigned', tone: isUnassigned ? 'nominal' : 'warning' },
     { label: stateLabel, tone: 'info' },
   ];
 
@@ -154,15 +160,15 @@ export function buildIssueCardProps(item, { onInspectRepo, onFilterRepo } = {}) 
   const actions = [];
   if (typeof onInspectRepo === 'function') {
     actions.push({
-      label: 'INSPECT_REPO',
-      ariaLabel: `Inspect ${repoFullName} in Core Analyzer`,
+      label: 'Analyze Repo',
+      ariaLabel: `Analyze ${repoFullName} in Core Analyzer`,
       variant: 'primary',
       onClick: () => onInspectRepo(repoFullName),
     });
   }
   if (typeof onFilterRepo === 'function') {
     actions.push({
-      label: 'FILTER_THIS_REPO',
+      label: 'More from this repo',
       ariaLabel: `Filter issues to ${repoFullName}`,
       variant: 'secondary',
       onClick: () => onFilterRepo(repoFullName),
@@ -170,7 +176,7 @@ export function buildIssueCardProps(item, { onInspectRepo, onFilterRepo } = {}) 
   }
   if (item.htmlUrl) {
     actions.push({
-      label: 'OPEN_ISSUE ↗',
+      label: 'Open Issue ↗',
       ariaLabel: `Open issue #${issueNumber} on GitHub in a new tab`,
       href: item.htmlUrl,
       external: true,
@@ -179,22 +185,22 @@ export function buildIssueCardProps(item, { onInspectRepo, onFilterRepo } = {}) 
   }
 
   return {
-    eyebrow: `${repoFullName} • #${issueNumber}`,
+    eyebrow: `${repoFullName} · #${issueNumber}`,
     badges,
     title: `#${issueNumber} ${title}`,
     titleHref: item.htmlUrl || '',
     external: true,
-    subtitle: `Repository: ${repoFullName} • Repo metadata ${cadenceSource.toLowerCase()}`,
+    subtitle: `Repo: ${repoFullName} · Repo activity ${cadenceSource.toLowerCase()}`,
     tags: Array.isArray(item.labels) ? item.labels : [],
     tagsLabel: `Labels for issue #${issueNumber}`,
     metrics: [
-      { label: 'COMMENTS', value: item.commentsCount, format: 'compact' },
-      { label: 'UPDATED', value: item.updatedAt ? formatDate(item.updatedAt) : null, format: 'raw' },
-      { label: 'REPO_STARS', value: item.repository?.stargazersCount ?? null, format: 'compact' },
-      { label: 'REPO_LANG', value: item.repository?.primaryLanguage ?? null, format: 'raw' },
+      { label: 'Comments', value: item.commentsCount, format: 'compact' },
+      { label: 'Updated', value: item.updatedAt ? formatDate(item.updatedAt) : null, format: 'raw' },
+      { label: 'Repo stars', value: item.repository?.stargazersCount ?? null, format: 'compact' },
+      { label: 'Language', value: item.repository?.primaryLanguage ?? null, format: 'raw' },
     ],
     provenance: {
-      label: `${categoryLabeling} • Difficulty: ${difficultyEstimate}`,
+      label: `${categoryLabeling} · Difficulty: ${difficultyEstimate}`,
       tone: 'default',
     },
     actions,
@@ -381,7 +387,7 @@ export function renderHubSearchOutcome({
 
         const badge = document.createElement('span');
         badge.className = 'badge-tag badge-tag-warning';
-        badge.textContent = '[REFRESH_FAILED // PRESERVING_PREVIOUS_RESULTS]';
+        badge.textContent = 'Refresh failed · showing previous results';
 
         const msg = document.createElement('span');
         msg.className = 'hub-state-banner-text';
@@ -395,13 +401,13 @@ export function renderHubSearchOutcome({
           const retryBtn = document.createElement('button');
           retryBtn.type = 'button';
           retryBtn.className = 'btn btn-secondary btn-sm';
-          retryBtn.textContent = 'RETRY_REFRESH';
+          retryBtn.textContent = 'Retry Refresh';
           retryBtn.addEventListener(
             'click',
             () => {
               retryBtn.disabled = true;
               retryBtn.setAttribute('aria-busy', 'true');
-              retryBtn.textContent = 'REFRESHING...';
+              retryBtn.textContent = 'Refreshing...';
               retryTarget();
             },
             signal ? { signal } : undefined
@@ -496,7 +502,7 @@ export function renderHubSearchOutcome({
   headingEl.tabIndex = -1;
   headingEl.textContent =
     resultsHeadingText ||
-    `SHOWING ${cardNodes.length} RESULT${cardNodes.length === 1 ? '' : 'S'}`;
+    `Showing ${cardNodes.length} result${cardNodes.length === 1 ? '' : 's'}`;
 
   const cacheCode = String(result.meta?.cache || '');
   const fetchedMs = result.clientCachedAtMs || result.meta?.generatedAt || null;
@@ -528,14 +534,14 @@ export function renderHubSearchOutcome({
     refreshBtn.type = 'button';
     refreshBtn.className = 'btn btn-secondary btn-sm hub-results-refresh-btn';
     refreshBtn.dataset.hubRefresh = 'true';
-    refreshBtn.textContent = 'REFRESH ↻';
+    refreshBtn.textContent = 'Refresh';
     refreshBtn.disabled = Boolean(result.cooldown?.active);
     refreshBtn.addEventListener(
       'click',
       () => {
         refreshBtn.disabled = true;
         refreshBtn.setAttribute('aria-busy', 'true');
-        refreshBtn.textContent = 'REFRESHING...';
+        refreshBtn.textContent = 'Refreshing...';
         onRefresh();
       },
       signal ? { signal } : undefined

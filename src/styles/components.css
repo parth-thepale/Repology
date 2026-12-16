@@ -116,7 +116,7 @@
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: #9A9A9A;
   background-color: #111111;
   border: 1px solid #2E2E2E;
@@ -678,7 +678,7 @@
 
 .tab-badge {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* ==========================================================================
@@ -1667,10 +1667,11 @@
   color: #FFFFFF;
 }
 
-@media (max-width: 540px) {
+@media (max-width: 1180px) {
   .header-telemetry-btn .telemetry-divider,
   .header-telemetry-btn #telemetry-rate-reset,
-  .header-telemetry-btn .telemetry-label:nth-of-type(2) {
+  .header-telemetry-btn .telemetry-label:nth-of-type(2),
+  .header-telemetry-btn .telemetry-badge-token {
     display: none;
   }
 }
@@ -1687,10 +1688,11 @@
 }
 
 .telemetry-badge-token {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-nominal);
   margin-left: 0.25rem;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-weight: 600;
 }
 
 .header-hotkeys-hint {
@@ -1699,7 +1701,7 @@
   gap: 0.35rem;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .header-hotkeys-hint {
     display: flex;
   }
@@ -2571,11 +2573,11 @@ summary:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 0.35rem;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
   color: var(--color-nominal);
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.03em;
 }
 
 .roadmap-step-desc {
@@ -4253,5 +4255,247 @@ summary:focus-visible,
 
   .mindmap-rel-toggle {
     margin-left: 0;
+  }
+}
+
+/* ==========================================================================
+   Feature 1 UX Foundation: Landing Pathways, Menus & Progressive Disclosures
+   ========================================================================== */
+
+.landing-explore-strip {
+  width: 100%;
+  max-width: 960px;
+  margin-top: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.landing-explore-label {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.landing-explore-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1px;
+  background-color: var(--border-default);
+  border: 1px solid var(--border-default);
+}
+
+@media (min-width: 560px) {
+  .landing-explore-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  .landing-explore-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.landing-explore-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0.9rem 1rem;
+  background-color: var(--bg-surface-1);
+  color: var(--text-primary);
+  text-decoration: none;
+  min-height: 44px;
+  transition: background-color var(--duration-snap) var(--ease-mechanical),
+    border-color var(--duration-snap) var(--ease-mechanical);
+}
+
+.landing-explore-card:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.landing-explore-card:focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: -2px;
+  background-color: var(--bg-surface-hover);
+}
+
+.landing-explore-card strong {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.landing-explore-card span {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Share & Export Dropdown Menu */
+.action-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.action-menu-trigger {
+  list-style: none;
+  user-select: none;
+}
+
+.action-menu-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.action-menu-trigger::after {
+  content: '▾';
+  margin-left: 0.35rem;
+  font-size: 0.75em;
+  color: var(--text-muted);
+}
+
+.action-menu[open] > .action-menu-trigger {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+  color: #FFFFFF;
+}
+
+.action-menu[open] > .action-menu-trigger::after {
+  content: '▴';
+}
+
+.action-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 210px;
+  padding: 0.4rem;
+  background-color: #080808;
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.action-menu-panel .btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .action-menu {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .action-menu-panel {
+    position: static;
+    margin-top: 0.35rem;
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* Collapsible Launchpad & Overview Technical Details */
+.deck-launchpad-details,
+.overview-details,
+.beginner-score-details {
+  border-top: 1px solid var(--border-subtle);
+  background-color: transparent;
+}
+
+.overview-details {
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-1);
+}
+
+.deck-launchpad-summary,
+.overview-details-summary,
+.beginner-score-details-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+  transition: background-color var(--duration-snap) var(--ease-mechanical),
+    color var(--duration-snap) var(--ease-mechanical);
+}
+
+.beginner-score-details-summary {
+  padding: 0.6rem 0.85rem;
+}
+
+.deck-launchpad-summary::-webkit-details-marker,
+.overview-details-summary::-webkit-details-marker,
+.beginner-score-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.deck-launchpad-summary::before,
+.overview-details-summary::before,
+.beginner-score-details-summary::before {
+  content: '▸';
+  color: var(--text-muted);
+  font-size: 0.85em;
+  width: 0.9rem;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+details[open] > .deck-launchpad-summary::before,
+details[open] > .overview-details-summary::before,
+details[open] > .beginner-score-details-summary::before {
+  content: '▾';
+  color: #FFFFFF;
+}
+
+.deck-launchpad-summary:hover,
+.overview-details-summary:hover,
+.beginner-score-details-summary:hover {
+  background-color: var(--bg-surface-hover);
+  color: #FFFFFF;
+}
+
+.deck-launchpad-summary:focus-visible,
+.overview-details-summary:focus-visible,
+.beginner-score-details-summary:focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: -2px;
+}
+
+.overview-details-body {
+  padding: 0.85rem 1rem 1rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.beginner-score-details .beginner-criteria-grid {
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 640px) {
+  .deck-actions .btn,
+  .clone-proto-btn,
+  .launch-chip,
+  .folder-tree-toggle,
+  .action-menu-trigger,
+  .deck-launchpad-summary,
+  .overview-details-summary,
+  .beginner-score-details-summary {
+    min-height: var(--touch-target-min, 44px);
   }
 }

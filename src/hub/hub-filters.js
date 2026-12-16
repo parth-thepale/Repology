@@ -360,7 +360,7 @@ export function createActiveFilterChips(
     clearBtn.type = 'button';
     clearBtn.className = 'btn btn-secondary btn-sm';
     clearBtn.disabled = Boolean(disabled);
-    clearBtn.textContent = 'CLEAR_FILTERS';
+    clearBtn.textContent = 'Clear filters';
     clearBtn.addEventListener('click', onClearAll, { signal: localAbort.signal });
     container.appendChild(clearBtn);
   }
@@ -379,8 +379,10 @@ export function createHubFilterBar({
   search = null,
   controls = [],
   activeChips = [],
-  submitLabel = 'SEARCH',
-  resetLabel = 'RESET',
+  submitLabel = 'Search',
+  resetLabel = 'Reset',
+  moreLabel = 'More filters',
+  moreOpenByDefault = false,
   isBusy = false,
   onSubmit,
   onControlChange,
@@ -454,15 +456,15 @@ export function createHubFilterBar({
   primaryRow.appendChild(actionsWrap);
   form.appendChild(primaryRow);
 
+  let moreDetails = null;
+  let moreSummaryText = null;
   if (Array.isArray(controls) && controls.length > 0) {
-    const controlsGrid = document.createElement('div');
-    controlsGrid.className = 'hub-filter-controls';
+    const primaryControls = controls.filter((ctrl) => ctrl && ctrl.name && !ctrl.secondary);
+    const secondaryControls = controls.filter((ctrl) => ctrl && ctrl.name && ctrl.secondary);
 
-    for (const ctrl of controls) {
-      if (!ctrl || !ctrl.name) continue;
-      let handle = null;
+    const buildControlHandle = (ctrl) => {
       if (ctrl.type === 'toggle') {
-        handle = createHubToggleControl(
+        return createHubToggleControl(
           {
             ...ctrl,
             disabled: Boolean(isBusy || ctrl.disabled),
@@ -473,8 +475,9 @@ export function createHubFilterBar({
           },
           { signal: barAbort.signal }
         );
-      } else if (ctrl.type === 'text' || ctrl.type === 'search') {
-        handle = createHubSearchInput(
+      }
+      if (ctrl.type === 'text' || ctrl.type === 'search') {
+        return createHubSearchInput(
           {
             ...ctrl,
             disabled: Boolean(isBusy || ctrl.disabled),
@@ -489,28 +492,62 @@ export function createHubFilterBar({
           },
           { signal: barAbort.signal }
         );
-      } else {
-        handle = createHubSelectControl(
-          {
-            ...ctrl,
-            disabled: Boolean(isBusy || ctrl.disabled),
-            onChange: (val, fieldName) => {
-              ctrl.onChange?.(val, fieldName);
-              onControlChange?.(fieldName, val, getValues());
-            },
-          },
-          { signal: barAbort.signal }
-        );
       }
+      return createHubSelectControl(
+        {
+          ...ctrl,
+          disabled: Boolean(isBusy || ctrl.disabled),
+          onChange: (val, fieldName) => {
+            ctrl.onChange?.(val, fieldName);
+            onControlChange?.(fieldName, val, getValues());
+          },
+        },
+        { signal: barAbort.signal }
+      );
+    };
 
-      if (handle) {
-        fieldRegistry.set(handle.name, handle);
-        controlsGrid.appendChild(handle.element);
+    if (primaryControls.length > 0) {
+      const controlsGrid = document.createElement('div');
+      controlsGrid.className = 'hub-filter-controls';
+      for (const ctrl of primaryControls) {
+        const handle = buildControlHandle(ctrl);
+        if (handle) {
+          fieldRegistry.set(handle.name, handle);
+          controlsGrid.appendChild(handle.element);
+        }
+      }
+      if (controlsGrid.childNodes.length > 0) {
+        form.appendChild(controlsGrid);
       }
     }
 
-    if (controlsGrid.childNodes.length > 0) {
-      form.appendChild(controlsGrid);
+    if (secondaryControls.length > 0) {
+      moreDetails = document.createElement('details');
+      moreDetails.className = 'hub-filters-more';
+      if (moreOpenByDefault) {
+        moreDetails.open = true;
+      }
+      const summary = document.createElement('summary');
+      summary.className = 'hub-filters-more-summary';
+      moreSummaryText = document.createElement('span');
+      moreSummaryText.textContent = moreLabel;
+      const hintBadge = document.createElement('span');
+      hintBadge.className = 'badge-tag';
+      hintBadge.textContent = `${secondaryControls.length} options`;
+      summary.append(moreSummaryText, hintBadge);
+      moreDetails.appendChild(summary);
+
+      const extraGrid = document.createElement('div');
+      extraGrid.className = 'hub-filter-controls hub-filters-more-grid';
+      for (const ctrl of secondaryControls) {
+        const handle = buildControlHandle(ctrl);
+        if (handle) {
+          fieldRegistry.set(handle.name, handle);
+          extraGrid.appendChild(handle.element);
+        }
+      }
+      moreDetails.appendChild(extraGrid);
+      form.appendChild(moreDetails);
     }
   }
 
@@ -592,6 +629,12 @@ export function createHubFilterBar({
     barAbort.abort();
   };
 
+  const setMoreOpen = (open) => {
+    if (moreDetails) {
+      moreDetails.open = Boolean(open);
+    }
+  };
+
   return {
     element: form,
     getValues,
@@ -599,6 +642,7 @@ export function createHubFilterBar({
     setHints,
     setBusy,
     setActiveChips,
+    setMoreOpen,
     destroy,
   };
 }

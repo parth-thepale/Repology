@@ -113,7 +113,7 @@ function buildCoreReturnLink() {
   link.href = '/';
   link.className = 'btn btn-secondary btn-sm';
   link.dataset.coreHomeLink = 'true';
-  link.textContent = '← RETURN_TO_ANALYZER';
+  link.textContent = '← Analyzer';
   return link;
 }
 
@@ -175,23 +175,23 @@ function buildProgramRepoCardProps(
   const safeRepoUrl = sanitizeExternalUrl(repo.repositoryUrl || `https://github.com/${repo.fullName}`, '');
 
   const badges = [
-    { label: statusMeta.label, tone: statusMeta.tone },
+    { label: statusMeta.displayLabel || statusMeta.label, tone: statusMeta.tone },
     repo.language ? { label: repo.language, tone: 'info' } : null,
-    repo.beginnerFriendlyHint ? { label: 'STARTER_FRIENDLY_ONBOARDING', tone: 'info' } : null,
+    repo.beginnerFriendlyHint ? { label: 'Starter friendly', tone: 'info' } : null,
     ...extraBadges,
   ].filter(Boolean);
 
   const actions = [
     typeof onInspectRepo === 'function'
       ? {
-          label: 'INSPECT_IN_ANALYZER',
-          ariaLabel: `Inspect ${repo.fullName} in Core Analyzer`,
+          label: 'Analyze Repo',
+          ariaLabel: `Analyze ${repo.fullName} in Core Analyzer`,
           variant: 'primary',
           onClick: () => onInspectRepo(repo.fullName),
         }
       : null,
     findIssuesAction || {
-      label: 'FIND_ISSUES',
+      label: 'Find Issues',
       ariaLabel: `Find beginner issues for ${repo.fullName} in Hub`,
       href: toShareableIssueUrl({ repo: repo.fullName }),
       external: false,
@@ -199,7 +199,7 @@ function buildProgramRepoCardProps(
     },
     safeRepoUrl
       ? {
-          label: 'GITHUB_REPO ↗',
+          label: 'GitHub ↗',
           ariaLabel: `Open ${repo.fullName} on GitHub`,
           href: safeRepoUrl,
           external: true,
@@ -208,7 +208,7 @@ function buildProgramRepoCardProps(
       : null,
     safeSourceUrl
       ? {
-          label: 'OFFICIAL_SOURCE ↗',
+          label: 'Official Source ↗',
           ariaLabel: `View official ${repo.programName} ${repo.programYear} source`,
           href: safeSourceUrl,
           external: true,
@@ -225,10 +225,10 @@ function buildProgramRepoCardProps(
     external: true,
     description: repo.description || 'No repository description provided.',
     metrics: [
-      { label: 'PROGRAM', value: `${repo.programName} ${repo.programYear}`, format: 'raw' },
-      { label: 'ORG', value: repo.organizationName, format: 'raw' },
-      { label: 'VERIFICATION', value: repo.verificationStatus, format: 'raw' },
-      { label: 'LAST_VERIFIED', value: repo.lastVerified ? formatDate(repo.lastVerified) : 'Unavailable', format: 'raw' },
+      { label: 'Program', value: `${repo.programName} ${repo.programYear}`, format: 'raw' },
+      { label: 'Org', value: repo.organizationName, format: 'raw' },
+      { label: 'Status', value: statusMeta.displayLabel || repo.verificationStatus, format: 'raw' },
+      { label: 'Verified', value: repo.lastVerified ? formatDate(repo.lastVerified) : 'Unavailable', format: 'raw' },
       ...extraMetrics,
     ],
     provenance: {
@@ -341,13 +341,22 @@ export function mountHubProgramsSection(
   heading.className = 'hub-section-title';
   heading.textContent =
     mode === 'embedded'
-      ? '00 // OPEN SOURCE PROGRAMS EXPLORER (ZERO AUTO-FETCH)'
-      : '01 // OPEN SOURCE PROGRAMS EXPLORER';
+      ? 'Programs & Competitions'
+      : 'Open Source Programs';
   const headNote = document.createElement('p');
   headNote.className = 'hub-section-note';
   headNote.textContent =
     'Discover verified open-source mentorship programs and competitions by year and status. Open any card for timeline, eligibility, application steps, sources, and verified repositories.';
   sectionHead.append(heading, headNote);
+  if (mode === 'full') {
+    const beginnerLink = document.createElement('a');
+    beginnerLink.id = 'btn-open-beginner-discovery';
+    beginnerLink.href = '/hub/programs/beginner';
+    beginnerLink.className = 'btn btn-primary btn-sm';
+    beginnerLink.dataset.hubLink = '/hub/programs/beginner';
+    beginnerLink.textContent = 'Beginner-First (GSoC / GSSoC)';
+    sectionHead.appendChild(beginnerLink);
+  }
   wrapper.appendChild(sectionHead);
 
   const discoveryFilterBar = document.createElement('div');
@@ -440,13 +449,13 @@ export function mountHubProgramsSection(
     }
     renderHubEmptyState(liveResultsHost, {
       kind: 'idle',
-      badgeLabel: '[LIVE_HUB_SEARCH // ZERO_AUTO_FETCH]',
+      badgeLabel: 'Optional live search',
       title: program.hubTopicFallback
-        ? `COMMUNITY TOPIC SEARCH: topic:${program.hubTopicFallback}`
-        : `OPTIONAL COMMUNITY GITHUB SEARCH (${program.shortName || program.name})`,
+        ? `Search GitHub repositories tagged "${program.hubTopicFallback}"`
+        : `Search GitHub for ${program.shortName || program.name}`,
       description: program.hubTopicFallback
-        ? 'No API requests ran. Click SEARCH_HACKTOBERFEST_TOPIC_REPOS above to query public GitHub repositories self-tagged with "hacktoberfest". Results are classified as COMMUNITY_DISCOVERY, never OFFICIALLY_PARTICIPATING.'
-        : 'GitHub search results are never treated as proof of program participation. Unless matched against this specific season\'s official directory, live results are strictly labeled COMMUNITY_DISCOVERY.',
+        ? 'No search has run yet. Click the button above to search public GitHub repositories self-tagged with "hacktoberfest". Results are marked Community match (unverified).'
+        : 'GitHub search results do not confirm official program acceptance. Anything not in this season\'s official list is marked Community match (unverified).',
       signal: combinedSignal,
     });
   };
@@ -491,7 +500,7 @@ export function mountHubProgramsSection(
 
     if (!bypassCache || !hasLiveResults) {
       renderHubLoadingState(liveResultsHost, {
-        message: `SEARCHING HUB REPOSITORIES FOR ${displayTag}...`,
+        message: `Searching GitHub for ${program.shortName || program.name}...`,
         variant: 'cards',
         count: 3,
         onCancel: () => {
@@ -555,13 +564,13 @@ export function mountHubProgramsSection(
         const secondaryBadge =
           classified.verificationStatus === VERIFICATION_STATUS.COMMUNITY_DISCOVERY
             ? program.hubTopicFallback
-              ? { label: 'TOPIC_MATCH // SELF_TAGGED', tone: 'warning' }
-              : { label: 'KEYWORD_SEARCH // UNVERIFIED_PARTICIPATION', tone: 'warning' }
+              ? { label: 'Self-tagged topic', tone: 'warning' }
+              : { label: 'Keyword match (unverified)', tone: 'warning' }
             : null;
 
         const liveMetrics = [
-          { label: 'STARS', value: item.stargazersCount, format: 'compact' },
-          { label: 'PUSHED', value: item.pushedAt ? formatDate(item.pushedAt) : null, format: 'raw' },
+          { label: 'Stars', value: item.stargazersCount, format: 'compact' },
+          { label: 'Updated', value: item.pushedAt ? formatDate(item.pushedAt) : null, format: 'raw' },
         ];
 
         return buildProgramRepoCardProps(
@@ -578,7 +587,7 @@ export function mountHubProgramsSection(
             findIssuesAction:
               item.hasIssues !== false
                 ? {
-                    label: 'FIND_ISSUES',
+                    label: 'Find Issues',
                     ariaLabel: `Find open issues in ${classified.fullName}`,
                     variant: 'secondary',
                     onClick: () => onNavigateHub?.(toShareableIssueUrl({ repo: classified.fullName })),
@@ -591,16 +600,16 @@ export function mountHubProgramsSection(
       listLayout: 'grid',
       listAriaLabel: `Live Hub repositories for ${program.name}`,
       resultsHeadingText: program.hubTopicFallback
-        ? 'LIVE TOPIC-TAGGED REPOSITORIES (COMMUNITY_DISCOVERY // SELF_TAGGED)'
-        : 'LIVE GITHUB SEARCH RESULTS (STRICTLY CLASSIFIED BY OFFICIAL DIRECTORY)',
+        ? 'Topic-tagged repositories (unverified)'
+        : 'Live GitHub search results (checked against official list)',
       hasRenderedResults: hasLiveResults,
       preserveExistingOnRefreshError: Boolean(bypassCache),
       wasRefreshed: Boolean(bypassCache),
       emptyOptions: {
-        title: 'NO LIVE HUB REPOSITORIES MATCHED',
-        description: `No public repositories matched ${program.shortName || program.name} search filters${validHubLanguage ? ` for ${validHubLanguage}` : ''}. Broaden language or beginner-friendly filters and retry.`,
+        title: 'No matching repositories found',
+        description: `No public repositories matched ${program.shortName || program.name} search filters${validHubLanguage ? ` for ${validHubLanguage}` : ''}. Try broadening language or beginner-friendly filters.`,
         primaryAction: {
-          label: 'RESET_FILTERS',
+          label: 'Reset Filters',
           variant: 'primary',
           onClick: () => {
             resetLocalRepoFilters();
@@ -632,7 +641,7 @@ export function mountHubProgramsSection(
 
     const yearLabel = document.createElement('span');
     yearLabel.className = 'hub-programs-filter-label';
-    yearLabel.textContent = 'SEASON_YEAR';
+    yearLabel.textContent = 'Year';
     yearGroup.appendChild(yearLabel);
 
     for (const yr of ['all', ...availableYears.map(String)]) {
@@ -667,7 +676,7 @@ export function mountHubProgramsSection(
 
     const statusLabel = document.createElement('span');
     statusLabel.className = 'hub-programs-filter-label';
-    statusLabel.textContent = 'STATUS';
+    statusLabel.textContent = 'Status';
     statusGroup.appendChild(statusLabel);
 
     const yearScopedPresets = filterProgramsByYearAndStatus(catalogPresets, {
@@ -735,8 +744,20 @@ export function mountHubProgramsSection(
       title.className = 'hub-program-card-title';
       title.textContent = preset.name;
 
+      const statusBadgeLabel =
+        compStatus === 'OPEN'
+          ? 'Open'
+          : compStatus === 'UPCOMING'
+            ? 'Upcoming'
+            : compStatus === 'ANNOUNCED'
+              ? 'Announced'
+              : compStatus === 'CLOSED'
+                ? 'Closed'
+                : compStatus === 'COMPLETED'
+                  ? 'Completed'
+                  : 'Unconfirmed';
       const statusBadge = createHubBadge({
-        label: compStatus,
+        label: statusBadgeLabel,
         tone: cardTone,
       });
       cardTop.append(title, statusBadge);
@@ -760,7 +781,7 @@ export function mountHubProgramsSection(
       if (preset.programKey) viewBtn.dataset.programKey = preset.programKey;
       if (preset.year) viewBtn.dataset.programYear = String(preset.year);
       viewBtn.setAttribute('aria-label', `View details for ${preset.name}`);
-      viewBtn.textContent = 'VIEW DETAILS →';
+      viewBtn.textContent = 'View Details';
       viewBtn.addEventListener(
         'click',
         (e) => {
@@ -793,7 +814,7 @@ export function mountHubProgramsSection(
     backBtn.type = 'button';
     backBtn.id = 'btn-programs-back';
     backBtn.className = 'btn btn-secondary btn-sm';
-    backBtn.textContent = '← ALL PROGRAMS';
+    backBtn.textContent = '← All Programs';
     backBtn.addEventListener(
       'click',
       () => {
@@ -840,33 +861,22 @@ export function mountHubProgramsSection(
     const isHistorical = Boolean(program.isHistorical || status.state === 'completed');
     const badgeGroup = document.createElement('div');
     badgeGroup.className = 'hub-card-actions';
-    badgeGroup.appendChild(
-      createHubBadge({
-        label: status.competitionStatus || status.state.toUpperCase(),
-        tone:
-          status.competitionStatus === 'OPEN'
-            ? 'nominal'
-            : status.competitionStatus === 'UPCOMING' || status.competitionStatus === 'ANNOUNCED'
-              ? 'info'
-              : 'warning',
-      })
-    );
     badgeGroup.appendChild(createHubBadge({ label: status.label, tone: status.tone }));
     badgeGroup.appendChild(
       createHubBadge({
         label: isHistorical
-          ? `HISTORICAL_RECORD // ${program.year || 'PAST'}`
+          ? `Past season (${program.year || 'Archive'})`
           : status.state === 'unannounced'
-            ? 'UNANNOUNCED_DATES'
+            ? 'Dates not announced'
             : status.state === 'unavailable'
-              ? 'TIMELINE_UNAVAILABLE'
-              : 'CURRENT_OR_UPCOMING',
+              ? 'Timeline unavailable'
+              : 'Current / Upcoming',
         tone: isHistorical || !status.isConfirmed ? 'warning' : 'nominal',
       })
     );
     badgeGroup.appendChild(
       createHubBadge({
-        label: verifiedDate ? `LAST_VERIFIED: ${verifiedDate}` : 'LAST_VERIFIED: UNAVAILABLE',
+        label: verifiedDate ? `Verified ${verifiedDate}` : 'Verification date unavailable',
         tone: status.isOutdated || !verifiedDate ? 'warning' : 'default',
       })
     );
@@ -908,7 +918,7 @@ export function mountHubProgramsSection(
     eligCol.className = 'hub-program-meta-col';
     const eligTitle = document.createElement('h4');
     eligTitle.className = 'hub-program-col-title';
-    eligTitle.textContent = 'ELIGIBILITY INFORMATION';
+    eligTitle.textContent = 'Eligibility';
     eligCol.appendChild(eligTitle);
     if (Array.isArray(program.eligibility) && program.eligibility.length > 0) {
       const eligList = document.createElement('ul');
@@ -932,7 +942,7 @@ export function mountHubProgramsSection(
     datesCol.className = 'hub-program-meta-col';
     const datesTitle = document.createElement('h4');
     datesTitle.className = 'hub-program-col-title';
-    datesTitle.textContent = 'OFFICIAL TIMELINE & MILESTONES';
+    datesTitle.textContent = 'Timeline & Milestones';
     datesCol.appendChild(datesTitle);
     if (Array.isArray(program.milestones) && program.milestones.length > 0) {
       const datesList = document.createElement('dl');
@@ -965,7 +975,7 @@ export function mountHubProgramsSection(
     processCol.className = 'hub-program-meta-col hub-program-process-block';
     const processTitle = document.createElement('h4');
     processTitle.className = 'hub-program-col-title';
-    processTitle.textContent = 'APPLICATION PROCESS';
+    processTitle.textContent = 'How to Apply';
     processCol.appendChild(processTitle);
     if (Array.isArray(program.applicationProcess) && program.applicationProcess.length > 0) {
       const procList = document.createElement('ol');
@@ -986,14 +996,17 @@ export function mountHubProgramsSection(
     }
     card.appendChild(processCol);
 
+    const sourcesDetails = document.createElement('details');
+    sourcesDetails.className = 'hub-meta-details';
+    sourcesDetails.setAttribute('aria-label', 'Official source references');
+
+    const sourcesSummary = document.createElement('summary');
+    sourcesSummary.className = 'hub-meta-details-summary';
+    sourcesSummary.textContent = `Official sources · Verified ${verifiedDate || 'Unavailable'} (${status.isConfirmed ? 'confirmed schedule' : 'pending confirmation'})`;
+    sourcesDetails.appendChild(sourcesSummary);
+
     const sourcesWrap = document.createElement('div');
     sourcesWrap.className = 'hub-programs-sources';
-    sourcesWrap.setAttribute('aria-label', 'Official source references');
-
-    const sourcesMeta = document.createElement('div');
-    sourcesMeta.className = 'hub-programs-sources-meta';
-    sourcesMeta.textContent = `Source References · Last Verified: ${verifiedDate || 'Unavailable'} · ${status.isConfirmed ? 'Confirmed Official Schedule' : 'Unannounced / Pending Confirmation'}`;
-    sourcesWrap.appendChild(sourcesMeta);
 
     const validSources = (Array.isArray(program.sourceUrls) ? program.sourceUrls : [])
       .map((u) => sanitizeExternalUrl(u, ''))
@@ -1013,7 +1026,8 @@ export function mountHubProgramsSection(
       noSrc.textContent = 'Official source references are unavailable.';
       sourcesWrap.appendChild(noSrc);
     }
-    card.appendChild(sourcesWrap);
+    sourcesDetails.appendChild(sourcesWrap);
+    card.appendChild(sourcesDetails);
 
     const actions = document.createElement('div');
     actions.className = 'hub-card-actions';
@@ -1025,12 +1039,12 @@ export function mountHubProgramsSection(
         : null);
 
     for (const [href, label, variant] of [
-      [program.officialUrl, 'OFFICIAL_WEBSITE', 'btn btn-primary btn-sm'],
-      [program.applicationUrl, 'APPLICATION_PORTAL', 'btn btn-secondary btn-sm'],
-      [program.programDocsUrl, 'OFFICIAL_DOCS', 'btn btn-secondary btn-sm'],
-      [program.timelineUrl, 'OFFICIAL_TIMELINE', 'btn btn-secondary btn-sm'],
-      [program.eligibilityUrl, 'ELIGIBILITY_RULES', 'btn btn-secondary btn-sm'],
-      [dynamicOrgUrl, 'OFFICIAL_ORG_DIRECTORY', 'btn btn-secondary btn-sm'],
+      [program.officialUrl, 'Official Website', 'btn btn-primary btn-sm'],
+      [program.applicationUrl, 'Application Portal', 'btn btn-secondary btn-sm'],
+      [program.programDocsUrl, 'Docs', 'btn btn-secondary btn-sm'],
+      [program.timelineUrl, 'Timeline', 'btn btn-secondary btn-sm'],
+      [program.eligibilityUrl, 'Eligibility', 'btn btn-secondary btn-sm'],
+      [dynamicOrgUrl, 'Organizations', 'btn btn-secondary btn-sm'],
     ]) {
       const a = createSafeExternalLink(href, label, variant);
       if (a) actions.appendChild(a);
@@ -1042,8 +1056,19 @@ export function mountHubProgramsSection(
       exploreAllLink.href = exploreAllUrl;
       exploreAllLink.className = 'btn btn-primary btn-sm';
       exploreAllLink.dataset.hubLink = exploreAllUrl;
-      exploreAllLink.textContent = 'EXPLORE ALL REPOSITORIES';
+      exploreAllLink.textContent = 'Explore All Repositories';
       actions.appendChild(exploreAllLink);
+    }
+    if (program.id === 'gsoc-2026' || program.id === 'gssoc-2026') {
+      const pKey = program.id.startsWith('gsoc') ? 'gsoc' : 'gssoc';
+      const beginnerUrl = `/hub/programs/beginner?program=${pKey}`;
+      const beginnerGuideLink = document.createElement('a');
+      beginnerGuideLink.id = 'btn-program-beginner-guide';
+      beginnerGuideLink.href = beginnerUrl;
+      beginnerGuideLink.className = 'btn btn-secondary btn-sm';
+      beginnerGuideLink.dataset.hubLink = beginnerUrl;
+      beginnerGuideLink.textContent = 'Beginner-First Guide';
+      actions.appendChild(beginnerGuideLink);
     }
 
     if (mode === 'embedded') {
@@ -1061,7 +1086,7 @@ export function mountHubProgramsSection(
       fullModeLink.href = fullModeUrl;
       fullModeLink.className = 'btn btn-secondary btn-sm';
       fullModeLink.dataset.hubLink = fullModeUrl;
-      fullModeLink.textContent = 'FULL_PROGRAMS_MODE →';
+      fullModeLink.textContent = 'Open Full Programs Page';
       actions.appendChild(fullModeLink);
     }
     card.appendChild(actions);
@@ -1089,31 +1114,31 @@ export function mountHubProgramsSection(
 
     const dirTitle = document.createElement('h3');
     dirTitle.className = 'hub-program-col-title';
-    dirTitle.textContent = `PARTICIPATING ORGANIZATIONS (${directory?.cohort || 'UNAVAILABLE'})`;
+    dirTitle.textContent = `Participating Organizations (${directory?.cohort || 'Unavailable'})`;
 
     const dirBadges = document.createElement('div');
     dirBadges.className = 'hub-card-actions';
     if (directory?.totalKnownOrgs) {
       dirBadges.appendChild(
         createHubBadge({
-          label: `VERIFIED ROSTER: ${directory.totalKnownOrgs} OFFICIAL ENTRIES`,
+          label: `${directory.totalKnownOrgs} official entries`,
           tone: 'info',
         })
       );
     }
     const rosterBadgeLabel = dirFreshness.available
       ? dirFreshness.isOutdated
-        ? `ARCHIVE_ROSTER // VERIFIED ${dirFreshness.lastUpdated}`
-        : `ORG_ROSTER // VERIFIED ${dirFreshness.lastUpdated}`
+        ? `Archive list · Verified ${dirFreshness.lastUpdated}`
+        : `Org list · Verified ${dirFreshness.lastUpdated}`
       : dirFreshness.officialListPublishedBySchedule
-        ? 'OFFICIAL_ROSTER_PUBLISHED // CHECK_SOURCE'
+        ? 'Official list published (check source)'
         : program.edition?.announced === false
-          ? '2027_ROSTER_UNANNOUNCED'
+          ? '2027 list not announced yet'
           : program.organizationsPublishedDate
             ? dirFreshness.freshnessState === 'not-yet-published'
-              ? `UPCOMING // ORGS_PUBLISH_${program.organizationsPublishedDate.slice(0, 10)}`
-              : `ORGS_PUBLISH_${program.organizationsPublishedDate.slice(0, 10)}`
-            : 'NO_CENTRAL_ORG_DIRECTORY';
+              ? `Upcoming · List publishes ${program.organizationsPublishedDate.slice(0, 10)}`
+              : `List publishes ${program.organizationsPublishedDate.slice(0, 10)}`
+            : 'No central org directory';
 
     const rosterBadgeTone =
       dirFreshness.available && !dirFreshness.isOutdated
@@ -1139,8 +1164,6 @@ export function mountHubProgramsSection(
     dirHead.append(dirTitle, dirBadges);
     dirWrap.appendChild(dirHead);
 
-    const timestampsEl = document.createElement('p');
-    timestampsEl.className = 'hub-program-status-reason';
     const fetchLabel = dirFreshness.lastSourceFetch ? formatDate(dirFreshness.lastSourceFetch) : 'Unavailable';
     const refreshLabel = dirFreshness.lastSnapshotRefresh
       ? formatDate(dirFreshness.lastSnapshotRefresh)
@@ -1149,13 +1172,20 @@ export function mountHubProgramsSection(
         : 'Unavailable';
     const verifiedLabel = dirFreshness.lastVerified || dirFreshness.lastUpdated || 'Unavailable';
     const modeLabel = dirFreshness.ingestionMode === 'manual' ? 'Manual Snapshot' : dirFreshness.ingestionMode === 'automated' ? 'Automated Official API' : 'No Central Roster';
-    timestampsEl.textContent = `Freshness: ${dirFreshness.freshnessLabel} · Mode: ${modeLabel} · Last Source Fetch: ${fetchLabel} · Last Snapshot Refresh: ${refreshLabel} · Last Verified: ${verifiedLabel}`;
-    dirWrap.appendChild(timestampsEl);
 
+    const freshnessDetails = document.createElement('details');
+    freshnessDetails.className = 'hub-meta-details';
+    const freshnessSummary = document.createElement('summary');
+    freshnessSummary.className = 'hub-meta-details-summary';
+    freshnessSummary.textContent = `Freshness: ${dirFreshness.freshnessLabel} · Verified ${verifiedLabel}`;
+    const timestampsEl = document.createElement('p');
+    timestampsEl.className = 'hub-program-status-reason';
+    timestampsEl.textContent = `Mode: ${modeLabel} · Last Source Fetch: ${fetchLabel} · Last Snapshot Refresh: ${refreshLabel} · Last Verified: ${verifiedLabel}`;
     const noteEl = document.createElement('p');
     noteEl.className = 'hub-program-status-reason';
     noteEl.textContent = dirFreshness.note;
-    dirWrap.appendChild(noteEl);
+    freshnessDetails.append(freshnessSummary, timestampsEl, noteEl);
+    dirWrap.appendChild(freshnessDetails);
 
     if (!dirFreshness.available && (directory?.archiveProgramId || program.archiveOrganizationsUrl || (dirFreshness.officialListPublishedBySchedule && directory?.officialDirectoryUrl))) {
       const dirExtraActions = document.createElement('div');
@@ -1168,12 +1198,12 @@ export function mountHubProgramsSection(
         archiveBtn.dataset.switchProgramId = directory.archiveProgramId;
         archiveBtn.textContent =
           directory.archiveProgramId === 'gssoc-2026'
-            ? 'EXPLORE_2026_GSSOC_ARCHIVE'
+            ? 'Explore 2026 GSSoC Archive'
             : directory.archiveProgramId === 'cncf-lfx-2026'
-              ? 'EXPLORE_2026_CNCF_ARCHIVE'
+              ? 'Explore 2026 CNCF Archive'
               : directory.archiveProgramId === 'foss-hack-2026'
-                ? 'EXPLORE_2026_FOSS_HACK_ARCHIVE'
-                : 'EXPLORE_2026_ORG_ARCHIVE';
+                ? 'Explore 2026 FOSS Hack Archive'
+                : 'Explore 2026 Org Archive';
         archiveBtn.addEventListener(
           'click',
           () => {
@@ -1192,11 +1222,11 @@ export function mountHubProgramsSection(
       }
 
       if (dirFreshness.officialListPublishedBySchedule && directory?.officialDirectoryUrl) {
-        const liveOrgLink = createSafeExternalLink(directory.officialDirectoryUrl, 'OPEN_OFFICIAL_2027_ORGS');
+        const liveOrgLink = createSafeExternalLink(directory.officialDirectoryUrl, 'Official 2027 Orgs ↗');
         if (liveOrgLink) dirExtraActions.appendChild(liveOrgLink);
       }
       if (program.archiveOrganizationsUrl) {
-        const archiveExtLink = createSafeExternalLink(program.archiveOrganizationsUrl, 'OFFICIAL_PAST_ARCHIVE');
+        const archiveExtLink = createSafeExternalLink(program.archiveOrganizationsUrl, 'Past Archive ↗');
         if (archiveExtLink) dirExtraActions.appendChild(archiveExtLink);
       }
 
@@ -1292,9 +1322,9 @@ export function mountHubProgramsSection(
         desc.textContent = `${activeOrg.name} (${activeOrg.cohort} cohort): ${activeOrg.summary}${activeOrg.externalHostNote ? ` Note: ${activeOrg.externalHostNote}` : ''}`;
         const linksWrap = document.createElement('div');
         linksWrap.className = 'hub-card-actions';
-        const siteLink = createSafeExternalLink(activeOrg.officialUrl, 'ORG_SITE');
-        const srcLink = createSafeExternalLink(activeOrg.sourceUrl, 'COHORT_SOURCE');
-        const ideasLink = activeOrg.ideasUrl ? createSafeExternalLink(activeOrg.ideasUrl, 'IDEAS_LIST') : null;
+        const siteLink = createSafeExternalLink(activeOrg.officialUrl, 'Org Site ↗');
+        const srcLink = createSafeExternalLink(activeOrg.sourceUrl, 'Cohort Source ↗');
+        const ideasLink = activeOrg.ideasUrl ? createSafeExternalLink(activeOrg.ideasUrl, 'Ideas List ↗') : null;
         if (siteLink) linksWrap.appendChild(siteLink);
         if (srcLink) linksWrap.appendChild(srcLink);
         if (ideasLink) linksWrap.appendChild(ideasLink);
@@ -1372,7 +1402,7 @@ export function mountHubProgramsSection(
     for (const statusKey of VERIFICATION_STATUS_ORDER) {
       const opt = document.createElement('option');
       opt.value = statusKey;
-      opt.textContent = statusKey;
+      opt.textContent = VERIFICATION_STATUS_META[statusKey]?.displayLabel || statusKey;
       verSelect.appendChild(opt);
     }
     verSelect.value = selectedVerification;
@@ -1416,8 +1446,8 @@ export function mountHubProgramsSection(
     liveSearchBtn.id = 'btn-programs-live-search';
     liveSearchBtn.className = 'btn btn-primary btn-sm';
     liveSearchBtn.textContent = program.hubTopicFallback
-      ? 'SEARCH_HACKTOBERFEST_TOPIC_REPOS'
-      : 'SEARCH_LIVE_HUB_REPOS';
+      ? `Search "${program.hubTopicFallback}" Topic Repos`
+      : 'Search Live GitHub Repos';
     liveSearchBtn.addEventListener(
       'click',
       () => {
@@ -1435,13 +1465,13 @@ export function mountHubProgramsSection(
     browseIssuesLink.href = issuesHubUrl;
     browseIssuesLink.className = 'btn btn-secondary btn-sm';
     browseIssuesLink.dataset.hubLink = issuesHubUrl;
-    browseIssuesLink.textContent = 'FIND_STARTER_ISSUES →';
+    browseIssuesLink.textContent = 'Find Starter Issues';
 
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.id = 'btn-programs-reset';
     resetBtn.className = 'btn btn-secondary btn-sm';
-    resetBtn.textContent = 'RESET_FILTERS';
+    resetBtn.textContent = 'Reset Filters';
     resetBtn.addEventListener(
       'click',
       () => {
@@ -1477,7 +1507,7 @@ export function mountHubProgramsSection(
     curatedHead.className = 'hub-section-head';
     const curatedTitle = document.createElement('h3');
     curatedTitle.className = 'hub-program-col-title';
-    curatedTitle.textContent = `PROGRAM REPOSITORY DIRECTORY (${filtered.matchingRepos.length})`;
+    curatedTitle.textContent = `Program Repository Directory (${filtered.matchingRepos.length})`;
 
     const statusStrip = document.createElement('div');
     statusStrip.className = 'hub-card-actions';
@@ -1486,7 +1516,7 @@ export function mountHubProgramsSection(
       if (count > 0 || dirFreshness.available) {
         statusStrip.appendChild(
           createHubBadge({
-            label: `${stKey}: ${count}`,
+            label: `${VERIFICATION_STATUS_META[stKey].displayLabel || stKey}: ${count}`,
             tone: VERIFICATION_STATUS_META[stKey].tone,
           })
         );
@@ -1503,7 +1533,7 @@ export function mountHubProgramsSection(
         !snapshotLoadError
       ) {
         renderHubLoadingState(curatedReposHost, {
-          message: 'LOADING OFFICIAL PROGRAM SNAPSHOT DIRECTORY...',
+          message: 'Loading saved program repository list...',
           variant: 'cards',
           count: 3,
           signal: combinedSignal,
@@ -1513,16 +1543,19 @@ export function mountHubProgramsSection(
 
       if (snapshotLoadError && !areProgramSnapshotsLoaded()) {
         renderHubEmptyState(curatedReposHost, {
-          badge: '[SNAPSHOT_LOAD_FAILED]',
-          title: 'Could not load official program snapshot data',
-          message: 'Retry to fetch the lazy program directory chunk without making GitHub API calls.',
-          action: {
-            label: 'RETRY_SNAPSHOT_LOAD',
+          kind: 'empty',
+          badgeLabel: 'Could not load list',
+          title: 'Could not load saved program repository data',
+          description: 'Retry to load the program directory without using GitHub API quota.',
+          primaryAction: {
+            label: 'Retry Loading',
+            variant: 'primary',
             onClick: () => {
               snapshotLoadError = false;
               renderDirectoryAndRepos();
             },
           },
+          signal: combinedSignal,
         });
         return;
       }
@@ -1534,38 +1567,38 @@ export function mountHubProgramsSection(
         /\b(gitlab|invent\.kde\.org|salsa\.debian\.org)\b/i.test(directory?.completenessNote || '');
 
       const emptyBadge = dirFreshness.available
-        ? '[NO_MATCHING_DIRECTORY_REPOS]'
+        ? 'No matching repos'
         : program.edition?.announced === false
-          ? '[2027_DATES_UNANNOUNCED]'
+          ? '2027 dates not announced'
           : program.organizationsPublishedDate
-            ? '[2027_ORG_LIST_PENDING]'
+            ? '2027 org list pending'
             : isExternalPlatformHost
-              ? '[EXTERNAL_HOST // NON_GITHUB]'
-              : '[NO_CENTRAL_DIRECTORY]';
+              ? 'Hosted outside GitHub'
+              : 'No central directory';
 
       const emptyTitle = dirFreshness.available
-        ? 'NO BUNDLED DIRECTORY REPOSITORIES MATCH YOUR FILTERS'
+        ? 'No saved repositories match your filters'
         : program.edition?.announced === false
-          ? '2027 PARTICIPATING PROJECTS NOT YET ANNOUNCED'
+          ? '2027 participating projects are not announced yet'
           : program.organizationsPublishedDate
-            ? '2027 MENTORING ORGANIZATIONS NOT YET PUBLISHED'
+            ? '2027 mentoring organizations are not published yet'
             : isExternalPlatformHost
-              ? 'HOSTED OUTSIDE GITHUB — NO GITHUB ROSTER'
+              ? 'Hosted outside GitHub (no GitHub roster)'
               : program.hubTopicFallback
-                ? 'NO CENTRAL ORGANIZATION REPOSITORY ROSTER'
-                : 'NO VERIFIED REPOSITORY LISTING AVAILABLE';
+                ? 'No central organization repository roster'
+                : 'No verified repository listing available';
 
       const emptyDescription = dirFreshness.available
         ? program.id === 'outreachy'
           ? 'Try clearing the language, organization, verification tier, or search filter, or inspect external hosts (e.g. Debian on salsa.debian.org).'
           : 'Try clearing the language, organization, verification tier, or search filter, or open the full repository explorer.'
         : program.edition?.announced === false
-          ? `${program.unannouncedNotice || '2027 dates and application details have not yet been officially announced.'} Verified repository listings are not yet available. Optional live GitHub search below returns unverified COMMUNITY_DISCOVERY results only.`
+          ? `${program.unannouncedNotice || '2027 dates and application details have not yet been officially announced.'} Verified repository listings are not yet available. Optional live GitHub search below returns unverified community matches only.`
           : program.organizationsPublishedDate
-            ? `Accepted mentoring organizations for ${program.shortName || program.name} are scheduled to be published on ${program.organizationsPublishedDate.slice(0, 10)}. Use EXPLORE_2026_ORG_ARCHIVE to inspect historical 2026 repositories separately.`
+            ? `Accepted mentoring organizations for ${program.shortName || program.name} are scheduled to be published on ${program.organizationsPublishedDate.slice(0, 10)}. Use Explore 2026 Org Archive to inspect historical 2026 repositories separately.`
             : program.hubTopicFallback
-              ? `${directory?.completenessNote || 'This program has no closed central GitHub org roster.'} Click SEARCH_${program.hubTopicFallback.toUpperCase()}_TOPIC_REPOS above to browse unverified COMMUNITY_DISCOVERY repositories.`
-              : `${directory?.completenessNote || 'Verified GitHub repository listings are not currently available for this program.'} Optional live GitHub search below returns unverified COMMUNITY_DISCOVERY results only and never confirms official participation.`;
+              ? `${directory?.completenessNote || 'This program has no closed central GitHub org roster.'} Click Search "${program.hubTopicFallback}" Topic Repos above to browse unverified community matches.`
+              : `${directory?.completenessNote || 'Verified GitHub repository listings are not currently available for this program.'} Optional live GitHub search below returns unverified community matches only and never confirms official participation.`;
 
       const hasLocalFilter = Boolean(
         selectedOrgId || selectedLanguage || selectedVerification !== 'all' || beginnerOnly || localQuery
@@ -1573,7 +1606,7 @@ export function mountHubProgramsSection(
 
       const emptyPrimaryAction = hasLocalFilter
         ? {
-            label: 'RESET_FILTERS',
+            label: 'Reset Filters',
             variant: 'primary',
             onClick: () => {
               resetLocalRepoFilters();
@@ -1583,13 +1616,13 @@ export function mountHubProgramsSection(
           }
         : isExternalPlatformHost && directory?.officialDirectoryUrl
           ? {
-              label: 'VIEW_OFFICIAL_IDEAS →',
+              label: 'View Official Ideas ↗',
               href: directory.officialDirectoryUrl,
               variant: 'primary',
             }
           : dirFreshness.available
             ? {
-                label: 'EXPLORE_ALL_REPOSITORIES →',
+                label: 'Explore All Repositories',
                 href: buildExploreAllRepositoriesUrl(program),
                 variant: 'primary',
               }
@@ -1598,7 +1631,7 @@ export function mountHubProgramsSection(
       const emptySecondaryAction =
         hasLocalFilter && dirFreshness.available
           ? {
-              label: 'EXPLORE_ALL_REPOSITORIES →',
+              label: 'Explore All Repositories',
               href: buildExploreAllRepositoriesUrl(program),
               variant: 'secondary',
             }
@@ -1637,7 +1670,7 @@ export function mountHubProgramsSection(
       moreBtn.type = 'button';
       moreBtn.id = 'btn-programs-show-more';
       moreBtn.className = 'btn btn-secondary btn-sm';
-      moreBtn.textContent = `SHOW_MORE_REPOS (${visibleRepos.length} / ${filtered.matchingRepos.length}, +${Math.min(INITIAL_REPO_PAGE_SIZE, remaining)})`;
+      moreBtn.textContent = `Show more (${visibleRepos.length} of ${filtered.matchingRepos.length})`;
       moreBtn.addEventListener(
         'click',
         () => {
@@ -1696,12 +1729,12 @@ export function mountHubProgramsSection(
         selectorBar.replaceChildren();
         renderHubEmptyState(overviewHost, {
           kind: 'empty',
-          badgeLabel: '[0_MATCHING_PROGRAMS]',
-          title: 'NO PROGRAMS MATCH SELECTED YEAR AND STATUS',
+          badgeLabel: '0 matching programs',
+          title: 'No programs match the selected year and status',
           description:
             'No open-source programs matched the current season year and status filter combination.',
           primaryAction: {
-            label: 'RESET_PROGRAM_FILTERS',
+            label: 'Reset Filters',
             variant: 'primary',
             onClick: () => {
               selectedYear = 'all';
@@ -1729,12 +1762,12 @@ export function mountHubProgramsSection(
     if (!program) {
       renderHubEmptyState(overviewHost, {
         kind: 'empty',
-        badgeLabel: '[0_MATCHING_PROGRAMS]',
-        title: 'NO PROGRAMS MATCH SELECTED YEAR AND STATUS',
+        badgeLabel: '0 matching programs',
+        title: 'No programs match the selected year and status',
         description:
           'No open-source programs matched the current season year and status filter combination.',
         primaryAction: {
-          label: 'RESET_PROGRAM_FILTERS',
+          label: 'Reset Filters',
           variant: 'primary',
           onClick: () => {
             selectedYear = 'all';

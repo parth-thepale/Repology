@@ -237,7 +237,7 @@ describe('Phase E — UX, Accessibility & Sharing Polish', () => {
 
     const statusEl = document.getElementById('header-system-status');
     const statusTextEl = document.getElementById('header-system-status-text');
-    expect(statusTextEl.textContent).toBe('API Ready');
+    expect(statusTextEl.textContent).toBe('Ready');
     expect(document.title).toContain('(Demo)');
 
     // Keyboard Escape while viewing loaded demo analysis must NOT destroy analysis state
@@ -270,7 +270,7 @@ describe('Phase E — UX, Accessibility & Sharing Polish', () => {
     apiMod.sessionRateLimit.limitType = 'primary';
     apiMod.sessionRateLimit.remaining = 0;
     window.dispatchEvent(new Event('online'));
-    expect(statusTextEl.textContent).toBe('Quota Exhausted');
+    expect(statusTextEl.textContent).toBe('Limit Reached');
     expect(statusEl.dataset.status).toBe('critical');
   });
 
@@ -281,6 +281,6 @@ describe('Phase E — UX, Accessibility & Sharing Polish', () => {
     expect(indexHtml).toContain('630');
     expect(indexHtml).not.toContain('dynamic per-repo');
     expect(indexHtml).not.toContain('dynamic preview image');
-    expect(document.title).toBe('Repology — Understand Public GitHub Repositories');
+    expect(document.title).toBe('Repology - Understand Public GitHub Repositories');
   });
 });

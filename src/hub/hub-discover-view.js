@@ -28,19 +28,19 @@ const PREVIEW_MAX_ITEMS = 6;
 
 function describePresetFilters(preset) {
   const f = preset.filters || {};
-  const tags = [preset.target === 'repos' ? 'TARGET: REPOSITORIES' : 'TARGET: ISSUES'];
-  if (f.language) tags.push(`LANG: ${f.language}`);
-  if (f.topic) tags.push(`TOPIC: ${f.topic}`);
-  if (f.category) tags.push(`CATEGORY: ${ISSUE_CATEGORY_LABELS[f.category] || f.category}`);
-  if (f.minStars) tags.push(`STARS >= ${f.minStars}`);
-  if (f.beginnerFriendly) tags.push('GOOD_FIRST_ISSUES > 0');
-  if (f.unassigned) tags.push('UNASSIGNED');
+  const tags = [preset.target === 'repos' ? 'Repositories' : 'Issues'];
+  if (f.language) tags.push(f.language);
+  if (f.topic) tags.push(`#${f.topic}`);
+  if (f.category) tags.push(ISSUE_CATEGORY_LABELS[f.category] || f.category);
+  if (f.minStars) tags.push(`${f.minStars}+ stars`);
+  if (f.beginnerFriendly) tags.push('Good first issues');
+  if (f.unassigned) tags.push('Unassigned');
   if (f.activity) {
     const labelMap = preset.target === 'repos' ? REPO_ACTIVITY_LABELS : ISSUE_ACTIVITY_LABELS;
     tags.push(labelMap[f.activity] || f.activity);
   }
   if (f.sort && preset.target === 'repos') {
-    tags.push(`SORT: ${REPO_SORT_LABELS[f.sort] || f.sort}`);
+    tags.push(`Sort: ${REPO_SORT_LABELS[f.sort] || f.sort}`);
   }
   return tags;
 }
@@ -57,7 +57,7 @@ function buildCoreReturnLink() {
   link.href = '/';
   link.className = 'btn btn-secondary btn-sm';
   link.dataset.coreHomeLink = 'true';
-  link.textContent = '← RETURN_TO_ANALYZER';
+  link.textContent = '← Analyzer';
   return link;
 }
 
@@ -114,11 +114,11 @@ export function mountHubDiscoverView(
   gatewayHead.className = 'hub-section-head';
   const gatewayTitle = document.createElement('h2');
   gatewayTitle.className = 'hub-section-title';
-  gatewayTitle.textContent = '01 // OPEN SOURCE HUB DIRECTORIES';
+  gatewayTitle.textContent = 'Where do you want to start?';
   const gatewayNote = document.createElement('p');
   gatewayNote.className = 'hub-section-note';
   gatewayNote.textContent =
-    'Unauthenticated public GitHub Search. Requests run only when you preview a preset or submit a search.';
+    'Pick a section below. Live searches only run when you click Search or Preview.';
   gatewayHead.append(gatewayTitle, gatewayNote);
 
   const gatewayList = createHubList({
@@ -127,14 +127,14 @@ export function mountHubDiscoverView(
     items: [
       createHubCard(
         {
-          eyebrow: 'DIRECTORY // REPOSITORIES',
-          badges: [{ label: 'PUBLIC_REPOS', tone: 'nominal' }],
-          title: '02 // REPOSITORIES SEARCH',
+          eyebrow: 'Live GitHub search',
+          badges: [{ label: 'Repositories', tone: 'nominal' }],
+          title: 'Browse Repositories',
           description:
-            'Filter active public GitHub repositories by keyword, language, topic, minimum stars, activity window, and beginner-friendly issue signals.',
+            'Find active public projects by programming language, topic, stars, recent updates, and beginner-friendly issue tags.',
           actions: [
             {
-              label: 'OPEN_REPOSITORIES →',
+              label: 'Browse Repositories',
               href: '/hub/repos',
               external: false,
               variant: 'primary',
@@ -146,20 +146,39 @@ export function mountHubDiscoverView(
       ),
       createHubCard(
         {
-          eyebrow: 'DIRECTORY // ISSUES',
-          badges: [{ label: 'REST_ISSUE_SEARCH', tone: 'info' }],
-          title: '03 // CONTRIBUTION ISSUES',
+          eyebrow: 'Open tasks',
+          badges: [{ label: 'Issues', tone: 'info' }],
+          title: 'Explore Starter Issues',
           description:
-            'Browse open public GitHub issues by label category (good-first-issue, help-wanted, docs, bug), language, owner/repo, and assignee status.',
+            'Browse open GitHub issues labeled good first issue, help wanted, docs, or bug, with an option to hide already-assigned tasks.',
           actions: [
             {
-              label: 'OPEN_ISSUES →',
+              label: 'Browse Issues',
               href: '/hub/issues',
               external: false,
               variant: 'primary',
             },
           ],
           accentTone: 'info',
+        },
+        { signal: viewAbort.signal }
+      ),
+      createHubCard(
+        {
+          eyebrow: 'Saved lists',
+          badges: [{ label: 'Programs', tone: 'warning' }],
+          title: 'Programs & Competitions',
+          description:
+            'Explore mentorship programs and competitions with timelines, eligibility, and curated organization repositories.',
+          actions: [
+            {
+              label: 'Browse Programs',
+              href: '/hub/programs',
+              external: false,
+              variant: 'primary',
+            },
+          ],
+          accentTone: 'warning',
         },
         { signal: viewAbort.signal }
       ),
@@ -177,11 +196,11 @@ export function mountHubDiscoverView(
   presetsHead.className = 'hub-section-head';
   const presetsTitle = document.createElement('h2');
   presetsTitle.className = 'hub-section-title';
-  presetsTitle.textContent = '02 // CURATED STATIC PRESETS (ZERO AUTO-FETCH)';
+  presetsTitle.textContent = 'Quick searches';
   const presetsNote = document.createElement('p');
   presetsNote.className = 'hub-section-note';
   presetsNote.textContent =
-    'Preview up to 6 results inline or open the full searchable view with matching URL parameters.';
+    'Preview up to 6 results here, or open the full search with these filters pre-filled. Nothing loads until you click.';
   presetsHead.append(presetsTitle, presetsNote);
 
   // 3. Preview Host Section
@@ -193,7 +212,7 @@ export function mountHubDiscoverView(
   previewHead.className = 'hub-section-head';
   const previewHeading = document.createElement('h2');
   previewHeading.className = 'hub-section-title';
-  previewHeading.textContent = '03 // PRESET PREVIEW';
+  previewHeading.textContent = 'Preset preview';
 
   const previewHeaderActions = document.createElement('div');
   previewHeaderActions.className = 'hub-card-actions';
@@ -207,15 +226,15 @@ export function mountHubDiscoverView(
   const renderIdlePreview = () => {
     activePreset = null;
     hasPreviewResults = false;
-    previewHeading.textContent = '03 // PRESET PREVIEW';
+    previewHeading.textContent = 'Preset preview';
     previewHeaderActions.replaceChildren();
     previewBannerHost.replaceChildren();
     renderHubEmptyState(previewContentHost, {
       kind: 'idle',
-      badgeLabel: '[READY // ZERO_AUTO_FETCH]',
-      title: 'SELECT A PRESET ABOVE TO PREVIEW',
+      badgeLabel: 'Ready to preview',
+      title: 'Pick a quick search above to preview results',
       description:
-        'No GitHub Search requests have been made. Click PREVIEW_PRESET on any card to load a 6-item preview, or open Repositories / Issues directly.',
+        'No search has run yet. Click Preview on any card above to load up to 6 items, or open Repositories or Issues directly.',
       signal: viewAbort.signal,
     });
   };
@@ -229,12 +248,12 @@ export function mountHubDiscoverView(
     fullLink.href = fullUrl;
     fullLink.className = 'btn btn-primary btn-sm';
     fullLink.dataset.hubLink = fullUrl;
-    fullLink.textContent = 'VIEW_ALL_RESULTS →';
+    fullLink.textContent = 'View all results';
 
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'btn btn-secondary btn-sm';
-    clearBtn.textContent = 'CLEAR_PREVIEW';
+    clearBtn.textContent = 'Clear preview';
     clearBtn.addEventListener(
       'click',
       () => {
@@ -256,13 +275,13 @@ export function mountHubDiscoverView(
     activePreset = preset;
 
     const fullUrl = buildPresetFullUrl(preset);
-    previewHeading.textContent = `03 // PRESET PREVIEW // ${preset.label.toUpperCase()}`;
+    previewHeading.textContent = `Preview: ${preset.label}`;
     syncPreviewActions(preset);
 
     if (!preserveExistingOnRefreshError || !hasPreviewResults) {
       previewBannerHost.replaceChildren();
       renderHubLoadingState(previewContentHost, {
-        message: `LOADING PRESET: ${preset.label.toUpperCase()}...`,
+        message: `Loading ${preset.label}...`,
         variant: preset.target === 'issues' ? 'list' : 'cards',
         count: 3,
         onCancel: () => {
@@ -325,16 +344,16 @@ export function mountHubDiscoverView(
       mapCardProps,
       listLayout: isIssues ? 'stack' : 'grid',
       listAriaLabel: `${preset.label} preview results`,
-      resultsHeadingText: `PREVIEW: ${preset.label.toUpperCase()} (SHOWING UP TO ${PREVIEW_MAX_ITEMS})`,
+      resultsHeadingText: `${preset.label} (up to ${PREVIEW_MAX_ITEMS} results)`,
       maxItems: PREVIEW_MAX_ITEMS,
       preserveExistingOnRefreshError,
       hasRenderedResults: hasPreviewResults,
       wasRefreshed: bypassCache,
       emptyOptions: {
-        title: `NO PREVIEW MATCHES FOR ${preset.label.toUpperCase()}`,
-        description: 'No public GitHub entries matched this preset right now. Open the full directory to adjust filters.',
+        title: `No preview matches for ${preset.label}`,
+        description: 'No public GitHub items matched this quick search right now. Open the full view to adjust filters.',
         primaryAction: {
-          label: 'OPEN_FULL_VIEW',
+          label: 'Open full search',
           href: fullUrl,
           variant: 'primary',
         },
@@ -352,10 +371,10 @@ export function mountHubDiscoverView(
     const fullUrl = buildPresetFullUrl(preset);
     return createHubCard(
       {
-        eyebrow: preset.target === 'repos' ? 'PRESET // REPOSITORIES' : 'PRESET // ISSUES',
+        eyebrow: 'Quick search',
         badges: [
           {
-            label: preset.target === 'repos' ? 'REPOS' : 'ISSUES',
+            label: preset.target === 'repos' ? 'Repositories' : 'Issues',
             tone: preset.target === 'repos' ? 'nominal' : 'info',
           },
         ],
@@ -364,13 +383,13 @@ export function mountHubDiscoverView(
         tagsLabel: `Preset filters for ${preset.label}`,
         actions: [
           {
-            label: 'PREVIEW_PRESET',
+            label: 'Preview',
             ariaLabel: `Preview ${preset.label}`,
             variant: 'primary',
             onClick: () => runPresetPreview(preset),
           },
           {
-            label: 'OPEN_FULL_VIEW →',
+            label: 'Open full search',
             ariaLabel: `Open ${preset.label} in full view`,
             href: fullUrl,
             external: false,
@@ -403,7 +422,7 @@ export function mountHubDiscoverView(
   shell.registerCleanup(stopPrograms);
 
   renderIdlePreview();
-  rootWrap.append(programsHost, gatewaySection, presetsSection, previewSection);
+  rootWrap.append(gatewaySection, presetsSection, previewSection, programsHost);
   shell.slots.content.replaceChildren(rootWrap);
 
   return {

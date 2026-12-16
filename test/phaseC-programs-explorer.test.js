@@ -175,10 +175,10 @@ describe('Phase C — Open Source Programs Explorer', () => {
     // Zero network requests triggered on /hub boot
     expect(fetchMock).not.toHaveBeenCalled();
 
-    // Programs Explorer appears above the existing Open Source Hub directories
+    // Hub discovery directories appear first, with Programs Explorer integrated below presets & preview
     const hubSections = Array.from(container.querySelectorAll('.hub-shell section.hub-section-block'));
-    expect(hubSections[0].getAttribute('aria-label')).toBe('Open Source Programs Explorer');
-    expect(hubSections[1].getAttribute('aria-label')).toBe('Hub directories');
+    expect(hubSections.some((s) => s.getAttribute('aria-label') === 'Open Source Programs Explorer')).toBe(true);
+    expect(hubSections[0].getAttribute('aria-label')).toBe('Hub directories');
 
     // Minimal competition cards appear on /hub above the existing Hub directories
     expect(container.querySelector('[data-program-card="gsoc-2027"]')).not.toBeNull();
@@ -228,13 +228,13 @@ describe('Phase C — Open Source Programs Explorer', () => {
     const langSelect = container.querySelector('#programs-filter-language');
     langSelect.value = 'Python';
     langSelect.dispatchEvent(new Event('change'));
-    expect(container.textContent).toContain('NO BUNDLED DIRECTORY REPOSITORIES MATCH YOUR FILTERS');
+    expect(container.textContent).toContain('No saved repositories match your filters');
 
     // Return to competition cards and open Hacktoberfest (zero API calls, no centralized org roster)
     container.querySelector('#btn-programs-back').click();
     container.querySelector('[data-program-id="hacktoberfest"]').click();
-    expect(container.textContent).toContain('NO CENTRAL ORGANIZATION REPOSITORY ROSTER');
-    expect(container.querySelector('#btn-programs-live-search').textContent).toContain('SEARCH_HACKTOBERFEST_TOPIC_REPOS');
+    expect(container.textContent).toContain('No central organization repository roster');
+    expect(container.querySelector('#btn-programs-live-search').textContent).toContain('Search "hacktoberfest" Topic Repos');
 
     // Return and open Outreachy -> shows Dec 2026 cohort + Debian salsa note + Bioconductor repo
     container.querySelector('#btn-programs-back').click();
@@ -246,7 +246,7 @@ describe('Phase C — Open Source Programs Explorer', () => {
     // Inspect button triggers Core inspection callback cleanly
     container.querySelector('#btn-programs-reset').click();
     const inspectBtn = Array.from(container.querySelectorAll('#programs-curated-repos button')).find((b) =>
-      b.textContent.includes('INSPECT_IN_ANALYZER')
+      b.textContent.includes('Analyze Repo')
     );
     expect(inspectBtn).not.toBeNull();
     inspectBtn.click();
@@ -311,7 +311,7 @@ describe('Phase C — Open Source Programs Explorer', () => {
 
     // Starts in zero-fetch idle state
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('[LIVE_HUB_SEARCH // ZERO_AUTO_FETCH]');
+    expect(host.textContent).toContain('Optional live search');
 
     // Click live search -> triggers 503 cooldown error state
     host.querySelector('#btn-programs-live-search').click();
@@ -323,15 +323,15 @@ describe('Phase C — Open Source Programs Explorer', () => {
     // Advance past 15s cooldown and retry via RETRY_SEARCH -> renders honest topic-match card
     nowMs += 16_000;
     const retryBtn = Array.from(host.querySelectorAll('#programs-live-repos button')).find((b) =>
-      b.textContent.includes('RETRY_SEARCH')
+      b.textContent.includes('Retry Search')
     );
     expect(retryBtn).not.toBeNull();
     retryBtn.click();
     await vi.waitFor(() => {
       expect(host.textContent).toContain('community/starter-app');
     });
-    expect(host.textContent).toContain('COMMUNITY_DISCOVERY');
-    expect(host.textContent).toContain('TOPIC_MATCH // SELF_TAGGED');
+    expect(host.textContent).toContain('Community match (unverified)');
+    expect(host.textContent).toContain('Topic-tagged repositories (unverified)');
 
     unmount();
   });
@@ -349,7 +349,7 @@ describe('Phase C — Open Source Programs Explorer', () => {
     const shell = document.querySelector('[data-hub-shell="true"]');
     expect(shell).not.toBeNull();
     expect(shell.getAttribute('data-hub-subroute')).toBe('programs');
-    expect(document.title).toBe('HUB // PROGRAMS // REPOLOGY');
+    expect(document.title).toBe('Programs - Open Source Hub | Repology');
     expect(document.querySelector('link[rel="canonical"]').getAttribute('href')).toBe(
       'https://repology.vercel.app/hub/programs'
     );

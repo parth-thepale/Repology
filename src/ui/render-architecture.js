@@ -31,15 +31,15 @@ export function renderArchitecture(
   header.className = 'panel-header-bar';
   header.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 02_SOURCE_ARCHITECTURE</span>
+      <span class="panel-id-label">Architecture</span>
       <span class="badge-tag ${arch.available ? 'badge-tag-nominal' : 'badge-tag-warning'}">
-        ${arch.available ? '[TREE_GROUNDED]' : '[LIMITED_DATA]'}
+        ${arch.available ? 'Based on file tree' : 'Limited data'}
       </span>
-      ${arch.treeTruncated ? '<span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]</span>' : ''}
-      ${!arch.treeTruncated && treeError ? '<span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE // ROOT_ONLY_FALLBACK]</span>' : ''}
+      ${arch.treeTruncated ? '<span class="badge-tag badge-tag-warning">Partial tree</span>' : ''}
+      ${!arch.treeTruncated && treeError ? '<span class="badge-tag badge-tag-warning">Top-level only</span>' : ''}
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag">[BRANCH: ${escapeHtml(defaultBranch)}]</span>
+      <span class="badge-tag">Branch: ${escapeHtml(defaultBranch)}</span>
     </div>
   `;
   panel.appendChild(header);
@@ -48,7 +48,7 @@ export function renderArchitecture(
     const empty = document.createElement('div');
     empty.className = 'radar-telemetry-error';
     empty.innerHTML = `
-      <div class="error-headline">[ARCHITECTURE_DATA_UNAVAILABLE]</div>
+      <div class="error-headline">Architecture data unavailable</div>
       <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 1rem;">
         ${escapeHtml(arch.limitation || 'Source file tree could not be retrieved from GitHub.')}
       </p>
@@ -59,7 +59,7 @@ export function renderArchitecture(
             : ''
         }
         <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-          INSPECT_ON_GITHUB ↗
+          Open on GitHub <span aria-hidden="true">↗</span>
         </a>
       </div>
     `;
@@ -82,17 +82,17 @@ export function renderArchitecture(
   summaryCard.innerHTML = `
     <div class="explainer-headline-row">
       <div class="explainer-title-group">
-        <span class="explainer-section-label">ARCHITECTURE_SUMMARY // FILE_TREE_INSPECTION</span>
-        <span class="badge-tag badge-tag-nominal">[PARSED_PATHS]</span>
-        <span class="badge-tag badge-tag-info">[INFERRED_ROLES]</span>
+        <span class="explainer-section-label">How the project is organized</span>
+        <span class="badge-tag badge-tag-nominal">Paths from GitHub</span>
+        <span class="badge-tag badge-tag-info">Roles estimated</span>
       </div>
     </div>
     <p class="explainer-pitch">${escapeHtml(arch.summary || 'Repository structure observed from available file paths.')}</p>
     ${
       treeError && !arch.treeTruncated
         ? `<div class="safety-strip" style="margin-top: 0.75rem; border: 1px solid var(--color-warning-border); color: var(--color-warning);">
-            <span class="badge-tag badge-tag-warning">[INCOMPLETE_TREE]</span>
-            <span>Recursive git tree failed (${escapeHtml(treeError.message || 'GitHub tree API unavailable')}). Showing root-level fallback only.</span>
+            <span class="badge-tag badge-tag-warning">Partial tree</span>
+            <span>Could not load nested folders (${escapeHtml(treeError.message || 'GitHub tree API unavailable')}). Showing top-level files only.</span>
             ${typeof onRetryRefresh === 'function' ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-retry-arch-partial" style="margin-left:auto;">Retry Refresh</button>' : ''}
           </div>`
         : ''
@@ -100,7 +100,7 @@ export function renderArchitecture(
     ${
       arch.limitation
         ? `<div class="safety-strip" style="margin-top: 0.75rem; border: 1px solid var(--border-subtle);">
-            <span class="badge-tag badge-tag-warning">[SCOPE_NOTE]</span>
+            <span class="badge-tag badge-tag-warning">Scope note</span>
             <span>${escapeHtml(arch.limitation)}</span>
           </div>`
         : ''
@@ -122,8 +122,8 @@ export function renderArchitecture(
     epBlock.className = 'deps-strip-block';
     epBlock.innerHTML = `
       <div class="anatomy-block-title">
-        <span>ENTRY_POINTS // SOURCE_LINKS</span>
-        <span class="badge-tag">[${arch.entryPoints.length}_DETECTED]</span>
+        <span>Entry points (where code starts)</span>
+        <span class="badge-tag">${arch.entryPoints.length} found</span>
       </div>
       <div class="arch-entry-links-list" style="display:flex;flex-direction:column;gap:0.4rem;">
         ${arch.entryPoints
@@ -139,7 +139,7 @@ export function renderArchitecture(
                   }
                   <span style="font-size:12px;color:var(--text-secondary);">${escapeHtml(ep.reason || 'Detected entry candidate')}</span>
                 </div>
-                <span class="badge-tag ${ep.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${ep.provenance === 'parsed' ? 'PARSED' : 'INFERRED'}]</span>
+                <span class="badge-tag ${ep.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">${ep.provenance === 'parsed' ? 'From files' : 'Estimated'}</span>
               </div>
             `;
           })
@@ -157,30 +157,30 @@ export function renderArchitecture(
     insCard.className = 'deps-strip-block';
     insCard.innerHTML = `
       <div class="anatomy-block-title">
-        <span>ENTRY_SOURCE_SIGNALS // <a href="${escapeHtml(insUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(ins.path)}</code> ↗</a></span>
+        <span>Imports &amp; exports in <a href="${escapeHtml(insUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(ins.path)}</code> ↗</a></span>
         <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-          <span class="badge-tag badge-tag-nominal">[PARSED_FROM_SOURCE]</span>
-          <span class="badge-tag">[${escapeHtml(ins.lineCount)}_LINES_INSPECTED]</span>
+          <span class="badge-tag badge-tag-nominal">From source</span>
+          <span class="badge-tag">${escapeHtml(ins.lineCount)} lines checked</span>
         </span>
       </div>
       <div class="arch-entry-signals-grid">
         <div>
-          <span class="deps-label">OBSERVED_IMPORTS (${ins.imports.length}):</span>
+          <span class="deps-label">Imports (${ins.imports.length}):</span>
           <div class="deps-tags-list" style="margin-top: 0.35rem;">
             ${
               ins.imports.length > 0
                 ? ins.imports.map((imp) => `<span class="dep-tag dep-tag-runtime">${escapeHtml(imp)}</span>`).join('')
-                : '<span class="text-muted" style="font-size: 11px;">No static import statements matched.</span>'
+                : '<span class="text-muted" style="font-size: 12px;">No static import statements matched.</span>'
             }
           </div>
         </div>
         <div>
-          <span class="deps-label">TOP_LEVEL_SYMBOLS (${ins.exports.length}):</span>
+          <span class="deps-label">Exports (${ins.exports.length}):</span>
           <div class="deps-tags-list" style="margin-top: 0.35rem;">
             ${
               ins.exports.length > 0
                 ? ins.exports.map((sym) => `<span class="dep-tag">${escapeHtml(sym)}</span>`).join('')
-                : '<span class="text-muted" style="font-size: 11px;">No exported declarations matched.</span>'
+                : '<span class="text-muted" style="font-size: 12px;">No exported declarations matched.</span>'
             }
           </div>
         </div>
@@ -195,10 +195,10 @@ export function renderArchitecture(
     flowSection.className = 'deps-strip-block';
     flowSection.innerHTML = `
       <div class="anatomy-block-title">
-        <span>INFERRED_MODULE_FLOW // PATH_HEURISTIC</span>
+        <span>Estimated code flow</span>
         <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-          <span class="badge-tag badge-tag-info">[INFERRED_FROM_PATHS]</span>
-          <span class="badge-tag">[${arch.flowSteps.length}_STAGES]</span>
+          <span class="badge-tag badge-tag-info">Estimated from folder names</span>
+          <span class="badge-tag">${arch.flowSteps.length} stages</span>
         </span>
       </div>
       <div class="arch-flow-track">
@@ -206,7 +206,7 @@ export function renderArchitecture(
           .map(
             (s) => `
           <div class="arch-flow-node">
-            <div class="arch-flow-step">STAGE_${escapeHtml(s.step)} ${s.provenance === 'parsed' ? '[PARSED]' : '[INFERRED]'}</div>
+            <div class="arch-flow-step">Step ${escapeHtml(s.step)} · ${s.provenance === 'parsed' ? 'From files' : 'Estimated'}</div>
             <div class="arch-flow-title">${escapeHtml(s.label)}</div>
             <div class="arch-flow-detail">${escapeHtml(s.detail)}</div>
             ${
@@ -237,8 +237,8 @@ export function renderArchitecture(
   layersBlock.className = 'anatomy-block';
   layersBlock.innerHTML = `
     <div class="anatomy-block-title">
-      <span>ARCHITECTURAL_LAYERS</span>
-      <span class="badge-tag">[${arch.modules?.length || 0}_GROUPS]</span>
+      <span>Project layers</span>
+      <span class="badge-tag">${arch.modules?.length || 0} groups</span>
     </div>
     ${
       arch.modules && arch.modules.length > 0
@@ -275,16 +275,16 @@ export function renderArchitecture(
   const readingOrderItems = Array.isArray(arch.readingOrder) ? arch.readingOrder : [];
   respBlock.innerHTML = `
     <div class="anatomy-block-title">
-      <span>FILE_RESPONSIBILITY_MAP</span>
+      <span>File responsibility map</span>
       <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-        <span class="badge-tag badge-tag-info">[PARSED_&_INFERRED]</span>
-        <span class="badge-tag">[${arch.fileResponsibilities?.length || 0}_ENTRIES]</span>
+        <span class="badge-tag badge-tag-info">From files &amp; estimated</span>
+        <span class="badge-tag">${arch.fileResponsibilities?.length || 0} items</span>
       </span>
     </div>
     ${
       readingOrderItems.length > 0
         ? `<div class="arch-reading-order">
-            <div class="arch-reading-order-title">START_HERE // RECOMMENDED_READING_ORDER</div>
+            <div class="arch-reading-order-title">Suggested reading order</div>
             <ol class="reading-order-list">
               ${readingOrderItems
                 .map((entry) => {
@@ -295,7 +295,7 @@ export function renderArchitecture(
                   return `<li>
                     <div class="reading-order-row">
                       <span>${pathHtml}</span>
-                      <span class="badge-tag ${entry.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${entry.provenance === 'parsed' ? 'PARSED' : 'INFERRED'}]</span>
+                      <span class="badge-tag ${entry.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">${entry.provenance === 'parsed' ? 'From files' : 'Estimated'}</span>
                     </div>
                     <div class="reading-order-reason">${escapeHtml(entry.reason)}</div>
                   </li>`;
@@ -311,10 +311,10 @@ export function renderArchitecture(
             <table class="directory-anatomy-table">
               <thead>
                 <tr>
-                  <th>File / Directory</th>
-                  <th>Likely Responsibility</th>
+                  <th>File / Folder</th>
+                  <th>Likely Role</th>
                   <th>Evidence</th>
-                  <th>Provenance</th>
+                  <th>Source</th>
                 </tr>
               </thead>
               <tbody>
@@ -331,7 +331,7 @@ export function renderArchitecture(
                     <td class="dir-cell-purpose">${escapeHtml(item.role)}</td>
                     <td class="dir-cell-evidence">${escapeHtml(item.evidence || 'Listed in repository tree')}</td>
                     <td class="dir-cell-provenance">
-                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED' : 'INFERRED'}]</span>
+                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">${isParsed ? 'From files' : 'Estimated'}</span>
                     </td>
                   </tr>
                 `;
@@ -353,7 +353,7 @@ export function renderArchitecture(
     <summary>How architecture paths & roles were determined</summary>
     <div class="how-determined-body">
       <p><strong>Directly observed / Parsed:</strong> File paths and directory hierarchy come from GitHub's Git Tree API (or root Contents fallback). Entry-point imports and exported symbols are regex-matched from a single fetched entry file when quota allows.</p>
-      <p><strong>Inferred:</strong> Architectural layers, stage flow, responsibility labels, and reading order are deterministic heuristics derived from directory names and file extensions—not full AST compilation or call-graph analysis.</p>
+      <p><strong>Estimated:</strong> Architectural layers, stage flow, responsibility labels, and reading order are rule-based estimates from directory names and file extensions (not full code parsing or call-graph analysis).</p>
     </div>
   `;
   panel.appendChild(methodDisclosure);

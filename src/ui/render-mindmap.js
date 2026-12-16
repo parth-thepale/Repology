@@ -49,10 +49,10 @@ const ROLE_FILTERS = Object.freeze([
 ]);
 
 const RELATION_LABELS = Object.freeze({
-  'manifest-lockfile': 'MANIFEST ↔ LOCKFILE',
-  'entry-manifest': 'MANIFEST → ENTRY',
-  'entry-import': 'ENTRY → IMPORT',
-  'source-test': 'SOURCE ↔ TEST',
+  'manifest-lockfile': 'Manifest and Lockfile',
+  'entry-manifest': 'Manifest to Entry',
+  'entry-import': 'Entry Imports',
+  'source-test': 'Source and Test',
 });
 
 function isDesktopViewport() {
@@ -73,15 +73,15 @@ function round1(value) {
 
 function getCompletenessStatus(model) {
   if (model.isEmptyRepo) {
-    return { label: 'EMPTY_REPOSITORY', tone: 'warning' };
+    return { label: 'EMPTY_REPOSITORY', display: 'Empty repository', tone: 'warning' };
   }
   if (model.treeTruncated) {
-    return { label: 'TRUNCATED', tone: 'warning' };
+    return { label: 'TRUNCATED', display: 'Partial tree', tone: 'warning' };
   }
   if (model.treeError || model.treeSource === 'root-fallback' || model.treeSource === 'empty') {
-    return { label: 'ROOT_ONLY', tone: 'warning' };
+    return { label: 'ROOT_ONLY', display: 'Top-level only', tone: 'warning' };
   }
-  return { label: 'FULL_TREE', tone: 'nominal' };
+  return { label: 'FULL_TREE', display: 'Full tree', tone: 'nominal' };
 }
 
 function getToneClass(tone) {
@@ -284,15 +284,15 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
 
   const titleLabel = document.createElement('span');
   titleLabel.className = 'panel-id-label';
-  titleLabel.textContent = 'MODULE // 09_REPOSITORY_MIND_MAP';
+  titleLabel.textContent = 'Repository Mind Map';
 
   const statusInfo = getCompletenessStatus(model);
-  const statusBadge = makeBadge(`[${statusInfo.label}]`, statusInfo.tone);
+  const statusBadge = makeBadge(statusInfo.display, statusInfo.tone);
   statusBadge.dataset.mindmapStatus = statusInfo.label;
 
   const countsPrefix = model.counts.isLowerBound ? '≥ ' : '';
-  const dirsCountBadge = makeBadge(`${countsPrefix}${model.counts.observedDirs} DIRS`);
-  const filesCountBadge = makeBadge(`${countsPrefix}${model.counts.observedFiles} FILES`);
+  const dirsCountBadge = makeBadge(`${countsPrefix}${model.counts.observedDirs} folders`);
+  const filesCountBadge = makeBadge(`${countsPrefix}${model.counts.observedFiles} files`);
   if (model.counts.isLowerBound) {
     dirsCountBadge.title = 'Lower bound observed from incomplete or truncated repository data';
     filesCountBadge.title = 'Lower bound observed from incomplete or truncated repository data';
@@ -304,7 +304,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
   headerRight.className = 'panel-header-right mindmap-header-actions';
   headerRight.append(
     makeBadge(model.repoSlug),
-    makeBadge(`[BRANCH: ${defaultBranch}]`)
+    makeBadge(`Branch: ${defaultBranch}`)
   );
 
   const expandTopBtn = document.createElement('button');
@@ -340,7 +340,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       sessionRateLimit.limitType === 'secondary'
         ? 'GitHub secondary rate-limit cooldown active. Lazy folder expansion is temporarily paused while existing nodes remain browsable.'
         : `GitHub API quota exhausted.${resetLabel} Lazy folder expansion is paused while already-loaded nodes remain browsable.`;
-    banner.append(makeBadge('[RATE_LIMIT_COOLDOWN]', 'warning'));
+    banner.append(makeBadge('Rate limit pause', 'warning'));
     const span = document.createElement('span');
     span.textContent = msg;
     banner.appendChild(span);
@@ -353,8 +353,8 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     limBanner.className = 'incomplete-tree-banner';
     limBanner.setAttribute('role', 'status');
     const badgeText = model.treeTruncated
-      ? '[INCOMPLETE_TREE // TRUNCATED]'
-      : '[INCOMPLETE_TREE // ROOT_ONLY]';
+      ? 'Partial tree'
+      : 'Top-level only';
     limBanner.appendChild(makeBadge(badgeText, 'warning'));
     const msgEl = document.createElement('span');
     msgEl.textContent = model.treeTruncated
@@ -382,8 +382,8 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     heading.className = 'error-headline';
     heading.textContent =
       data.contentsError.kind === 'rate-limit'
-        ? '[MIND_MAP_RATE_LIMITED]'
-        : '[MIND_MAP_TREE_UNAVAILABLE]';
+        ? 'Mind Map paused (rate limit)'
+        : 'Mind Map could not load';
     const desc = document.createElement('p');
     desc.className = 'mindmap-state-desc';
     desc.textContent =
@@ -408,7 +408,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     emptyPanel.className = 'radar-telemetry-error mindmap-empty-panel';
     const heading = document.createElement('div');
     heading.className = 'error-headline';
-    heading.textContent = '[EMPTY_REPOSITORY]';
+    heading.textContent = 'Empty repository';
     const desc = document.createElement('p');
     desc.className = 'mindmap-state-desc';
     desc.textContent = 'This repository has no commits or files yet, so there is no directory hierarchy to map.';
@@ -622,8 +622,8 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
 
   function refreshHeaderCounts() {
     const prefix = model.counts.isLowerBound ? '≥ ' : '';
-    dirsCountBadge.textContent = `${prefix}${model.counts.observedDirs} DIRS`;
-    filesCountBadge.textContent = `${prefix}${model.counts.observedFiles} FILES`;
+    dirsCountBadge.textContent = `${prefix}${model.counts.observedDirs} folders`;
+    filesCountBadge.textContent = `${prefix}${model.counts.observedFiles} files`;
     if (!searchQuery) {
       searchCountEl.textContent = `${prefix}${model.counts.observedFiles} files indexed`;
     }
@@ -822,14 +822,14 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     const inferredCount = visibleEdges.filter((e) => e.provenance !== 'parsed').length;
 
     legend.append(
-      makeSwatch('is-parsed', `PARSED solid (${parsedCount}) — declared in inspected metadata/code`),
-      makeSwatch('is-inferred', `INFERRED dashed (${inferredCount}) — heuristic only, not confirmed coverage/dependency`)
+      makeSwatch('is-parsed', `Solid (${parsedCount}): from repo files/code`),
+      makeSwatch('is-inferred', `Dashed (${inferredCount}): estimated link, not confirmed`)
     );
 
     const types = document.createElement('div');
     types.className = 'mindmap-rel-types';
     types.textContent =
-      'Types: MANIFEST ↔ LOCKFILE (inferred) · MANIFEST → ENTRY (parsed) · ENTRY → IMPORT (parsed) · SOURCE ↔ TEST (inferred)';
+      'Types: Manifest and Lockfile (estimated) · Manifest to Entry (from files) · Entry Imports (from files) · Source and Test (estimated)';
     legend.appendChild(types);
     return legend;
   }
@@ -938,10 +938,10 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       treeStage.classList.remove('has-edges-overlay');
       removeEdgesSvg();
       renderRelPanelState({
-        badge: '[DESKTOP_ONLY]',
+        badge: 'Desktop only',
         badgeTone: 'info',
         message:
-          'Relationship overlays are available on desktop viewports (≥768px) to keep mobile trees readable. Use the Node Inspector below to browse verified related files.',
+          'Relationship lines are shown on desktop screens (768px+) to keep mobile trees readable. Use the Details panel below to browse related files.',
       });
       return;
     }
@@ -950,9 +950,9 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       treeStage.classList.remove('has-edges-overlay');
       removeEdgesSvg();
       renderRelPanelState({
-        badge: '[OVERLAY_LIMIT_250]',
+        badge: 'Over 250 items visible',
         badgeTone: 'warning',
-        message: `Relationship overlays are paused because ${lastVisibleRenderedIds.length} nodes are currently visible (limit: ${MAX_OVERLAY_VISIBLE_NODES}). Collapse folders, filter by role, or search to view overlays.`,
+        message: `Relationship lines are paused because ${lastVisibleRenderedIds.length} items are visible (limit: ${MAX_OVERLAY_VISIBLE_NODES}). Collapse folders, filter by role, or search to view them.`,
       });
       return;
     }
@@ -970,9 +970,9 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       treeStage.classList.remove('has-edges-overlay');
       removeEdgesSvg();
       renderRelPanelState({
-        badge: '[NO_VERIFIED_EDGES]',
+        badge: 'No links found',
         badgeTone: 'default',
-        message: 'No verified relationships were detected in this repository from available tree and parsed metadata.',
+        message: 'No file relationships were found from the available tree and metadata.',
       });
       return;
     }
@@ -981,9 +981,9 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       treeStage.classList.remove('has-edges-overlay');
       removeEdgesSvg();
       renderRelPanelState({
-        badge: '[NO_VISIBLE_EDGES]',
+        badge: 'Links hidden',
         badgeTone: 'info',
-        message: `${model.edges.length} verified ${model.edges.length === 1 ? 'relationship exists' : 'relationships exist'}, but both endpoints are not currently visible. Expand folders or adjust search/role filters.`,
+        message: `${model.edges.length} ${model.edges.length === 1 ? 'relationship exists' : 'relationships exist'}, but both files are not currently visible. Expand folders or adjust filters.`,
       });
       return;
     }
@@ -1043,9 +1043,9 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     lastOverlaySignature = signature;
 
     renderRelPanelState({
-      badge: `[RELATIONSHIPS: ${visibleEdges.length}]`,
+      badge: `${visibleEdges.length} shown`,
       badgeTone: 'nominal',
-      message: `Showing ${visibleEdges.length} of ${model.edges.length} verified ${model.edges.length === 1 ? 'relationship' : 'relationships'} between visible nodes.`,
+      message: `Showing ${visibleEdges.length} of ${model.edges.length} file ${model.edges.length === 1 ? 'relationship' : 'relationships'} between visible items.`,
       visibleEdges,
       includeLegend: true,
     });
@@ -1140,7 +1140,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       const emptyBox = document.createElement('div');
       emptyBox.className = 'mindmap-empty-search';
       emptyBox.setAttribute('role', 'status');
-      const badge = makeBadge('[NO_SEARCH_MATCHES]', 'warning');
+      const badge = makeBadge('No matches', 'warning');
       const msg = document.createElement('p');
       msg.textContent = `No files or directories matched "${searchQuery}".`;
       const btn = document.createElement('button');
@@ -1343,7 +1343,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
         errRow.setAttribute('role', 'status');
         errRow.style.paddingLeft = `${(node.depth + 1) * 1.1 + 0.75}rem`;
         const errMsg = document.createElement('span');
-        errMsg.textContent = `[ERR_EXPAND_FOLDER] ${dirErr.message}`;
+        errMsg.textContent = `Could not expand folder: ${dirErr.message}`;
         const retryBtn = document.createElement('button');
         retryBtn.type = 'button';
         retryBtn.className = 'btn btn-secondary btn-sm';
@@ -1384,7 +1384,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     head.className = 'mindmap-inspector-head';
     const title = document.createElement('h3');
     title.className = 'mindmap-inspector-title';
-    title.textContent = 'NODE INSPECTOR';
+    title.textContent = 'Item details';
     head.appendChild(title);
 
     if (node) {
@@ -1401,9 +1401,9 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     if (!node) {
       const empty = document.createElement('div');
       empty.className = 'mindmap-inspector-empty';
-      empty.appendChild(makeBadge('[NO_NODE_SELECTED]'));
+      empty.appendChild(makeBadge('Nothing selected'));
       const p = document.createElement('p');
-      p.textContent = 'Select any file or directory in the tree to inspect its role, provenance, evidence, and verified relationships.';
+      p.textContent = 'Select any file or folder in the tree to see its role, source evidence, and related files.';
       empty.appendChild(p);
       inspectorPane.appendChild(empty);
       return;
@@ -1417,8 +1417,10 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     const badgeRow = document.createElement('div');
     badgeRow.className = 'mindmap-inspector-badges';
     badgeRow.appendChild(makeBadge(getNodeKindLabel(node.kind)));
-    badgeRow.appendChild(makeBadge(node.role.toUpperCase(), node.provenance === 'parsed' ? 'nominal' : 'info'));
-    badgeRow.appendChild(makeBadge(node.provenance.toUpperCase(), getProvenanceTone(node.provenance)));
+    badgeRow.appendChild(makeBadge(node.role, node.provenance === 'parsed' ? 'nominal' : 'info'));
+    badgeRow.appendChild(
+      makeBadge(node.provenance === 'parsed' ? 'From files' : 'Estimated', getProvenanceTone(node.provenance))
+    );
     inspectorPane.appendChild(badgeRow);
 
     const dl = document.createElement('dl');
@@ -1479,7 +1481,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
       ghBtn.target = '_blank';
       ghBtn.rel = 'noopener noreferrer';
       ghBtn.className = 'btn btn-primary btn-sm';
-      ghBtn.textContent = 'OPEN ON GITHUB ↗';
+      ghBtn.textContent = 'Open on GitHub ↗';
       actions.appendChild(ghBtn);
     }
     inspectorPane.appendChild(actions);
@@ -1490,7 +1492,7 @@ export function renderMindMap(container, { data = {}, signal, onRetryRefresh = n
     relBlock.className = 'mindmap-relations-block';
     const relHeading = document.createElement('div');
     relHeading.className = 'mindmap-relations-heading';
-    relHeading.textContent = `VERIFIED RELATED FILES (${relatedEdges.length})`;
+    relHeading.textContent = `Related files (${relatedEdges.length})`;
     relBlock.appendChild(relHeading);
 
     if (relatedEdges.length === 0) {

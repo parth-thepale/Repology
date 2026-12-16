@@ -243,18 +243,18 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
       'program-repositories'
     );
     const initialHeaderText = getResultsHeaderText();
-    expect(initialHeaderText).toContain(`${totalExpected.toLocaleString()} MATCHING REPOSITORIES (${totalExpected.toLocaleString()} TOTAL IN DIRECTORY)`);
-    expect(initialHeaderText).toContain(`OFFICIALLY_PARTICIPATING: ${expectedStatusTotals.official}`);
-    expect(initialHeaderText).toContain(`ORGANIZATION_REPOSITORY: ${expectedStatusTotals.org}`);
+    expect(initialHeaderText).toContain(`${totalExpected.toLocaleString()} matching repositories (${totalExpected.toLocaleString()} total)`);
+    expect(initialHeaderText).toContain(`Official participant: ${expectedStatusTotals.official}`);
+    expect(initialHeaderText).toContain(`Org repo (project unconfirmed): ${expectedStatusTotals.org}`);
 
     // Minimal card elements present without clutter
     const firstCard = container.querySelector('.hub-card');
     expect(firstCard).not.toBeNull();
     const firstCardText = firstCard.textContent;
     expect(firstCardText).toContain('Organization:');
-    expect(firstCardText).toContain('LANGUAGE');
-    expect(firstCardText).toContain('STARS');
-    expect(firstCardText).toContain('PROGRAM');
+    expect(firstCardText).toContain('Language');
+    expect(firstCardText).toContain('Stars');
+    expect(firstCardText).toContain('Program');
     expect(firstCardText).toContain('Public ·');
 
     // Walk every 80/page slice to confirm ALL snapshot repositories appear with zero silent truncation
@@ -307,13 +307,13 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
     const programSel = container.querySelector('#program-repos-filter-program');
     programSel.value = 'gsoc';
     programSel.dispatchEvent(new Event('change'));
-    expect(getResultsHeaderText()).toContain(`${gsocExpected.totalCount} MATCHING REPOSITORIES (${totalExpected} TOTAL IN DIRECTORY)`);
+    expect(getResultsHeaderText()).toContain(`${gsocExpected.totalCount} matching repositories (${totalExpected} total)`);
 
     const gsocOrgExpected = gsocExpected.countsByStatus[VERIFICATION_STATUS.ORGANIZATION_REPOSITORY];
     const verSel = container.querySelector('#program-repos-filter-verification');
     verSel.value = VERIFICATION_STATUS.ORGANIZATION_REPOSITORY;
     verSel.dispatchEvent(new Event('change'));
-    expect(getResultsHeaderText()).toContain(`${gsocOrgExpected} MATCHING REPOSITORIES (${totalExpected} TOTAL IN DIRECTORY)`);
+    expect(getResultsHeaderText()).toContain(`${gsocOrgExpected} matching repositories (${totalExpected} total)`);
     expect(container.querySelector('#hub-content-slot, .hub-list')?.textContent || container.textContent).toContain('rust-lang/cargo');
     const scopedOrgOpts = container.querySelector('#program-repos-filter-org').options;
     expect(scopedOrgOpts[0].textContent).toMatch(/^All Organizations \(\d+\)$/);
@@ -328,7 +328,7 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
     expect(inspectSpy.mock.calls[0][0]).toMatch(/^https:\/\/github\.com\//);
 
     container.querySelector('#btn-program-repos-clear').click();
-    expect(getResultsHeaderText()).toContain(`${totalExpected} MATCHING REPOSITORIES (${totalExpected} TOTAL IN DIRECTORY)`);
+    expect(getResultsHeaderText()).toContain(`${totalExpected} matching repositories (${totalExpected} total)`);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -371,24 +371,24 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
       (r) => r.verificationStatus === VERIFICATION_STATUS.ORGANIZATION_REPOSITORY
     ).length;
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(container.textContent).toContain(`0 MATCHING REPOSITORIES (${allBefore.length} TOTAL IN DIRECTORY)`);
-    expect(container.textContent).toContain('2027 OFFICIAL REPOSITORY LISTS NOT YET PUBLISHED');
+    expect(container.textContent).toContain(`0 matching repositories (${allBefore.length} total)`);
+    expect(container.textContent).toContain('2027 official repository lists are not published yet');
 
     // Load live COMMUNITY_DISCOVERY without claiming official participation
     container.querySelector('#btn-program-repos-community-search').click();
     await vi.waitFor(() => {
       expect(container.textContent).toContain('community-dev/open-toolkit');
     });
-    expect(container.textContent).toContain('COMMUNITY_DISCOVERY: 1');
+    expect(container.textContent).toContain('Community match (unverified): 1');
     expect(container.textContent).toContain('Public · Community Discovery');
 
     // Clear back to all programs + all years shows all 3 verification tiers simultaneously
     container.querySelector('#program-repos-filter-program').value = 'all';
     container.querySelector('#program-repos-filter-year').value = 'all';
     container.querySelector('#program-repos-filter-year').dispatchEvent(new Event('change'));
-    expect(container.textContent).toContain(`OFFICIALLY_PARTICIPATING: ${expectedOfficial}`);
-    expect(container.textContent).toContain(`ORGANIZATION_REPOSITORY: ${expectedOrg}`);
-    expect(container.textContent).toContain('COMMUNITY_DISCOVERY: 1');
+    expect(container.textContent).toContain(`Official participant: ${expectedOfficial}`);
+    expect(container.textContent).toContain(`Org repo (project unconfirmed): ${expectedOrg}`);
+    expect(container.textContent).toContain('Community match (unverified): 1');
   });
 
   it('keeps Core Analyzer / isolated from snapshot bundle and supports EXPLORE ALL REPOSITORIES and /?repo=... workflow', async () => {
@@ -427,7 +427,7 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
 
     await vi.waitFor(() => {
       expect(window.location.pathname).toBe('/hub/programs/repositories');
-      expect(document.getElementById('app').textContent).toMatch(/\d+ MATCHING REPOSITORIES/);
+      expect(document.getElementById('app').textContent).toMatch(/\d+ matching repositories/);
       expect(document.getElementById('app').textContent).toContain('Google Summer of Code 2026');
     });
     expect(
@@ -529,7 +529,7 @@ describe('Batch 2A — Dedicated Program Repository Explorer (/hub/programs/repo
     expect(btn.disabled).toBe(true);
     container.querySelector('#btn-program-repos-clear')?.click();
     expect(btn.disabled).toBe(false);
-    expect(btn.textContent).toBe('LOAD_COMMUNITY_DISCOVERY');
+    expect(btn.textContent).toBe('Search community repos');
     deferred.resolve?.({ ok: true, items: [], meta: { generatedAt: '2026-12-14T00:00:00Z' } });
     await Promise.resolve();
 

@@ -333,8 +333,8 @@ describe('Batch 1 — Strict Official Program Data & Repository Verification', (
     });
 
     // Upcoming 2027 shows zero participating repos & clear upcoming status
-    expect(host.textContent).toContain('CURRENT_OR_UPCOMING');
-    expect(host.textContent).toContain('2027 MENTORING ORGANIZATIONS NOT YET PUBLISHED');
+    expect(host.textContent).toContain('Current / Upcoming');
+    expect(host.textContent).toContain('2027 mentoring organizations are not published yet');
 
     // Click live search -> renders COMMUNITY_DISCOVERY, never OFFICIALLY_PARTICIPATING
     host.querySelector('#btn-programs-live-search').click();
@@ -342,8 +342,8 @@ describe('Batch 1 — Strict Official Program Data & Repository Verification', (
       expect(host.textContent).toContain('random-user/gsoc-2027-guide');
     });
     const liveRegion = host.querySelector('#programs-live-repos');
-    expect(liveRegion.textContent).toContain('COMMUNITY_DISCOVERY');
-    expect(liveRegion.textContent).not.toContain('OFFICIALLY_PARTICIPATING');
+    expect(liveRegion.textContent).toContain('Community match (unverified)');
+    expect(liveRegion.textContent).not.toContain('Official participant');
 
     unmount();
   });
@@ -358,23 +358,23 @@ describe('Batch 1 — Strict Official Program Data & Repository Verification', (
     });
 
     // GSSoC 2027 is unannounced and offers archive switch to GSSoC 2026
-    expect(host.textContent).toContain('UNANNOUNCED_DATES');
-    expect(host.textContent).toContain('2027 PARTICIPATING PROJECTS NOT YET ANNOUNCED');
+    expect(host.textContent).toContain('Dates not announced');
+    expect(host.textContent).toContain('2027 participating projects are not announced yet');
     const gssocArchiveBtn = host.querySelector('[data-switch-program-id="gssoc-2026"]');
     expect(gssocArchiveBtn).not.toBeNull();
     gssocArchiveBtn.click();
 
     // GSSoC 2026 is clearly marked as historical 2026 and renders verified GSSoC 2026 repos
     await vi.waitFor(() => {
-      expect(host.textContent).toContain('PROGRAM REPOSITORY DIRECTORY (423)');
+      expect(host.textContent).toContain('Program Repository Directory (423)');
     });
-    expect(host.textContent).toContain('HISTORICAL_RECORD // 2026');
-    expect(host.textContent).toContain('OFFICIALLY_PARTICIPATING: 423');
+    expect(host.textContent).toContain('Archive list · Verified 2026');
+    expect(host.textContent).toContain('Official participant: 423');
 
     // Return to directory list, open GSoC 2026, and filter strictly by ORGANIZATION_REPOSITORY
     host.querySelector('#btn-programs-back').click();
     host.querySelector('[data-program-id="gsoc-2026"]').click();
-    expect(host.textContent).toContain('HISTORICAL_RECORD // 2026');
+    expect(host.textContent).toContain('Archive list · Verified 2026');
     const verSelect = host.querySelector('#programs-filter-verification');
     verSelect.value = VERIFICATION_STATUS.ORGANIZATION_REPOSITORY;
     verSelect.dispatchEvent(new Event('change'));

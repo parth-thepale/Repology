@@ -406,7 +406,7 @@ describe('Audit Regression Suite: Core Parsers, Detectors, and Services', () => 
     // 1st click: fails
     toggle.click();
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('ERR_FETCHING_CHILDREN');
+      expect(container.textContent).toContain('Could not load folder');
     });
 
     // Collapse & expand again: retries and succeeds
@@ -421,7 +421,7 @@ describe('Audit Regression Suite: Core Parsers, Detectors, and Services', () => 
     const searchInput = container.querySelector('.matrix-search-input');
     searchInput.value = 'src';
     searchInput.dispatchEvent(new Event('input'));
-    expect(container.textContent).toContain('1 / 2 NODES');
+    expect(container.textContent).toContain('1 of 2 shown');
   });
 
   it('index.html adheres to strict CSP (no inline onload script handlers)', () => {

@@ -45,7 +45,7 @@ function buildCoreReturnLink() {
   link.href = '/';
   link.className = 'btn btn-secondary btn-sm';
   link.dataset.coreHomeLink = 'true';
-  link.textContent = '← RETURN_TO_ANALYZER';
+  link.textContent = '← Analyzer';
   return link;
 }
 
@@ -59,10 +59,17 @@ function buildRepoFilterControls(filters) {
       options: [{ value: '', label: 'Any Language' }, ...ALLOWED_LANGUAGES.map((l) => ({ value: l, label: l }))],
     },
     {
+      type: 'toggle',
+      name: 'beginnerFriendly',
+      label: 'Has good first issues',
+      checked: Boolean(filters.beginnerFriendly),
+    },
+    {
       type: 'select',
       name: 'topic',
       label: 'Topic',
       value: filters.topic,
+      secondary: true,
       options: [{ value: '', label: 'Any Topic' }, ...ALLOWED_TOPICS.map((t) => ({ value: t, label: t }))],
     },
     {
@@ -70,6 +77,7 @@ function buildRepoFilterControls(filters) {
       name: 'minStars',
       label: 'Min Stars',
       value: String(filters.minStars),
+      secondary: true,
       options: ALLOWED_MIN_STARS.map((stars) => ({
         value: String(stars),
         label: stars === 0 ? 'Any Stars' : `${stars.toLocaleString()}+ Stars`,
@@ -78,8 +86,9 @@ function buildRepoFilterControls(filters) {
     {
       type: 'select',
       name: 'activity',
-      label: 'Activity',
+      label: 'Last Updated',
       value: filters.activity,
+      secondary: true,
       options: ALLOWED_REPO_ACTIVITY.map((a) => ({ value: a, label: REPO_ACTIVITY_LABELS[a] || a })),
     },
     {
@@ -87,6 +96,7 @@ function buildRepoFilterControls(filters) {
       name: 'sort',
       label: 'Sort By',
       value: filters.sort,
+      secondary: true,
       options: ALLOWED_REPO_SORTS.map((s) => ({ value: s, label: REPO_SORT_LABELS[s] || s })),
     },
     {
@@ -94,9 +104,10 @@ function buildRepoFilterControls(filters) {
       name: 'order',
       label: 'Order',
       value: filters.order,
+      secondary: true,
       options: ALLOWED_ORDERS.map((o) => ({
         value: o,
-        label: o === 'desc' ? 'Descending' : 'Ascending',
+        label: o === 'desc' ? 'High to low' : 'Low to high',
       })),
     },
     {
@@ -104,13 +115,8 @@ function buildRepoFilterControls(filters) {
       name: 'perPage',
       label: 'Per Page',
       value: String(filters.perPage),
+      secondary: true,
       options: [10, 20, 30].map((n) => ({ value: String(n), label: `${n} / page` })),
-    },
-    {
-      type: 'toggle',
-      name: 'beginnerFriendly',
-      label: 'Beginner-friendly (>0 good first issues)',
-      checked: Boolean(filters.beginnerFriendly),
     },
   ];
 }
@@ -194,13 +200,13 @@ export function mountHubReposView(
     shell.slots.pagination.replaceChildren();
     const idleHandle = renderHubEmptyState(shell.slots.content, {
       kind: 'idle',
-      badgeLabel: '[REPOSITORIES // ZERO_AUTO_FETCH]',
-      title: 'SEARCH PUBLIC GITHUB REPOSITORIES',
+      badgeLabel: 'Ready to search',
+      title: 'Search public GitHub repositories',
       description:
-        'Adjust filters and click SEARCH to query public GitHub repositories. Changing dropdowns updates draft filters without burning search quota.',
+        'Pick your filters above and click Search. Changing filters does not use GitHub search quota until you submit.',
       details: [
-        'Empty keyword defaults: 100+ stars, updated in 90d, sorted by most stars.',
-        'Keyword query defaults shift to best-match across all star tiers unless customized.',
+        'Without keywords: shows 100+ star repos updated in the last 90 days, sorted by stars.',
+        'With keywords: searches by best match across all star counts unless you customize it.',
       ],
       signal: viewAbort.signal,
     });
@@ -225,8 +231,8 @@ export function mountHubReposView(
       shell.slots.pagination.replaceChildren();
       const loadHandle = renderHubLoadingState(shell.slots.content, {
         message: filters.q
-          ? `SEARCHING PUBLIC REPOSITORIES FOR "${filters.q}"...`
-          : 'SEARCHING PUBLIC GITHUB REPOSITORIES...',
+          ? `Searching repositories for "${filters.q}"...`
+          : 'Searching public GitHub repositories...',
         variant: 'cards',
         count: 4,
         onCancel: () => {
@@ -275,16 +281,16 @@ export function mountHubReposView(
       mapPaginationMeta: mapRepoPaginationMeta,
       listLayout: 'grid',
       listAriaLabel: 'Public GitHub repositories',
-      resultsHeadingText: `PUBLIC REPOSITORIES • PAGE ${result.meta?.page ?? filters.page}`,
+      resultsHeadingText: `Repositories · Page ${result.meta?.page ?? filters.page}`,
       preserveExistingOnRefreshError,
       hasRenderedResults,
       wasRefreshed: bypassCache,
       emptyOptions: {
-        title: 'NO MATCHING PUBLIC REPOSITORIES',
+        title: 'No matching repositories found',
         description:
-          'No non-archived public repositories matched your filters. Broaden stars, activity window, or keywords and search again.',
+          'No active public repositories matched your filters. Try lowering minimum stars, widening the update window, or changing keywords.',
         primaryAction: {
-          label: 'RESET_FILTERS',
+          label: 'Reset Filters',
           onClick: handleReset,
           variant: 'primary',
         },
@@ -324,6 +330,15 @@ export function mountHubReposView(
     renderIdle({ announceReset: true });
   }
 
+  const repoDefaultsForInit = getRepoDefaultFilters(Boolean(committedFilters.q));
+  const hasSecondaryRepoFilter =
+    Boolean(committedFilters.topic) ||
+    committedFilters.minStars !== repoDefaultsForInit.minStars ||
+    committedFilters.activity !== repoDefaultsForInit.activity ||
+    committedFilters.sort !== repoDefaultsForInit.sort ||
+    committedFilters.order !== repoDefaultsForInit.order ||
+    committedFilters.perPage !== repoDefaultsForInit.perPage;
+
   const filterBar = createHubFilterBar({
     id: 'hub-repos-filter-form',
     ariaLabel: 'Repository search filters',
@@ -336,8 +351,10 @@ export function mountHubReposView(
     },
     controls: buildRepoFilterControls(committedFilters),
     activeChips: buildRepoActiveChips(committedFilters),
-    submitLabel: 'SEARCH',
-    resetLabel: 'RESET',
+    submitLabel: 'Search',
+    resetLabel: 'Reset',
+    moreLabel: 'More filters',
+    moreOpenByDefault: hasSecondaryRepoFilter,
     onControlChange: (_name, _val, allValues) => {
       const nextDraft = reconcileRepoDraft(draftBaseFilters, allValues);
       draftBaseFilters = { ...nextDraft };

@@ -119,7 +119,7 @@ export const ISSUE_SORT_LABELS = Object.freeze({
 export const CURATED_DISCOVERY_PRESETS = Object.freeze([
   Object.freeze({
     id: 'preset-beginner-ts',
-    label: 'Beginner Friendly // TypeScript',
+    label: 'Beginner-Friendly TypeScript',
     target: 'repos',
     filters: Object.freeze({
       language: 'TypeScript',
@@ -131,7 +131,7 @@ export const CURATED_DISCOVERY_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: 'preset-active-rust',
-    label: 'Active Rust CLI / DevTools',
+    label: 'Active Rust CLI & DevTools',
     target: 'repos',
     filters: Object.freeze({
       language: 'Rust',

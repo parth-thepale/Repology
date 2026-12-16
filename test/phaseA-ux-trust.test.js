@@ -286,10 +286,10 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       onLoadDemo: vi.fn(),
     });
 
-    expect(host.textContent).toContain('GITHUB API QUOTA EXHAUSTED');
-    expect(host.textContent).toContain('[403_IP_RATE_LIMIT_EXCEEDED]');
-    expect(host.textContent).toContain('0/60 requests');
-    expect(host.textContent).toContain(`~${primaryClock}`);
+    expect(host.textContent).toContain('GitHub API hourly limit reached');
+    expect(host.textContent).toContain('Hourly Limit Reached');
+    expect(host.textContent).toContain('0/60');
+    expect(host.textContent).toContain(primaryClock);
     expect(host.querySelector('[data-rate-limit-countdown="primary"]')?.textContent).toBe('30m 00s');
     expect(host.querySelector('#btn-error-configure-pat')).not.toBeNull();
     expect(host.querySelector('#btn-error-retry-stream')).toBeNull();
@@ -310,8 +310,8 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       },
       onRetry: vi.fn(),
     });
-    expect(host.textContent).toContain('[403_TOKEN_RATE_LIMIT_EXCEEDED]');
-    expect(host.textContent).toContain('0/5000 requests');
+    expect(host.textContent).toContain('Token Limit Reached');
+    expect(host.textContent).toContain('0/5000');
 
     // Secondary limit shows actual Retry-After cooldown & primary headroom separately, never showing primary clock as secondary cooldown
     const secondaryEpoch = Math.floor(BASE_NOW_MS / 1000) + 45;
@@ -332,11 +332,11 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       onRetry: vi.fn(),
     });
 
-    expect(host.textContent).toContain('GITHUB SECONDARY RATE-LIMIT COOLDOWN');
-    expect(host.textContent).toContain('[429_SECONDARY_RATE_LIMIT]');
-    expect(host.textContent).toContain('RETRY_AFTER_COOLDOWN: 45s');
+    expect(host.textContent).toContain('GitHub asked us to slow down');
+    expect(host.textContent).toContain('Temporary Pause');
+    expect(host.textContent).toContain('Wait time: 45s');
     expect(host.querySelector('[data-rate-limit-countdown="secondary"]')?.textContent).toBe('45s');
-    expect(host.textContent).toContain('PRIMARY_QUOTA_HEADROOM: 58/60');
+    expect(host.textContent).toContain('Hourly limit remaining: 58/60 requests');
     expect(host.textContent).not.toContain(primaryClock);
     expect(host.querySelector('#btn-error-configure-pat')).toBeNull();
     expect(host.querySelector('#btn-error-retry-stream')).not.toBeNull();
@@ -355,8 +355,8 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       },
       onRetry: vi.fn(),
     });
-    expect(host.textContent).toContain('NOT_PROVIDED_BY_GITHUB');
-    expect(host.textContent).toContain('[403_SECONDARY_RATE_LIMIT]');
+    expect(host.textContent).toContain('Not provided by GitHub');
+    expect(host.textContent).toContain('Temporary Pause');
   });
 
   it('Req 2: preserves loaded analysis cache across rate-limit failures and never presents stale issues as confirmed open', async () => {
@@ -427,15 +427,15 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
 
     const banner = resultsHost.querySelector('.cached-analysis-banner');
     expect(banner).not.toBeNull();
-    expect(banner.textContent).toContain('[STALE_CACHE // LIVE_BLOCKED]');
-    expect(banner.textContent).toContain(`Primary reset at ~${primaryClock}`);
+    expect(banner.textContent).toContain('Outdated Cache');
+    expect(banner.textContent).toContain(`Resets around ${primaryClock}`);
     const retryBtn = resultsHost.querySelector('#btn-cached-retry-refresh');
     expect(retryBtn.disabled).toBe(true);
 
     // Trigger automatic recovery on banner
     sessionRateLimit.isLimited = false;
     banner.__onRateLimitRecovered?.();
-    expect(banner.textContent).toContain('[QUOTA_RECOVERED // READY]');
+    expect(banner.textContent).toContain('Limit Reset · Ready');
     expect(retryBtn.disabled).toBe(false);
     retryBtn.click();
     expect(retrySpy).toHaveBeenCalledTimes(1);
@@ -452,11 +452,11 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       fetchedAt: staleRefresh.cachedAnalysis.fetchedAt,
       cachedIssues: staleRefresh.cachedAnalysis.cachedIssues,
     });
-    expect(contributeHost.textContent).toContain('ISSUES_&_PRS (CACHED)');
-    expect(contributeHost.textContent).toContain('AT_LAST_FETCH (UNCONFIRMED)');
-    expect(contributeHost.textContent).toContain('NOT CONFIRMED CURRENTLY OPEN');
+    expect(contributeHost.textContent).toContain('Cached: ');
+    expect(contributeHost.textContent).toContain('check GitHub for latest status');
+    expect(contributeHost.textContent).toContain('not confirmed open');
     expect(contributeHost.textContent).not.toContain('LIVE_GOOD_FIRST_ISSUES');
-    expect(contributeHost.querySelector('#btn-retry-issues')?.textContent).toContain('REFRESH_LIVE_ISSUES');
+    expect(contributeHost.querySelector('#btn-retry-issues')?.textContent).toContain('Refresh Live');
 
     // Exports include honest stale cache metadata
     const md = generateMarkdownReport(staleRefresh.cachedAnalysis);
@@ -503,7 +503,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     expect(remainingEl.textContent).toBe('42/60');
     expect(resetEl.textContent).toBe(`2m 30s (${expectedClock})`);
     expect(resetEl.textContent).not.toBe('60/HR');
-    expect(dialogQuotaEl.textContent).toContain('42/60 requests remaining');
+    expect(dialogQuotaEl.textContent).toContain('42/60');
     expect(dialogQuotaEl.textContent).toContain(expectedClock);
 
     // Secondary cooldown updates header reset text separately without erasing primary quota count
@@ -522,8 +522,8 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     );
     await vi.advanceTimersByTimeAsync(1000);
     expect(remainingEl.textContent).toBe('41/60');
-    expect(resetEl.textContent).toMatch(/^RETRY (29|30)s$/);
-    expect(dialogQuotaEl.textContent).toContain('SECONDARY_RETRY_AFTER');
+    expect(resetEl.textContent).toMatch(/^Retry (29|30)s$/);
+    expect(dialogQuotaEl.textContent).toContain('Temporary cooldown:');
     expect(dialogQuotaEl.textContent).toContain(expectedClock);
   });
 
@@ -563,9 +563,9 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       isPartial: data.isPartial,
       isEmptyRepo: data.isEmptyRepo,
     });
-    expect(setupHost.textContent).toContain('STATIC_ONLY // NEVER_EXECUTED');
+    expect(setupHost.textContent).toContain('never executed by Repology');
     expect(setupHost.textContent).not.toContain('[VERIFIED]');
-    expect(setupHost.textContent).toContain('[PARSED_FACT]');
+    expect(setupHost.textContent).toContain('From files');
     expect(setupHost.querySelector('a.provenance-link[href*="package.json"]')).not.toBeNull();
     expect(setupHost.querySelector('a.provenance-link[href*="README.md#"]')).not.toBeNull();
     expect(setupHost.querySelector('a.provenance-link[href*=".github/workflows/ci.yml"]')).not.toBeNull();
@@ -578,15 +578,15 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       repo: 'widget',
       defaultBranch: 'main',
     });
-    expect(depsHost.textContent).toContain('[PARSED_FACT]');
-    expect(depsHost.textContent).toContain('[INFERRED]');
+    expect(depsHost.textContent).toContain('From files');
+    expect(depsHost.textContent).toContain('Estimated');
     expect(depsHost.querySelector('a.provenance-link[href*="package.json"]')).not.toBeNull();
 
     // Env tab: uses PARSED_TEMPLATE for .env.example and INFERRED_FROM_REFS when inferred (never TEMPLATE_VERIFIED)
     const envParsedHost = document.createElement('div');
     renderEnv(envParsedHost, { envData: data.envData, owner: 'acme', repo: 'widget', defaultBranch: 'main' });
-    expect(envParsedHost.textContent).toContain('[PARSED_FROM: .env.example]');
-    expect(envParsedHost.textContent).toContain('PARSED_TEMPLATE');
+    expect(envParsedHost.textContent).toContain('From .env.example');
+    expect(envParsedHost.textContent).toContain('From template file');
     expect(envParsedHost.textContent).not.toContain('TEMPLATE_VERIFIED');
     expect(envParsedHost.querySelector('a.provenance-link[href*=".env.example"]')).not.toBeNull();
 
@@ -604,7 +604,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       repo: 'widget',
       defaultBranch: 'main',
     });
-    expect(envInferredHost.textContent).toContain('[INFERRED_FROM_REFS]');
+    expect(envInferredHost.textContent).toContain('Estimated from references');
     expect(envInferredHost.textContent).not.toContain('TEMPLATE_VERIFIED');
     expect(envInferredHost.querySelector('a.provenance-link[href*="README.md"]')).not.toBeNull();
 
@@ -616,25 +616,24 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       repo: 'widget',
       defaultBranch: 'main',
     });
-    expect(archHost.textContent).toContain('INFERRED_MODULE_FLOW // PATH_HEURISTIC');
+    expect(archHost.textContent).toContain('Estimated from folder names');
     expect(archHost.querySelector('a[href*="src/index.js"]')).not.toBeNull();
 
     const overviewHost = document.createElement('div');
     renderResults(overviewHost, { data, onChangeRepo: vi.fn() });
-    expect(overviewHost.textContent).toContain('[PARSED_FACT]');
-    expect(overviewHost.textContent).toContain('[INFERRED_CLASSIFICATION]');
-    expect(overviewHost.textContent).toContain('SUPPORTING_FILES:');
+    expect(overviewHost.textContent).toContain('From repo files');
+    expect(overviewHost.textContent).toContain('Estimated');
     expect(overviewHost.querySelector('a.provenance-link[href*="README.md"]')).not.toBeNull();
   });
 
   it('Req 5: presents distinct states for rate limit, network failure/timeout, invalid repo, private repo, unavailable API, and incomplete tree', async () => {
     const cases = [
-      { error: { kind: 'rate-limit', limitType: 'primary', status: 403, message: 'Rate limit exceeded' }, badge: '[403_IP_RATE_LIMIT_EXCEEDED]' },
-      { error: { kind: 'network', status: 0, message: 'Failed to fetch' }, badge: '[NET_CONNECTION_FAILURE]' },
-      { error: { kind: 'network', isTimeout: true, status: 0, message: 'Timed out' }, badge: '[NET_REQUEST_TIMEOUT]' },
-      { error: { kind: 'invalid-repo', status: 400, message: 'Invalid repository format' }, badge: '[INVALID_REPOSITORY_INPUT]' },
-      { error: { kind: 'private-repo', status: 403, message: 'Private repository blocked' }, badge: '[403_PRIVATE_REPOSITORY_UNSUPPORTED]' },
-      { error: { kind: 'server', status: 503, message: 'Service Unavailable' }, badge: '[503_GITHUB_API_UNAVAILABLE]' },
+      { error: { kind: 'rate-limit', limitType: 'primary', status: 403, message: 'Rate limit exceeded' }, badge: 'Hourly Limit Reached' },
+      { error: { kind: 'network', status: 0, message: 'Failed to fetch' }, badge: 'Connection Error' },
+      { error: { kind: 'network', isTimeout: true, status: 0, message: 'Timed out' }, badge: 'Request Timed Out' },
+      { error: { kind: 'invalid-repo', status: 400, message: 'Invalid repository format' }, badge: 'Invalid Input' },
+      { error: { kind: 'private-repo', status: 403, message: 'Private repository blocked' }, badge: 'Private Repository' },
+      { error: { kind: 'server', status: 503, message: 'Service Unavailable' }, badge: 'GitHub Unavailable (503)' },
     ];
 
     const seenBadges = new Set();
@@ -664,7 +663,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
 
     const resultsHost = document.createElement('div');
     renderResults(resultsHost, { data: truncRes.data, onChangeRepo: vi.fn() });
-    expect(resultsHost.textContent).toContain('[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]');
+    expect(resultsHost.textContent).toContain('Partial file tree');
 
     globalThis.fetch = withAnalyzeApiBridge(mockRepoFetchHandler({
       owner: 'acme',
@@ -688,8 +687,8 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       treeError: treeFailRes.data.treeError,
       onRetryRefresh: retrySpy,
     });
-    expect(filesHost.textContent).toContain('[INCOMPLETE_TREE // ROOT_ONLY]');
-    expect(filesHost.textContent).toContain('4 / 4 NODES');
+    expect(filesHost.textContent).toContain('Top-level only');
+    expect(filesHost.textContent).toContain('4 of 4 shown');
     const retryTreeBtn = filesHost.querySelector('#btn-retry-tree');
     expect(retryTreeBtn).not.toBeNull();
     retryTreeBtn.click();
@@ -704,8 +703,8 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
       error: { kind: 'server', status: 503, message: 'Tree endpoint unavailable' },
       onRetryRefresh: retrySpy,
     });
-    expect(filesHost.textContent).toContain('[ERR_TREE_GITHUB_UNAVAILABLE]');
-    expect(filesHost.textContent).toContain('Incomplete Repository Tree');
+    expect(filesHost.textContent).toContain('GitHub unavailable');
+    expect(filesHost.textContent).toContain('File list could not be loaded');
   });
 
   it('Req 1-3-5 Integration: preserves cached repo on refresh rate-limit, unlocks banner on PAT activation, and handles invalid deep-link', async () => {
@@ -769,7 +768,7 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     const appEl = document.getElementById('app');
     const banner = appEl.querySelector('.cached-analysis-banner[data-rate-limit-error="true"]');
     expect(banner).not.toBeNull();
-    expect(banner.textContent).toContain('[STALE_CACHE // LIVE_BLOCKED]');
+    expect(banner.textContent).toContain('Outdated Cache');
     const retryBtn = appEl.querySelector('#btn-cached-retry-refresh');
     expect(retryBtn.disabled).toBe(true);
 
@@ -777,12 +776,12 @@ describe('Phase A — Graceful Rate-Limit UX & Trust', () => {
     const patRes = await ghFresh.activateValidatedToken('ghp_1234567890abcdef1234567890abcdef1234');
     expect(patRes.ok).toBe(true);
     expect(document.getElementById('telemetry-rate-remaining').textContent).toBe('4999/5000');
-    expect(banner.textContent).toContain('[QUOTA_RECOVERED // READY]');
+    expect(banner.textContent).toContain('Limit Reset · Ready');
     expect(retryBtn.disabled).toBe(false);
 
     // Invalid deep-link target when landing input is not mounted shows distinct invalid-repo error card
     await mainFresh.handleExplore('not a valid repo input ///', { pushHistory: false });
-    expect(appEl.textContent).toContain('[INVALID_REPOSITORY_INPUT]');
+    expect(appEl.textContent).toContain('Invalid Input');
 
     ghFresh.clearEphemeralToken();
     ghFresh.clearApiCache();

@@ -36,11 +36,11 @@ export function renderSetup(
   header.className = 'panel-header-bar';
   header.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">Setup & Build Commands</span>
-      <span class="badge-tag">${guides.length} signals</span>
+      <span class="panel-id-label">Setup &amp; Build Commands</span>
+      <span class="badge-tag">${guides.length} steps</span>
     </div>
     <div class="panel-header-right">
-      <span class="badge-tag badge-tag-nominal">STATIC_ONLY // NEVER_EXECUTED</span>
+      <span class="badge-tag badge-tag-nominal">Read-only · Not run</span>
     </div>
   `;
   panel.appendChild(header);
@@ -50,13 +50,12 @@ export function renderSetup(
   safetyStrip.className = 'safety-strip';
   safetyStrip.style.flexWrap = 'wrap';
   safetyStrip.innerHTML = `
-    <span class="badge-tag badge-tag-nominal">[POLICY]</span>
-    <span>Commands are extracted statically from repository files. Repology never executes code or claims execution-verified status.</span>
-    <span style="width: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.25rem; font-size: 10px;">
-      <span class="badge-tag badge-tag-nominal">[PARSED_FACT] Directly parsed from manifest script / CI YAML</span>
-      <span class="badge-tag badge-tag-nominal">[REPOSITORY-CONFIRMED] Config / script / CI-backed</span>
-      <span class="badge-tag badge-tag-info">[INFERRED] / [SUGGESTED] Structure-inferred from lockfiles or layout</span>
-      <span class="badge-tag badge-tag-warning">[NOT_VERIFIED] Insufficient evidence / README-only</span>
+    <span class="badge-tag badge-tag-nominal">Safe Preview</span>
+    <span>Commands are read from repository files and never executed by Repology.</span>
+    <span style="width: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.25rem; font-size: 11px;">
+      <span class="badge-tag badge-tag-nominal">From files</span>
+      <span class="badge-tag badge-tag-info">Suggested from project layout</span>
+      <span class="badge-tag badge-tag-warning">Not verified (README only)</span>
     </span>
   `;
   panel.appendChild(safetyStrip);
@@ -107,7 +106,7 @@ export function renderSetup(
     if (['install', 'dev', 'build', 'test'].includes(guide.category)) {
       const catTag = document.createElement('span');
       catTag.className = 'badge-tag';
-      catTag.textContent = `[${guide.category.toUpperCase()}]`;
+      catTag.textContent = guide.category.charAt(0).toUpperCase() + guide.category.slice(1);
       badgeWrap.appendChild(catTag);
     }
 
@@ -117,7 +116,7 @@ export function renderSetup(
       provKind === 'parsed' ? 'badge-tag-nominal' : provKind === 'inferred' ? 'badge-tag-info' : 'badge-tag-warning'
     }`;
     provTag.textContent =
-      provKind === 'parsed' ? '[PARSED_FACT]' : provKind === 'inferred' ? '[INFERRED]' : '[UNVERIFIED]';
+      provKind === 'parsed' ? 'From files' : provKind === 'inferred' ? 'Estimated' : 'Unverified';
     badgeWrap.appendChild(provTag);
 
     const confTag = document.createElement('span');
@@ -131,7 +130,7 @@ export function renderSetup(
         : 'badge-tag-warning';
 
     confTag.className = `badge-tag ${confClass}`;
-    confTag.textContent = `[${guide.confidence.toUpperCase().replace(/\s+/g, '_')}]`;
+    confTag.textContent = guide.confidence;
     badgeWrap.appendChild(confTag);
 
     blockHeader.appendChild(badgeWrap);
@@ -145,7 +144,8 @@ export function renderSetup(
 
       const gutter = document.createElement('span');
       gutter.className = 'cmd-gutter-num';
-      gutter.textContent = '01 $';
+      gutter.setAttribute('aria-hidden', 'true');
+      gutter.textContent = '$';
       cmdBar.appendChild(gutter);
 
       const code = document.createElement('code');
@@ -156,18 +156,15 @@ export function renderSetup(
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'btn btn-secondary btn-sm';
-      copyBtn.textContent = '[COPY_CMD]';
+      copyBtn.textContent = 'Copy';
 
       copyBtn.addEventListener('click', async () => {
         const ok = await copyTextToClipboard(guide.command);
         if (ok) {
-          showButtonFeedback(copyBtn, '[COPIED_OK ✓]', {
-            feedbackHtml: '<span style="color: #10B981;">[COPIED_OK ✓]</span>',
-            resetText: '[COPY_CMD]',
-          });
+          showButtonFeedback(copyBtn, 'Copied ✓', { resetText: 'Copy' });
           announceLiveStatus(`Copied ${guide.title} command to clipboard.`);
         } else {
-          showButtonFeedback(copyBtn, '[COPY_FAILED]', { resetText: '[COPY_CMD]', isError: true });
+          showButtonFeedback(copyBtn, 'Copy Failed', { resetText: 'Copy', isError: true });
           announceLiveStatus(`Failed to copy ${guide.title} command.`);
         }
       });
@@ -182,20 +179,20 @@ export function renderSetup(
 
     if (guide.evidence) {
       const evSpan = document.createElement('span');
-      evSpan.innerHTML = `EVIDENCE: <span class="setup-evidence-val">${escapeHtml(guide.evidence)}</span>`;
+      evSpan.innerHTML = `Source: <span class="setup-evidence-val">${escapeHtml(guide.evidence)}</span>`;
       metaRow.appendChild(evSpan);
     }
 
     if (guide.scriptBody) {
       const scriptSpan = document.createElement('span');
-      scriptSpan.innerHTML = `SCRIPT_BODY: <code>${escapeHtml(guide.scriptBody)}</code>`;
+      scriptSpan.innerHTML = `Runs: <code>${escapeHtml(guide.scriptBody)}</code>`;
       metaRow.appendChild(scriptSpan);
     }
 
     if (guide.note) {
       const noteSpan = document.createElement('span');
       noteSpan.className = 'setup-note-text';
-      noteSpan.textContent = `// ${guide.note}`;
+      noteSpan.textContent = guide.note;
       metaRow.appendChild(noteSpan);
     }
 
@@ -208,7 +205,7 @@ export function renderSetup(
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.className = 'provenance-link';
-        link.textContent = `${guide.sourceLabel || 'SOURCE_FILE'} ↗`;
+        link.textContent = `${guide.sourceLabel || 'Source file'} ↗`;
         linkSpan.appendChild(link);
         metaRow.appendChild(linkSpan);
       }
@@ -224,7 +221,7 @@ export function renderSetup(
         chkLink.target = '_blank';
         chkLink.rel = 'noopener noreferrer';
         chkLink.className = 'provenance-link';
-        chkLink.textContent = `REF: ${chk.label} ↗`;
+        chkLink.textContent = `Reference: ${chk.label} ↗`;
         chkSpan.appendChild(chkLink);
         metaRow.appendChild(chkSpan);
       });
@@ -241,9 +238,9 @@ export function renderSetup(
   methodDisclosure.innerHTML = `
     <summary>How setup commands were determined</summary>
     <div class="how-determined-body">
-      <p><strong>Repository-confirmed / Directly observed:</strong> Commands tagged <code>[PARSED_FACT]</code> come straight from manifest script entries (such as <code>package.json -> scripts</code>), CI workflow <code>run:</code> steps, or explicit build targets.</p>
-      <p><strong>Inferred / Suggested:</strong> Commands tagged <code>[INFERRED]</code> or <code>[SUGGESTED]</code> combine lockfiles or detected files (like <code>Dockerfile</code>) with ecosystem conventions when explicit scripts are absent.</p>
-      <p><strong>Not verified:</strong> README code blocks and fallback suggestions have not been executed locally or in CI by Repology.</p>
+      <p><strong>Repository-confirmed (From files):</strong> Commands read directly from package scripts (like <code>package.json -&gt; scripts</code>), automated check (CI) workflows, or explicit build configs.</p>
+      <p><strong>Estimated / Suggested:</strong> Commands guessed from lockfiles or detected files (like <code>Dockerfile</code>) when explicit scripts are missing.</p>
+      <p><strong>Not verified:</strong> README code blocks and fallback suggestions are not executed or tested by Repology.</p>
     </div>
   `;
   panel.appendChild(methodDisclosure);

@@ -487,9 +487,9 @@ describe('Batch 1: Token Validation, Auth-Generation Isolation & Dialog Lifecycl
 
     expect(reopenedInput.value).toBe('');
     expect(statusEl).not.toBeNull();
-    expect(statusEl.textContent).toContain('ACTIVE_SESSION_TOKEN_CONFIGURED');
+    expect(statusEl.textContent).toContain('Token saved for this browser tab (hidden)');
     expect(statusEl.textContent).not.toContain(secretToken);
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[TOKEN_5K]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('Token 5k/hr');
   });
 
   it('prevents duplicate Clear probes on double-click and cancels pending validation when dialog closes', async () => {
@@ -559,7 +559,7 @@ describe('Batch 1: Token Validation, Auth-Generation Isolation & Dialog Lifecycl
     );
 
     await vi.waitFor(() => {
-      expect(document.getElementById('telemetry-token-status').textContent).toBe('[NO_TOKEN]');
+      expect(document.getElementById('telemetry-token-status').textContent).toBe('No Token');
       expect(clearBtn.disabled).toBe(false);
     });
   });
@@ -627,7 +627,7 @@ describe('Batch 1: Token Validation, Auth-Generation Isolation & Dialog Lifecycl
 
     await mainMod.handleExplore('acme/widget');
     expect(document.getElementById('tab-overview')).not.toBeNull();
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[TOKEN_5K]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('Token 5k/hr');
     const repoCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('/repos/acme/widget'));
     expect(repoCall[1].headers.get('Authorization')).toBe('Bearer tok_core_compat_1');
   });
@@ -779,7 +779,7 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
 
     expect(apiMod.getEphemeralToken()).toBeNull();
     expect(sessionStorage.getItem('repology_ephemeral_pat')).toBeNull();
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[NO_TOKEN]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('No Token');
   });
 
   it('prevents candidate response.json() resolving after dialog close from activating', async () => {
@@ -829,7 +829,7 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
 
     expect(apiMod.getEphemeralToken()).toBeNull();
     expect(sessionStorage.getItem('repology_ephemeral_pat')).toBeNull();
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[NO_TOKEN]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('No Token');
   });
 
   it('aborts pending candidate activation on teardownApp() and skips Clear telemetry update after teardown', async () => {
@@ -863,7 +863,7 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(booted.apiMod.getEphemeralToken()).toBeNull();
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[NO_TOKEN]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('No Token');
 
     // Part B: Clear's post-clear probe completes after teardownApp() without updating telemetry DOM
     fetchSpy.mockRestore();
@@ -1069,7 +1069,7 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
     await bootCoreApp();
     document.getElementById('header-rate-telemetry').click();
 
-    expect(document.getElementById('token-dialog-status').textContent).toContain('SESSION_STORAGE_UNAVAILABLE');
+    expect(document.getElementById('token-dialog-status').textContent).toContain('Browser session storage is blocked or unavailable.');
   });
 
   it('surfaces [ERR_STORAGE] without fake success when sessionStorage.removeItem() throws SecurityError during Clear', async () => {
@@ -1133,8 +1133,8 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
     const dialog = document.getElementById('token-dialog');
     expect(dialog.open || dialog.hasAttribute('open')).toBe(true);
     expect(apiMod.getEphemeralToken()).toBe('tok_prev_valid_401_test');
-    expect(document.getElementById('token-dialog-status').textContent).toContain('ACTIVE_SESSION_TOKEN_CONFIGURED');
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[TOKEN_5K]');
+    expect(document.getElementById('token-dialog-status').textContent).toContain('Token saved for this browser tab (hidden)');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('Token 5k/hr');
   });
 
   it('preserves previous valid PAT and [TOKEN_5K] in UI when replacement fails with HTTP 500 or network error', async () => {
@@ -1172,8 +1172,8 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
     });
 
     expect(apiMod.getEphemeralToken()).toBe('tok_prev_valid_500_test');
-    expect(document.getElementById('token-dialog-status').textContent).toContain('ACTIVE_SESSION_TOKEN_CONFIGURED');
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[TOKEN_5K]');
+    expect(document.getElementById('token-dialog-status').textContent).toContain('Token saved for this browser tab (hidden)');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('Token 5k/hr');
 
     // Network error failure
     document.getElementById('input-pat-token').value = 'tok_bad_network';
@@ -1187,7 +1187,7 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
     const dialog = document.getElementById('token-dialog');
     expect(dialog.open || dialog.hasAttribute('open')).toBe(true);
     expect(apiMod.getEphemeralToken()).toBe('tok_prev_valid_500_test');
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[TOKEN_5K]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('Token 5k/hr');
   });
 
   it('cleans up pending validation and input on Escape and #header-btn-esc even when dialog.close() is unavailable', async () => {
@@ -1345,7 +1345,7 @@ describe('Batch 1.1: Token Lifecycle Race-Condition Hardening', () => {
 
     expect(apiMod.getEphemeralToken()).toBe('tok_cross_save_2');
     expect(sessionStorage.getItem('repology_ephemeral_pat')).toBe('tok_cross_save_2');
-    expect(document.getElementById('telemetry-token-status').textContent).toBe('[TOKEN_5K]');
+    expect(document.getElementById('telemetry-token-status').textContent).toBe('Token 5k/hr');
     expect(saveBtn.disabled).toBe(false);
     expect(clearBtn.disabled).toBe(false);
     expect(tokenInput.readOnly).toBe(false);

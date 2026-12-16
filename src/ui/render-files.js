@@ -70,10 +70,9 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
   if (isEntryPoint) {
     const entryBadge = document.createElement('span');
     entryBadge.className = 'badge-tag badge-tag-nominal';
-    entryBadge.style.fontSize = '9px';
-    entryBadge.style.padding = '0 0.3rem';
     entryBadge.style.marginLeft = '0.35rem';
-    entryBadge.textContent = '[ENTRY_NODE]';
+    entryBadge.textContent = 'Entry';
+    entryBadge.title = 'Common starting file or source folder';
     leftGroup.appendChild(entryBadge);
   }
 
@@ -84,7 +83,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
 
   const badge = document.createElement('span');
   badge.className = 'badge-tag';
-  badge.textContent = `[${iconInfo.label.toUpperCase().replace(/\s+/g, '_')}]`;
+  badge.textContent = iconInfo.label;
   rightGroup.appendChild(badge);
 
   const sizeEl = document.createElement('span');
@@ -166,7 +165,7 @@ function createFileRow(entry, owner, repo, defaultBranch, level = 0, options = {
             errRow.style.paddingLeft = `${(level + 1) * 1.25 + 1}rem`;
             const errMsg = res?.error?.message || 'Could not load folder contents.';
             errRow.innerHTML =
-              `<span style="color: var(--color-critical); font-size: 12px;">[ERR_FETCHING_CHILDREN] ${escapeHtml(errMsg)}</span>`;
+              `<span style="color: var(--color-critical); font-size: 12px;">Could not load folder: ${escapeHtml(errMsg)}</span>`;
             const retryBtn = document.createElement('button');
             retryBtn.type = 'button';
             retryBtn.className = 'btn btn-secondary btn-sm';
@@ -256,11 +255,11 @@ export function renderFiles(
     incompleteBanner.className = 'incomplete-tree-banner';
     incompleteBanner.setAttribute('role', 'status');
     incompleteBanner.innerHTML = `
-      <span class="badge-tag badge-tag-warning">[${treeTruncated ? 'INCOMPLETE_TREE // TRUNCATED' : 'INCOMPLETE_TREE // ROOT_ONLY'}]</span>
+      <span class="badge-tag badge-tag-warning">${treeTruncated ? 'Partial tree' : 'Top-level only'}</span>
       <span>${
         treeTruncated
-          ? 'GitHub truncated the recursive file tree due to repository size. Root entries are listed below; expand individual folders to fetch nested paths on demand.'
-          : `Recursive file tree could not be retrieved (${escapeHtml(treeError.message || 'API error')}). Showing root-level directory entries only; expand folders to fetch children.`
+          ? 'This repository is large, so GitHub shortened the full tree. You can still expand folders one by one below.'
+          : `Could not load nested folders (${escapeHtml(treeError.message || 'API error')}). Showing top-level items only; expand folders to load inside.`
       }</span>
     `;
     if (treeError && typeof onRetryRefresh === 'function') {
@@ -268,7 +267,7 @@ export function renderFiles(
       retryBannerBtn.type = 'button';
       retryBannerBtn.id = 'btn-retry-tree';
       retryBannerBtn.className = 'btn btn-secondary btn-sm';
-      retryBannerBtn.textContent = 'RETRY_FULL_TREE ↻';
+      retryBannerBtn.textContent = 'Retry Full Tree';
       retryBannerBtn.addEventListener('click', onRetryRefresh);
       incompleteBanner.appendChild(retryBannerBtn);
     }
@@ -289,7 +288,7 @@ export function renderFiles(
   countDisplay.className = 'text-dim';
   countDisplay.style.fontFamily = 'var(--font-mono)';
   countDisplay.style.fontSize = '12px';
-  countDisplay.textContent = `${entries.length} / ${entries.length} NODES`;
+  countDisplay.textContent = `${entries.length} of ${entries.length} shown`;
 
   const rowsContainer = document.createElement('div');
   rowsContainer.className = 'file-rows-stack';
@@ -353,7 +352,7 @@ export function renderFiles(
       }
       if (matches) visible++;
     });
-    countDisplay.textContent = `${visible} / ${entries.length} NODES`;
+    countDisplay.textContent = `${visible} of ${entries.length} shown`;
   });
 
   filterBar.appendChild(searchInput);
@@ -368,23 +367,23 @@ export function renderFiles(
     errorBox.className = 'radar-telemetry-error';
     const treeErrBadge =
       error.kind === 'rate-limit'
-        ? 'ERR_TREE_RATE_LIMITED'
+        ? 'Limit reached'
         : error.kind === 'network'
-        ? 'ERR_TREE_NETWORK_FAILURE'
+        ? 'Connection error'
         : error.kind === 'server'
-        ? 'ERR_TREE_GITHUB_UNAVAILABLE'
-        : 'ERR_FETCH_TREE';
+        ? 'GitHub unavailable'
+        : 'Load error';
     errorBox.innerHTML = `
-      <div class="error-badge-row"><span class="badge-tag badge-tag-critical">[${escapeHtml(treeErrBadge)}]</span></div>
-      <div class="error-headline">Incomplete Repository Tree</div>
-      <div class="error-log-stream">${escapeHtml(error.message || 'Could not load root directory entries from GitHub.')}</div>
+      <div class="error-badge-row"><span class="badge-tag badge-tag-critical">${escapeHtml(treeErrBadge)}</span></div>
+      <div class="error-headline">File list could not be loaded</div>
+      <div class="error-log-stream">${escapeHtml(error.message || 'Could not load top-level files from GitHub.')}</div>
     `;
     if (typeof onRetryRefresh === 'function') {
       const retryBtn = document.createElement('button');
       retryBtn.type = 'button';
       retryBtn.id = 'btn-retry-tree';
       retryBtn.className = 'btn btn-primary btn-sm';
-      retryBtn.textContent = 'RETRY_TREE_FETCH ↵';
+      retryBtn.textContent = 'Retry';
       retryBtn.addEventListener('click', onRetryRefresh);
       errorBox.appendChild(retryBtn);
     }

@@ -64,7 +64,7 @@ export function renderContribute(
   header.className = 'panel-header-bar';
   header.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">MODULE // 07_CONTRIBUTION_OPPORTUNITIES</span>
+      <span class="panel-id-label">Contribute</span>
     </div>
     <div class="panel-header-right">
       <span class="badge-tag">${escapeHtml(owner)}/${escapeHtml(repo)}</span>
@@ -88,18 +88,18 @@ export function renderContribute(
   const isCachedCount = Boolean((isStaleCache || isCacheHit) && !demoMode);
 
   const checks = [
-    { label: 'CONTRIBUTING_GUIDE', val: contribFile ? 'DETECTED' : 'NOT_FOUND', ok: Boolean(contribFile) },
-    { label: 'CI_AUTOMATION', val: hasCi ? 'WORKFLOWS_DETECTED' : 'NOT_CONFIGURED', ok: hasCi },
-    { label: 'SPDX_LICENSE', val: licenseName || 'UNSPECIFIED', ok: Boolean(licenseName) },
+    { label: 'Contribution Guide', val: contribFile ? 'Found' : 'Not found', ok: Boolean(contribFile) },
+    { label: 'Automated Checks (CI)', val: hasCi ? 'Configured' : 'None detected', ok: hasCi },
+    { label: 'License', val: licenseName || 'Not specified', ok: Boolean(licenseName) },
     {
-      label: isCachedCount ? 'ISSUES_&_PRS (CACHED)' : 'OPEN_ISSUES_&_PRS',
+      label: isCachedCount ? 'Open Issues & PRs (Cached)' : 'Open Issues & PRs',
       val: !issuesEnabled
-        ? 'ISSUES_DISABLED'
+        ? 'Issues disabled'
         : isCachedCount
-        ? `${metadata?.open_issues_count ?? 0} AT_LAST_FETCH (UNCONFIRMED)`
+        ? `${metadata?.open_issues_count ?? 0} when saved`
         : metadata?.open_issues_count
-        ? `${metadata.open_issues_count} OPEN`
-        : '0 OPEN',
+        ? `${metadata.open_issues_count} open`
+        : '0 open',
       ok: issuesEnabled && !isStaleCache,
     },
   ];
@@ -108,10 +108,10 @@ export function renderContribute(
     const card = document.createElement('div');
     card.style.backgroundColor = 'var(--bg-surface-1)';
     card.style.padding = '0.75rem 1rem';
-    card.style.fontFamily = 'var(--font-mono)';
+    card.style.fontFamily = 'var(--font-sans)';
     card.innerHTML = `
-      <span style="font-size: 10px; color: var(--text-muted); display: block; letter-spacing: 0.06em;">${escapeHtml(chk.label)}</span>
-      <span style="font-size: 12px; font-weight: 700; color: ${chk.ok ? '#10B981' : '#F59E0B'}; margin-top: 0.2rem; display: block;">
+      <span style="font-size: 11px; color: var(--text-muted); display: block;">${escapeHtml(chk.label)}</span>
+      <span style="font-size: 13px; font-weight: 700; color: ${chk.ok ? 'var(--color-nominal)' : 'var(--color-warning)'}; margin-top: 0.2rem; display: block;">
         ${escapeHtml(chk.val)}
       </span>
     `;
@@ -176,27 +176,27 @@ export function renderContribute(
   issuesNode.innerHTML = `
     <div>
       <div class="node-header">
-        <span class="node-title">01 // ISSUE_TRACKER</span>
+        <span class="node-title">Issues</span>
         ${
           !issuesEnabled
-            ? '<span class="badge-tag badge-tag-warning">[ISSUES_DISABLED]</span>'
+            ? '<span class="badge-tag badge-tag-warning">Issues disabled</span>'
             : openIssuesCount !== null
             ? isCachedCount
-              ? `<span class="badge-tag badge-tag-warning">[CACHED_COUNT: ${openIssuesCount} // UNCONFIRMED]</span>`
-              : `<span class="badge-tag">[OPEN_ISSUES_&_PRS: ${openIssuesCount}]</span>`
+              ? `<span class="badge-tag badge-tag-warning">Cached: ${openIssuesCount}</span>`
+              : `<span class="badge-tag">${openIssuesCount} open issues &amp; PRs</span>`
             : ''
         }
       </div>
       <p class="node-desc">
         ${
           issuesEnabled
-            ? 'Inspect live bug reports, proposed feature requests, or filter by beginner-friendly entry labels.'
-            : 'GitHub Issues are disabled on this repository. Check Pull Requests or upstream mailing lists/contributing docs.'
+            ? 'Browse bug reports, feature requests, and beginner-friendly tasks labeled "good first issue".'
+            : 'GitHub Issues are turned off on this repository. Check open Pull Requests or contribution docs instead.'
         }
       </p>
       <div class="live-issues-stream" id="live-issues-stream" style="margin-top: 0.75rem; border-top: 1px solid var(--border-subtle); padding-top: 0.5rem;">
-        <span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">${
-          issuesEnabled ? '[SCANNING_GOOD_FIRST_ISSUES...]' : '[ISSUES_TRACKER_DISABLED_BY_REPO]'
+        <span class="text-muted" style="font-size: 12px;">${
+          issuesEnabled ? 'Checking for good first issues...' : 'Issues are disabled for this repository.'
         }</span>
       </div>
     </div>
@@ -204,10 +204,10 @@ export function renderContribute(
       issuesEnabled
         ? `<div class="node-actions" style="margin-top: 0.75rem;">
             <a href="${escapeHtml(ghBase)}/issues" class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer">
-              ALL_ISSUES ↗
+              All Issues <span aria-hidden="true">↗</span>
             </a>
             <a href="${escapeHtml(ghBase)}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
-              GOOD_FIRST_ISSUE ↗
+              Good First Issues <span aria-hidden="true">↗</span>
             </a>
           </div>`
         : ''
@@ -238,7 +238,7 @@ export function renderContribute(
         stream.innerHTML = `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
             <span style="color: var(--color-warning); font-family: var(--font-sans); font-size: 12px;">${escapeHtml(msg)}</span>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">RETRY_ISSUES</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">Retry</button>
           </div>
         `;
         stream.querySelector('#btn-retry-issues')?.addEventListener(
@@ -256,20 +256,20 @@ export function renderContribute(
       { isCached = false, isStale = false, issueFetchedAt = null, queryKind = 'good-first-issue' } = {}
     ) => {
       const headingHtml = demoMode
-        ? `<div class="issue-stream-heading" style="color: #F59E0B;">
-             DEMO_FIXTURE_ISSUES [SAMPLE: ${items.length} // STATIC]
+        ? `<div class="issue-stream-heading" style="color: var(--color-warning);">
+             Sample demo issues (${items.length})
            </div>`
         : isStale || isCached
-        ? `<div class="issue-stream-heading" style="color: #F59E0B; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
-             <span>CACHED_ISSUES [FETCHED: ${escapeHtml(formatTimestamp(issueFetchedAt || fetchedAt))} // NOT CONFIRMED CURRENTLY OPEN]</span>
-             <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">REFRESH_LIVE_ISSUES</button>
+        ? `<div class="issue-stream-heading" style="color: var(--color-warning); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
+             <span>Saved issues from ${escapeHtml(formatTimestamp(issueFetchedAt || fetchedAt))} (check GitHub for latest status)</span>
+             <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-issues">Refresh Live</button>
            </div>`
         : queryKind === 'recent-open'
-        ? `<div class="issue-stream-heading" style="color: var(--color-info, #60A5FA);">
-             RECENT_OPEN_ISSUES [UNFILTERED // ${items.length} — loaded on demand]
+        ? `<div class="issue-stream-heading" style="color: var(--color-info);">
+             Recent open issues (${items.length}, not filtered by difficulty)
            </div>`
-        : `<div class="issue-stream-heading" style="color: #10B981;">
-             LIVE_GOOD_FIRST_ISSUES [FOUND: ${items.length}]
+        : `<div class="issue-stream-heading" style="color: var(--color-nominal);">
+             Open "good first issue" tasks (${items.length})
            </div>`;
 
       const staleWarningHtml =
@@ -400,7 +400,7 @@ export function renderContribute(
 
     if (streamEl) {
       streamEl.innerHTML =
-        '<span class="text-muted" style="font-family: var(--font-mono); font-size: 11px;">[SCANNING_GOOD_FIRST_ISSUES...]</span>';
+        '<span class="text-muted" style="font-size: 12px;">Checking for good first issues...</span>';
     }
 
     const activeFetch = getRepoIssues(owner, repo, {
@@ -538,16 +538,16 @@ export function renderContribute(
   prNode.innerHTML = `
     <div>
       <div class="node-header">
-        <span class="node-title">02 // PULL_REQUESTS</span>
-        <span class="badge-tag">[ACTIVE_REVIEWS]</span>
+        <span class="node-title">Pull Requests</span>
+        <span class="badge-tag">Open reviews</span>
       </div>
       <p class="node-desc">
-        Examine open contributor pull requests, recent branch merges, and review discussions.
+        See how contributors submit changes, pass reviews, and get code merged into this project.
       </p>
     </div>
     <div class="node-actions">
       <a href="${escapeHtml(ghBase)}/pulls" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
-        OPEN_PRS ↗
+        Open Pull Requests <span aria-hidden="true">↗</span>
       </a>
     </div>
   `;
@@ -563,23 +563,23 @@ export function renderContribute(
   contribNode.innerHTML = `
     <div>
       <div class="node-header">
-        <span class="node-title">03 // CONTRIBUTING_GUIDE</span>
-        <span class="badge-tag ${contribFile ? 'badge-tag-nominal' : ''}">${contribFile ? `[FOUND: ${safeContribName}]` : '[NOT_DETECTED]'}</span>
+        <span class="node-title">Contributing Guide</span>
+        <span class="badge-tag ${contribFile ? 'badge-tag-nominal' : ''}">${contribFile ? `Found: ${safeContribName}` : 'Not found'}</span>
       </div>
       <p class="node-desc">
         ${contribFile
-          ? `Repository provides explicit guidelines in ${safeContribName} for branch naming, linting, and tests.`
-          : 'No standalone CONTRIBUTING file detected in root. Review the README for contribution guidelines.'}
+          ? `Read ${safeContribName} before opening a pull request for branch naming, formatting, and test rules.`
+          : 'No standalone CONTRIBUTING file was found in the top folder. Check the README for contributor notes.'}
       </p>
     </div>
     <div class="node-actions">
       ${contribFile ? `
         <a href="${safeContribHref}" class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer">
-          VIEW_${safeContribName.toUpperCase()} ↗
+          Open ${safeContribName} <span aria-hidden="true">↗</span>
         </a>
       ` : `
         <a href="${escapeHtml(ghBase)}#readme" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
-          CHECK_README ↗
+          Check README <span aria-hidden="true">↗</span>
         </a>
       `}
     </div>
@@ -597,21 +597,21 @@ export function renderContribute(
   licenseNode.innerHTML = `
     <div>
       <div class="node-header">
-        <span class="node-title">04 // COMPLIANCE_LICENSE</span>
-        <span class="badge-tag ${licenseName ? 'badge-tag-info' : ''}">[${safeLicenseName || 'NO_SPDX'}]</span>
+        <span class="node-title">License</span>
+        <span class="badge-tag ${licenseName ? 'badge-tag-info' : ''}">${safeLicenseName || 'Not specified'}</span>
       </div>
       <p class="node-desc">
-        ${licenseName ? `Governed under ${safeLicenseName}. Check usage and redistribution terms before cloning.` : 'No standard SPDX license reported in GitHub metadata.'}
+        ${licenseName ? `Licensed under ${safeLicenseName}. Check terms if you plan to reuse or share code.` : 'No standard license identifier was reported by GitHub.'}
       </p>
     </div>
     <div class="node-actions">
       ${licenseFile ? `
         <a href="${safeLicenseHref}" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
-          VIEW_${safeLicenseFile.toUpperCase()} ↗
+          Open ${safeLicenseFile} <span aria-hidden="true">↗</span>
         </a>
       ` : `
         <a href="${escapeHtml(ghBase)}" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
-          GH_SOURCE ↗
+          View Repository <span aria-hidden="true">↗</span>
         </a>
       `}
     </div>
@@ -625,16 +625,16 @@ export function renderContribute(
   checklistCard.innerHTML = `
     <div>
       <div class="node-header">
-        <span class="node-title">05 // PULL_REQUEST_STANDARDS_CHECKLIST</span>
-        <span class="badge-tag badge-tag-nominal">CONVENTIONAL_COMMITS</span>
+        <span class="node-title">Pull Request Checklist</span>
+        <span class="badge-tag badge-tag-nominal">Template</span>
       </div>
       <p class="node-desc">
-        Standard boilerplate checklist ready for PR submissions to <code>${escapeHtml(owner)}/${escapeHtml(repo)}</code>.
+        Quick starter checklist you can paste when opening a pull request on <code>${escapeHtml(owner)}/${escapeHtml(repo)}</code>.
       </p>
     </div>
     <div class="node-actions">
       <button type="button" class="btn btn-primary btn-sm" id="btn-copy-pr-template">
-        [COPY_PR_CHECKLIST]
+        Copy PR Checklist
       </button>
     </div>
   `;
@@ -654,10 +654,10 @@ Closes #`;
 
     const ok = await copyTextToClipboard(template);
     if (ok) {
-      showButtonFeedback(copyPrBtn, '[CHECKLIST_COPIED ✓]', { resetText: '[COPY_PR_CHECKLIST]' });
+      showButtonFeedback(copyPrBtn, 'Checklist Copied ✓', { resetText: 'Copy PR Checklist' });
       announceLiveStatus('Copied PR checklist to clipboard.');
     } else {
-      showButtonFeedback(copyPrBtn, '[COPY_FAILED]', { resetText: '[COPY_PR_CHECKLIST]', isError: true });
+      showButtonFeedback(copyPrBtn, 'Copy Failed', { resetText: 'Copy PR Checklist', isError: true });
       announceLiveStatus('Failed to copy PR checklist.');
     }
   });
@@ -671,7 +671,7 @@ Closes #`;
     <summary>How contribution opportunities & beginner signals were determined</summary>
     <div class="how-determined-body">
       <p><strong>Directly observed:</strong> Issue previews come from GitHub's REST Issues endpoint (filtering for <code>good first issue</code> on demand when opening this tab). GitHub's <code>open_issues_count</code> includes open pull requests, and issue labels shown are set by repository maintainers on GitHub.</p>
-      <p><strong>Repology classifications:</strong> The Beginner Friendliness Scorecard sums deterministic checks across observed files and lazy issue scans; items depending on unverified or stale data are marked <code>[UNAVAILABLE]</code> instead of penalized or guessed.</p>
+      <p><strong>Repology classifications:</strong> The Beginner Friendliness Scorecard sums deterministic checks across observed files and lazy issue scans; items depending on unverified or stale data are marked <strong>Not checked</strong> instead of penalized or guessed.</p>
     </div>
   `;
   panel.appendChild(methodDisclosure);

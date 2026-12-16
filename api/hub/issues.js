@@ -14,6 +14,7 @@ import {
 import { CACHE_TTLS, executeCachedDiscoveryRequest, hubCache } from '../_lib/cache.js';
 import { ipRateLimiter, upstreamBudgetGuard } from '../_lib/rate-limit.js';
 import { githubRequest } from '../_lib/github.js';
+import { extractIssueBodyEvidence } from '../../src/hub/beginner-discovery.js';
 
 const REST_CURSOR_REGEX = /^rest_page_(\d+)$/;
 
@@ -67,30 +68,60 @@ export function normalizeRestIssueItem(item) {
   const htmlUrl = sanitizeHttpsUrl(item.html_url);
   const fullName = parseRepoSlugFromApiUrl(item.repository_url);
   const title = typeof item.title === 'string' ? item.title.trim() : '';
-  if (!htmlUrl || !fullName || !title || !Number.isFinite(Number(item.number))) {
+  const issueNum = Number(item.number);
+  if (!htmlUrl || !fullName || !title || !Number.isSafeInteger(issueNum) || issueNum <= 0) {
+    return null;
+  }
+  try {
+    const parsedHtml = new URL(htmlUrl);
+    if (
+      parsedHtml.origin !== 'https://github.com' ||
+      !parsedHtml.pathname.toLowerCase().startsWith(`/${fullName.toLowerCase()}/issues/`)
+    ) {
+      return null;
+    }
+  } catch {
     return null;
   }
 
+  const hasAssigneeData = Array.isArray(item.assignees) || item.assignee !== undefined;
   const assigneeCount = Array.isArray(item.assignees) ? item.assignees.length : item.assignee ? 1 : 0;
+  const rawState = typeof item.state === 'string' ? item.state.trim().toUpperCase() : '';
+  const state = rawState === 'OPEN' || rawState === 'CLOSED' ? rawState : 'UNKNOWN';
+  const commentsNum =
+    item.comments !== undefined && item.comments !== null && item.comments !== '' && Number.isFinite(Number(item.comments)) && Number(item.comments) >= 0
+      ? Number(item.comments)
+      : null;
 
   return {
-    id: String(item.node_id || item.id || `${fullName}#${item.number}`),
-    number: Number(item.number),
+    id: String(item.node_id || item.id || `${fullName}#${issueNum}`),
+    number: issueNum,
     title,
     htmlUrl,
-    state: typeof item.state === 'string' ? item.state.toUpperCase() : 'OPEN',
-    createdAt: typeof item.created_at === 'string' ? item.created_at : null,
-    updatedAt: typeof item.updated_at === 'string' ? item.updated_at : null,
-    commentsCount: Number.isFinite(Number(item.comments)) ? Number(item.comments) : 0,
-    isUnassigned: assigneeCount === 0,
+    state,
+    stateReason:
+      typeof item.state_reason === 'string' && item.state_reason.trim() ? item.state_reason.trim() : null,
+    createdAt: typeof item.created_at === 'string' && item.created_at.trim() ? item.created_at.trim() : null,
+    updatedAt: typeof item.updated_at === 'string' && item.updated_at.trim() ? item.updated_at.trim() : null,
+    commentsCount: commentsNum,
+    isUnassigned: hasAssigneeData ? assigneeCount === 0 : null,
+    isDraft: item.draft === true,
+    isLocked: item.locked === true ? true : item.locked === false ? false : null,
+    activeLockReason:
+      typeof item.active_lock_reason === 'string' && item.active_lock_reason.trim()
+        ? item.active_lock_reason.trim()
+        : null,
     labels: normalizeLabels(item.labels),
+    descriptionEvidence: extractIssueBodyEvidence(item.body),
     repository: {
       fullName,
       htmlUrl: `https://github.com/${fullName}`,
       primaryLanguage: null,
       stargazersCount: null,
       pushedAt: null,
-      isArchived: null,
+      isArchived: item.repository?.archived === true ? true : item.repository?.archived === false ? false : null,
+      archiveStatus:
+        item.repository?.archived === true ? 'archived' : item.repository?.archived === false ? 'active' : 'unknown',
       licenseSpdx: null,
     },
     provenance: {
@@ -181,14 +212,45 @@ export function createIssuesHandler({
           return restRes;
         }
 
-        const rawData = restRes.data || {};
-        const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
-        const items = rawItems.map(normalizeRestIssueItem).filter(Boolean);
-        const totalCount = Math.max(0, Number(rawData.total_count) || 0);
+        const rawData = restRes.data;
+        if (!rawData || typeof rawData !== 'object' || !Array.isArray(rawData.items)) {
+          return {
+            ok: false,
+            status: 502,
+            code: 'UPSTREAM_ERROR',
+            message: 'GitHub returned an invalid issue search payload (missing items array).',
+            retryAfterSeconds: null,
+          };
+        }
+
+        const rawItems = rawData.items;
+        let malformedItemCount = 0;
+        const items = [];
+        for (const rawItem of rawItems) {
+          const normalized = normalizeRestIssueItem(rawItem);
+          if (normalized) {
+            items.push(normalized);
+          } else {
+            const isExpectedFilterSkip =
+              rawItem && typeof rawItem === 'object' && (Boolean(rawItem.pull_request) || rawItem.repository?.private === true);
+            if (!isExpectedFilterSkip) {
+              malformedItemCount += 1;
+            }
+          }
+        }
+
+        const hasValidTotal =
+          rawData.total_count !== undefined &&
+          rawData.total_count !== null &&
+          rawData.total_count !== '' &&
+          Number.isFinite(Number(rawData.total_count));
+        const totalCount = hasValidTotal ? Math.max(0, Number(rawData.total_count)) : items.length;
         const maxReachable = Math.floor(MAX_SEARCH_RESULTS / params.perPage) * params.perPage;
         const cappedTotalCount = Math.min(totalCount, maxReachable);
         const hasNextPage =
           (restPage + 1) * params.perPage <= MAX_SEARCH_RESULTS && restPage * params.perPage < cappedTotalCount;
+        const incompleteResults = Boolean(rawData.incomplete_results);
+        const partialResponse = incompleteResults || malformedItemCount > 0 || !hasValidTotal;
 
         return {
           ok: true,
@@ -198,13 +260,17 @@ export function createIssuesHandler({
             meta: {
               perPage: params.perPage,
               totalCount,
+              totalCountKnown: hasValidTotal,
+              incompleteResults,
+              malformedItemCount,
+              partialResponse,
               hasNextPage,
               endCursor: hasNextPage ? `rest_page_${restPage + 1}` : null,
               hasPreviousPage: restPage > 1,
               startCursor: restPage > 1 ? `rest_page_${restPage - 1}` : null,
               graphqlCost: null,
               cache: 'MISS',
-              degraded: false,
+              degraded: partialResponse,
               generatedAt: new Date(nowFn()).toISOString(),
             },
             items,

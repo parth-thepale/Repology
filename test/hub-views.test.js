@@ -188,7 +188,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       }
 
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('UNRECOGNIZED_PATH');
+      expect(container.textContent).toContain('404 · Unknown Hub route');
       expect(container.querySelector('[data-hub-link="/hub"]')).not.toBeNull();
       expect(container.querySelector('[data-core-home-link="true"]')).not.toBeNull();
     });
@@ -213,10 +213,10 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       const openReposAnchor = gatewaySection.querySelector('a[href="/hub/repos"][data-hub-link="/hub/repos"]');
       const openIssuesAnchor = gatewaySection.querySelector('a[href="/hub/issues"][data-hub-link="/hub/issues"]');
       expect(openReposAnchor).not.toBeNull();
-      expect(openReposAnchor.textContent).toContain('OPEN_REPOSITORIES');
+      expect(openReposAnchor.textContent).toContain('Browse Repositories');
       expect(openReposAnchor.hasAttribute('target')).toBe(false);
       expect(openIssuesAnchor).not.toBeNull();
-      expect(openIssuesAnchor.textContent).toContain('OPEN_ISSUES');
+      expect(openIssuesAnchor.textContent).toContain('Browse Issues');
       expect(openIssuesAnchor.hasAttribute('target')).toBe(false);
 
       for (const preset of CURATED_DISCOVERY_PRESETS) {
@@ -257,7 +257,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       fullViewAnchors[0].click();
       expect(navHub).toHaveBeenNthCalledWith(1, '/hub/repos');
       expect(navHub).toHaveBeenNthCalledWith(2, fullViewAnchors[0].getAttribute('data-hub-link'));
-      expect(container.textContent).toContain('SELECT A PRESET ABOVE TO PREVIEW');
+      expect(container.textContent).toContain('Pick a quick search above to preview results');
     });
 
     it('fetches repo preset preview (max 6 cards), exposes shareable View All link, and clears back to idle', async () => {
@@ -295,11 +295,11 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       expect(navHub).toHaveBeenCalledWith(viewAllLink.getAttribute('data-hub-link'));
 
       const clearBtn = [...container.querySelectorAll('button')].find(
-        (b) => b.textContent === 'CLEAR_PREVIEW'
+        (b) => b.textContent === 'Clear preview'
       );
       expect(clearBtn).not.toBeNull();
       clearBtn.click();
-      expect(container.textContent).toContain('SELECT A PRESET ABOVE TO PREVIEW');
+      expect(container.textContent).toContain('Pick a quick search above to preview results');
     });
 
     it('previews issue presets and handles stale fallback & cooldown banners cleanly', async () => {
@@ -349,7 +349,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       expect(container.textContent).toContain('#101');
 
       const inspectBtn = [...container.querySelectorAll('button')].find(
-        (b) => b.textContent === 'INSPECT_REPO'
+        (b) => b.textContent === 'Analyze Repo'
       );
       inspectBtn.click();
       expect(inspectRepo).toHaveBeenCalledWith('acme/widget');
@@ -436,7 +436,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       resetBtn.click();
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(syncUrl).toHaveBeenLastCalledWith('/hub/repos', { state: { hubSearched: false } });
-      expect(container.textContent).toContain('SEARCH PUBLIC GITHUB REPOSITORIES');
+      expect(container.textContent).toContain('Search public GitHub repositories');
     });
 
     it('blocks overly long keyword locally via getRepoInputHints and focuses #hub-search-input', () => {
@@ -526,7 +526,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       expect(container.textContent).toMatch(/incomplete/i);
 
       // Card actions: Inspect in Analyzer & Find Issues
-      const inspectBtn = container.querySelector('button[aria-label="Inspect acme/repo-1 in Core Analyzer"]');
+      const inspectBtn = container.querySelector('button[aria-label="Analyze acme/repo-1 in Core Analyzer"]');
       inspectBtn.click();
       expect(inspectRepo).toHaveBeenCalledWith('acme/repo-1');
 
@@ -615,7 +615,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
 
       // Idle provenance strip visible, 0 fetches
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('[REST_ISSUE_SEARCH // NO_N+1_HYDRATION]');
+      expect(container.textContent).toContain('Open issues only (PRs excluded)');
 
       // Invalid repo slug blocks submit locally
       const repoInput = container.querySelector('input[name="repo"]');
@@ -636,8 +636,8 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
 
       // Null repo enrichment renders '—' rather than 0 or fabricated values
       const cardText = container.querySelector('.hub-card').textContent;
-      expect(cardText).toContain('REPO_STARS');
-      expect(cardText).toContain('REPO_LANG');
+      expect(cardText).toContain('Repo stars');
+      expect(cardText).toContain('Language');
       expect(cardText).toContain('—');
       expect(cardText.toLowerCase()).toContain('unavailable in rest search');
 
@@ -910,7 +910,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       });
 
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('[REPOSITORIES // ZERO_AUTO_FETCH]');
+      expect(container.textContent).toContain('Ready to search');
     });
 
     it('keeps bare /hub/issues idle with zero requests even when historyState.hubSearched is true', () => {
@@ -924,7 +924,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       });
 
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('[ISSUES // ZERO_AUTO_FETCH]');
+      expect(container.textContent).toContain('Ready to search');
     });
 
     it('uses URL over conflicting historyState on explicit repository query and triggers exactly one request', async () => {
@@ -1021,7 +1021,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       });
       await flushAsync();
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(container.textContent).toContain('[REPOSITORIES // ZERO_AUTO_FETCH]');
+      expect(container.textContent).toContain('Ready to search');
 
       // Issues: search -> reset -> fresh mount on reset URL/state
       let syncedIssueUrl = '/hub/issues';
@@ -1051,7 +1051,7 @@ describe('Batch 2D Hub Views — Discover, Repositories, Issues & Presenters', (
       });
       await flushAsync();
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(container.textContent).toContain('[ISSUES // ZERO_AUTO_FETCH]');
+      expect(container.textContent).toContain('Ready to search');
     });
   });
 });

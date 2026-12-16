@@ -94,11 +94,11 @@ export function renderDependencies(
     emptyState.className = 'dep-empty-state';
     if (manifestUnavailable) {
       emptyState.innerHTML = `
-        <div class="dep-empty-icon">⚠</div>
-        <div class="dep-empty-title">DEPENDENCIES_UNAVAILABLE // MANIFEST_NOT_FETCHED</div>
+        <div class="dep-empty-icon" aria-hidden="true">⚠</div>
+        <div class="dep-empty-title">Dependencies could not be loaded</div>
         <p class="dep-empty-desc">
-          ${detectedManifestList ? `Detected root manifest (${detectedManifestList}), but dependency contents could not be loaded. ` : ''}
-          ${escapeHtml(manifestSkippedReason || manifestError?.message || 'GitHub did not return the manifest file.')}
+          ${detectedManifestList ? `Found a package file (${detectedManifestList}), but could not load its contents. ` : ''}
+          ${escapeHtml(manifestSkippedReason || manifestError?.message || 'GitHub did not return the package file.')}
         </p>
         ${
           typeof onRetryRefresh === 'function'
@@ -116,13 +116,13 @@ export function renderDependencies(
       }
     } else {
       emptyState.innerHTML = `
-        <div class="dep-empty-icon">⚲</div>
-        <div class="dep-empty-title">NO_PACKAGE_DEPENDENCIES_DISCOVERED</div>
+        <div class="dep-empty-icon" aria-hidden="true">○</div>
+        <div class="dep-empty-title">No packages found</div>
         <p class="dep-empty-desc">
           ${
             hasManifest
-              ? `Detected <code>${escapeHtml(manifestType)}</code>, but no external dependencies were declared or extracted.`
-              : 'No recognized package manifest (<code>package.json</code>, <code>requirements.txt</code>, <code>pyproject.toml</code>, <code>go.mod</code>, <code>Cargo.toml</code>) was found in the repository root.'
+              ? `Found <code>${escapeHtml(manifestType)}</code>, but no external packages were listed in it.`
+              : 'No supported package list (manifest file like <code>package.json</code>, <code>requirements.txt</code>, <code>pyproject.toml</code>, <code>go.mod</code>, or <code>Cargo.toml</code>) was found in the top folder.'
           }
         </p>
       `;
@@ -137,14 +137,14 @@ export function renderDependencies(
   provStrip.className = 'safety-strip';
   provStrip.style.flexWrap = 'wrap';
   provStrip.innerHTML = `
-    <span class="badge-tag badge-tag-nominal">[PARSED_FACT]</span>
-    <span>Package names and version specifiers below are parsed directly from ${
+    <span class="badge-tag badge-tag-nominal">From files</span>
+    <span>Package names and versions are read directly from ${
       manifestUrl
         ? `<a href="${escapeHtml(sanitizeExternalUrl(manifestUrl))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(manifestType)}</code> ↗</a>`
         : `<code>${escapeHtml(manifestType)}</code>`
-    }.</span>
-    <span class="badge-tag badge-tag-info">[INFERRED]</span>
-    <span>Framework signatures and domain clusters are inferred from dependency names.</span>
+    } (the project's dependency list).</span>
+    <span class="badge-tag badge-tag-info">Estimated</span>
+    <span>Framework and tool categories are guessed from package names.</span>
   `;
   depConsole.appendChild(provStrip);
 
@@ -166,28 +166,28 @@ export function renderDependencies(
   signaturesGrid.className = 'dep-signatures-grid';
   signaturesGrid.innerHTML = `
     <div class="dep-sig-card">
-      <div class="dep-sig-label">FRAMEWORK_SIGNATURE [INFERRED]</div>
+      <div class="dep-sig-label">Framework (estimated)</div>
       <div class="dep-sig-val ${signatures.framework ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.framework || 'Vanilla / Library')}
       </div>
       ${formatSigEvidence(signatureEvidence.framework, 'No signature framework package matched')}
     </div>
     <div class="dep-sig-card">
-      <div class="dep-sig-label">BUILD_&_BUNDLER [INFERRED]</div>
+      <div class="dep-sig-label">Build Tool / Bundler (estimated)</div>
       <div class="dep-sig-val ${signatures.bundler ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.bundler || 'Standard / Unbundled')}
       </div>
       ${formatSigEvidence(signatureEvidence.bundler, 'No explicit bundler package matched')}
     </div>
     <div class="dep-sig-card">
-      <div class="dep-sig-label">TEST_HARNESS [INFERRED]</div>
+      <div class="dep-sig-label">Test Tool (estimated)</div>
       <div class="dep-sig-val ${signatures.testRunner ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.testRunner || 'None declared')}
       </div>
       ${formatSigEvidence(signatureEvidence.testRunner, 'No test framework package matched')}
     </div>
     <div class="dep-sig-card">
-      <div class="dep-sig-label">STYLING_ENGINE [INFERRED]</div>
+      <div class="dep-sig-label">Styling (estimated)</div>
       <div class="dep-sig-val ${signatures.styling ? 'text-primary' : 'text-muted'}">
         ${escapeHtml(signatures.styling || 'Standard CSS / None')}
       </div>
@@ -245,15 +245,15 @@ export function renderDependencies(
   tableHeader.className = 'dep-table-header-row';
   tableHeader.innerHTML = `
     <div class="dep-table-title-group">
-      <span class="dep-table-title">MANIFEST_REGISTRY_EXPLORER</span>
-      <span class="badge-tag">[${allDependencies.length}_PACKAGES]</span>
+      <span class="dep-table-title">All packages</span>
+      <span class="badge-tag">${allDependencies.length} total</span>
     </div>
     <div class="dep-search-box">
       <input
         type="search"
         id="dep-search-input"
         class="dep-search-input"
-        placeholder="FILTER_PACKAGES: e.g. react, vite, test..."
+        placeholder="Filter packages (e.g. react, vite, test)..."
         aria-label="Filter dependencies by package name"
       />
     </div>
@@ -268,11 +268,11 @@ export function renderDependencies(
   table.innerHTML = `
     <thead>
       <tr>
-        <th>PACKAGE_NAME</th>
-        <th>VERSION</th>
-        <th>SCOPE</th>
-        <th>MANIFEST_SOURCE</th>
-        <th style="text-align: right;">REGISTRY_SOURCE</th>
+        <th>Package</th>
+        <th>Version</th>
+        <th>Used for</th>
+        <th>Declared in</th>
+        <th style="text-align: right;">Registry</th>
       </tr>
     </thead>
     <tbody id="dep-table-body">
@@ -282,6 +282,7 @@ export function renderDependencies(
             const depManifest = dep.manifestFile || manifestFile || 'manifest';
             const depSourceLabel = dep.sourceSection ? `${depManifest} -> ${dep.sourceSection}` : depManifest;
             const depManifestUrl = owner && repo && dep.manifestFile ? buildGithubFileUrl(owner, repo, defaultBranch, dep.manifestFile) : manifestUrl;
+            const scopeLabel = dep.type === 'prod' ? 'Runtime' : dep.type === 'dev' ? 'Dev' : dep.type === 'peer' ? 'Peer' : String(dep.type);
             return `
         <tr data-name="${escapeHtml(dep.name.toLowerCase())}">
           <td class="dep-name-cell">
@@ -294,7 +295,7 @@ export function renderDependencies(
           </td>
           <td>
             <span class="badge-tag ${dep.type === 'prod' ? 'badge-tag-nominal' : 'badge-tag'}">
-              ${escapeHtml(String(dep.type).toUpperCase())}_DEP
+              ${escapeHtml(scopeLabel)}
             </span>
           </td>
           <td class="dep-source-cell">

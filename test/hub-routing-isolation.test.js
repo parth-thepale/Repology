@@ -2,7 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { JSDOM } from 'jsdom';
-import { clearApiCache, clearEphemeralToken } from '../src/services/github-api.js';
+import {
+  clearApiCache,
+  clearEphemeralToken,
+  cancelScheduledRateLimitRecovery,
+} from '../src/services/github-api.js';
+import { clearAnalysisSnapshots } from '../src/services/repository-service.js';
+import { defaultHubClient } from '../src/hub/hub-api.js';
+import * as mainMod from '../src/main.js';
 import { withAnalyzeApiBridge } from './helpers/mock-analyze-api.js';
 
 function buildHeadMarkup() {
@@ -22,8 +29,11 @@ function buildHeaderAndAppMarkup({ includeModeNav = true } = {}) {
   const modeNav = includeModeNav
     ? `
       <nav class="header-mode-nav" aria-label="Primary sections">
-        <a href="/" class="header-nav-link active" id="nav-analyzer" aria-current="page">ANALYZER</a>
-        <a href="/hub" class="header-nav-link" id="nav-hub">HUB</a>
+        <a href="/" class="header-nav-link active" id="nav-analyzer" aria-current="page">Analyzer</a>
+        <a href="/hub/repos" class="header-nav-link" id="nav-repos">Repositories</a>
+        <a href="/hub/issues" class="header-nav-link" id="nav-issues">Issues</a>
+        <a href="/hub/programs" class="header-nav-link" id="nav-programs">Programs</a>
+        <a href="/hub" class="header-nav-link" id="nav-hub">Hub</a>
       </nav>
     `
     : '';
@@ -122,12 +132,19 @@ function createCoreApiFetchMock() {
 }
 
 async function bootAppAt(urlPath, { includeModeNav = true } = {}) {
-  vi.resetModules();
+  // Tear down prior app instance and reset caches before swapping DOM so timers/listeners never leak across boots
+  mainMod.teardownApp();
+  clearApiCache();
+  clearAnalysisSnapshots();
+  clearEphemeralToken();
+  cancelScheduledRateLimitRecovery({ invalidateInFlight: true });
+  defaultHubClient.reset();
+
   document.head.innerHTML = buildHeadMarkup();
   document.body.innerHTML = buildHeaderAndAppMarkup({ includeModeNav });
   window.history.replaceState({}, '', urlPath);
-  const mod = await import('../src/main.js');
-  return mod;
+  mainMod.bootApp();
+  return mainMod;
 }
 
 describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
@@ -135,14 +152,20 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
     localStorage.clear();
     sessionStorage.clear();
     clearApiCache();
+    clearAnalysisSnapshots();
     clearEphemeralToken();
+    cancelScheduledRateLimitRecovery({ invalidateInFlight: true });
+    defaultHubClient.reset();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
-    if (typeof globalThis.__repologyMainCleanup === 'function') {
-      globalThis.__repologyMainCleanup();
-    }
+    mainMod.teardownApp();
+    clearApiCache();
+    clearAnalysisSnapshots();
+    clearEphemeralToken();
+    cancelScheduledRateLimitRecovery({ invalidateInFlight: true });
+    defaultHubClient.reset();
     document.body.innerHTML = '';
     window.history.replaceState({}, '', '/');
     vi.restoreAllMocks();
@@ -153,19 +176,19 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
       {
         path: '/hub',
         subroute: 'discover',
-        title: 'HUB // DISCOVER // REPOLOGY',
+        title: 'Open Source Hub - Repology',
         canonical: 'https://repology.vercel.app/hub',
       },
       {
         path: '/hub/repos',
         subroute: 'repos',
-        title: 'HUB // REPOSITORIES // REPOLOGY',
+        title: 'Repositories - Open Source Hub | Repology',
         canonical: 'https://repology.vercel.app/hub/repos',
       },
       {
         path: '/hub/issues',
         subroute: 'issues',
-        title: 'HUB // ISSUES // REPOLOGY',
+        title: 'Issues - Open Source Hub | Repology',
         canonical: 'https://repology.vercel.app/hub/issues',
       },
     ];
@@ -183,9 +206,17 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
       const calledUrls = fetchSpy.mock.calls.map(([u]) => String(u));
       expect(calledUrls).toEqual([]);
 
-      // Header state & <main aria-live> management
-      expect(document.getElementById('nav-hub').classList.contains('active')).toBe(true);
-      expect(document.getElementById('nav-hub').getAttribute('aria-current')).toBe('page');
+      // Header state & <main aria-live> management (specific nav link active for each Hub route)
+      const expectedNavId =
+        route.subroute === 'repos'
+          ? 'nav-repos'
+          : route.subroute === 'issues'
+            ? 'nav-issues'
+            : route.subroute === 'programs'
+              ? 'nav-programs'
+              : 'nav-hub';
+      expect(document.getElementById(expectedNavId).classList.contains('active')).toBe(true);
+      expect(document.getElementById(expectedNavId).getAttribute('aria-current')).toBe('page');
       expect(document.getElementById('nav-analyzer').classList.contains('active')).toBe(false);
       expect(document.getElementById('nav-analyzer').hasAttribute('aria-current')).toBe(false);
       expect(document.getElementById('header-rate-telemetry').hidden).toBe(true);
@@ -258,7 +289,7 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
 
   it('brand-home navigation resets URL pathname from every Hub route back to / and restores Core SEO + telemetry', async () => {
     for (const hubPath of ['/hub', '/hub/repos', '/hub/issues']) {
-      createCoreApiFetchMock();
+      const fetchSpy = createCoreApiFetchMock();
       await bootAppAt(hubPath);
       expect(window.location.pathname).toBe(hubPath);
 
@@ -278,6 +309,7 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
       expect(document.querySelector('meta[property="og:url"]').getAttribute('content')).toBe(
         'https://repology.vercel.app/'
       );
+      fetchSpy.mockRestore();
     }
   });
 
@@ -513,7 +545,7 @@ describe('Batch 2A: Hub Route Isolation & Shared Header Navigation', () => {
     const notFoundShell = document.querySelector('[data-hub-shell="true"][data-hub-not-found="true"]');
     expect(notFoundShell).not.toBeNull();
     expect(notFoundShell.getAttribute('data-hub-subroute')).toBe('not-found');
-    expect(notFoundShell.textContent).toContain('HUB // ROUTE_NOT_FOUND');
+    expect(notFoundShell.textContent).toContain('Hub page not found');
     expect(notFoundShell.textContent).toContain('/hub/unknown');
     expect(document.getElementById('repo-url-input')).toBeNull();
     expect(document.getElementById('nav-hub').classList.contains('active')).toBe(true);

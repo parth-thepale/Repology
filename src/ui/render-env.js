@@ -71,8 +71,8 @@ export function renderEnv(
   headerBar.className = 'panel-header-bar';
   headerBar.innerHTML = `
     <div class="panel-header-left">
-      <span class="panel-id-label">Environment & Configuration</span>
-      <span class="badge-tag ${hasEnvFile ? 'badge-tag-nominal' : isInferred ? 'badge-tag-info' : ''}">${hasEnvFile ? `[PARSED_FROM: ${escapeHtml(fileName)}]` : isInferred ? '[INFERRED_FROM_REFS]' : '[NO_CONFIG_FILE]'}</span>
+      <span class="panel-id-label">Environment &amp; Configuration</span>
+      <span class="badge-tag ${hasEnvFile ? 'badge-tag-nominal' : isInferred ? 'badge-tag-info' : ''}">${hasEnvFile ? `From ${escapeHtml(fileName)}` : isInferred ? 'Estimated from references' : 'No template file'}</span>
       <span class="badge-tag badge-tag-nominal">${totalCount} variables</span>
       ${secretCount > 0 ? `<span class="badge-tag badge-tag-critical">${secretCount} secrets</span>` : ''}
     </div>
@@ -94,19 +94,19 @@ export function renderEnv(
   actionInfo.className = 'env-action-info';
   actionInfo.innerHTML = `
     <div class="env-action-title">
-      <span>ENVIRONMENT_BLUEPRINT // LOCAL_DEV_ORCHESTRATION</span>
-      ${hasEnvFile ? '<span class="badge-tag badge-tag-nominal">PARSED_TEMPLATE</span>' : '<span class="badge-tag badge-tag-warning">INFERRED_FROM_REFS</span>'}
+      <span>Local environment variables (.env)</span>
+      ${hasEnvFile ? '<span class="badge-tag badge-tag-nominal">From template file</span>' : '<span class="badge-tag badge-tag-warning">Estimated from docs/scripts</span>'}
     </div>
     <p class="env-action-desc">
       ${hasEnvFile
-        ? `Key names and sample defaults are parsed directly from ${
+        ? `Environment variable names and sample values are read from ${
             envFileUrl
               ? `<a href="${escapeHtml(sanitizeExternalUrl(envFileUrl))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(fileName)}</code> ↗</a>`
               : `<code>${escapeHtml(fileName)}</code>`
-          }; variable type flags are inferred from key names.`
+          }. Secret labels are estimated from variable names.`
         : entries.length > 0
-        ? `No <code>.env.example</code> detected in root. Keys below are inferred from regex matches in ${inferredLinksHtml || 'package scripts and documentation'}.`
-        : 'No <code>.env.example</code> or referenced runtime environment keys were detected in the root manifests or README.'}
+        ? `No <code>.env.example</code> file was found in the top folder. Variable names below are guessed from references in ${inferredLinksHtml || 'scripts and docs'}.`
+        : 'No <code>.env.example</code> or environment variable references were found. This project may run with default settings.'}
     </p>
   `;
   actionCard.appendChild(actionInfo);
@@ -119,18 +119,18 @@ export function renderEnv(
   genBtn.type = 'button';
   genBtn.className = 'btn btn-primary btn-sm';
   genBtn.id = 'btn-generate-env';
-  genBtn.innerHTML = '⚡ GENERATE .env.local';
-  genBtn.title = 'Copy complete .env.local file template with placeholders to clipboard';
+  genBtn.textContent = 'Copy .env.local template';
+  genBtn.title = 'Copy a ready-to-fill .env.local file template to clipboard';
   genBtn.disabled = entries.length === 0;
 
   genBtn.addEventListener('click', async () => {
     const boilerplate = generateEnvLocalBoilerplate(entries, `${owner}/${repo}`);
     const ok = await copyTextToClipboard(boilerplate);
     if (ok) {
-      showButtonFeedback(genBtn, '✓ .env.local COPIED!', { feedbackHtml: '✓ .env.local COPIED!', resetHtml: '⚡ GENERATE .env.local', timeoutMs: 2500 });
+      showButtonFeedback(genBtn, 'Template Copied ✓', { resetText: 'Copy .env.local template', timeoutMs: 2500 });
       announceLiveStatus('Copied .env.local template to clipboard.');
     } else {
-      showButtonFeedback(genBtn, 'COPY_FAILED', { resetHtml: '⚡ GENERATE .env.local', isError: true, timeoutMs: 2500 });
+      showButtonFeedback(genBtn, 'Copy Failed', { resetText: 'Copy .env.local template', isError: true, timeoutMs: 2500 });
       announceLiveStatus('Could not copy .env.local template to clipboard.');
     }
   });
@@ -141,18 +141,18 @@ export function renderEnv(
   copyKeysBtn.type = 'button';
   copyKeysBtn.className = 'btn btn-secondary btn-sm';
   copyKeysBtn.id = 'btn-copy-keys';
-  copyKeysBtn.textContent = '[COPY_KEY_LIST]';
-  copyKeysBtn.title = 'Copy all environment variable names';
+  copyKeysBtn.textContent = 'Copy variable names';
+  copyKeysBtn.title = 'Copy only the variable names (one per line)';
   copyKeysBtn.disabled = entries.length === 0;
 
   copyKeysBtn.addEventListener('click', async () => {
     const keysText = entries.map((e) => e.key).join('\n');
     const ok = await copyTextToClipboard(keysText);
     if (ok) {
-      showButtonFeedback(copyKeysBtn, '[KEYS_COPIED ✓]', { resetText: '[COPY_KEY_LIST]' });
+      showButtonFeedback(copyKeysBtn, 'Names Copied ✓', { resetText: 'Copy variable names' });
       announceLiveStatus('Copied environment variable keys to clipboard.');
     } else {
-      showButtonFeedback(copyKeysBtn, '[COPY_FAILED]', { resetText: '[COPY_KEY_LIST]', isError: true });
+      showButtonFeedback(copyKeysBtn, 'Copy Failed', { resetText: 'Copy variable names', isError: true });
       announceLiveStatus('Could not copy environment variable keys to clipboard.');
     }
   });
@@ -171,12 +171,12 @@ export function renderEnv(
     table.innerHTML = `
       <thead>
         <tr>
-          <th>VARIABLE_KEY</th>
-          <th>TYPE_CLASSIFICATION</th>
-          <th>SAMPLE_DEFAULT</th>
-          <th>SOURCE</th>
-          <th>NOTES & PURPOSE</th>
-          <th style="text-align: right;">QUICK_COPY</th>
+          <th>Variable Name</th>
+          <th>Type</th>
+          <th>Sample Value</th>
+          <th>Source</th>
+          <th>Notes</th>
+          <th style="text-align: right;">Copy</th>
         </tr>
       </thead>
       <tbody>
@@ -228,7 +228,7 @@ export function renderEnv(
                 </td>
                 <td style="text-align: right;">
                   <button type="button" class="btn-copy-entry btn btn-secondary btn-sm" data-index="${idx}">
-                    COPY
+                    Copy
                   </button>
                 </td>
               </tr>
@@ -246,9 +246,9 @@ export function renderEnv(
         if (!item) return;
         const ok = await copyTextToClipboard(`${item.key}=${item.value || ''}`);
         if (ok) {
-          showButtonFeedback(btn, 'COPIED', { resetText: 'COPY', timeoutMs: 1500 });
+          showButtonFeedback(btn, 'Copied', { resetText: 'Copy', timeoutMs: 1500 });
         } else {
-          showButtonFeedback(btn, 'ERR', { resetText: 'COPY', isError: true, timeoutMs: 1500 });
+          showButtonFeedback(btn, 'Failed', { resetText: 'Copy', isError: true, timeoutMs: 1500 });
         }
       });
     });
@@ -260,8 +260,8 @@ export function renderEnv(
     const emptyState = document.createElement('div');
     emptyState.className = 'env-empty-state';
     emptyState.innerHTML = `
-      <div class="env-empty-icon">⚠</div>
-      <div class="env-empty-title">CONFIGURATION_TEMPLATE_UNAVAILABLE</div>
+      <div class="env-empty-icon" aria-hidden="true">⚠</div>
+      <div class="env-empty-title">Environment template could not be loaded</div>
       <p class="env-empty-desc">
         Found ${
           candidateUrl
@@ -291,16 +291,16 @@ export function renderEnv(
     const emptyState = document.createElement('div');
     emptyState.className = 'env-empty-state';
     emptyState.innerHTML = `
-      <div class="env-empty-icon">⚲</div>
-      <div class="env-empty-title">NO_CONFIGURATION_TEMPLATE_DETECTED</div>
+      <div class="env-empty-icon" aria-hidden="true">○</div>
+      <div class="env-empty-title">No .env template file found</div>
       <p class="env-empty-desc">
-        This repository does not declare a <code>.env.example</code>, <code>.env.sample</code>, or explicit runtime environment keys in its root manifests.
+        This repository does not include a <code>.env.example</code> or <code>.env.sample</code> file in its top folder.
       </p>
       <div class="env-empty-guidance">
-        <span class="env-guidance-heading">DEVELOPER_NOTES:</span>
+        <span class="env-guidance-heading">Good to know:</span>
         <ul>
-          <li>The project may run out-of-the-box using purely hardcoded internal defaults.</li>
-          <li>If local startup fails with connection errors, check documentation for required database, port, or API keys.</li>
+          <li>The project may run out of the box with built-in defaults.</li>
+          <li>If startup mentions a missing key or database URL, check the README for setup notes.</li>
         </ul>
       </div>
     `;

@@ -121,7 +121,7 @@ function createActionControl(action, stateSignal) {
  */
 export function renderHubLoadingState(
   container,
-  { message = 'LOADING_HUB_RESULTS...', variant = 'cards', count = 4, onCancel, signal } = {}
+  { message = 'Loading results...', variant = 'cards', count = 4, onCancel, signal } = {}
 ) {
   const safeCount = Number.isInteger(count) && count > 0 ? Math.min(count, 12) : 4;
   const panel = document.createElement('div');
@@ -139,7 +139,7 @@ export function renderHubLoadingState(
 
   const msgEl = document.createElement('span');
   msgEl.className = 'hub-loading-label';
-  msgEl.textContent = `> ${String(message || 'LOADING_HUB_RESULTS...')}`;
+  msgEl.textContent = String(message || 'Loading results...');
 
   statusWrap.append(blip, msgEl);
   bar.appendChild(statusWrap);
@@ -170,7 +170,7 @@ export function renderHubLoadingState(
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn btn-secondary btn-sm';
-    cancelBtn.textContent = 'CANCEL_REQUEST';
+    cancelBtn.textContent = 'Cancel';
     cancelBtn.addEventListener('click', onCancel, { signal: mounted.stateSignal });
     bar.appendChild(cancelBtn);
   }
@@ -205,7 +205,7 @@ export function renderHubEmptyState(
   badges.className = 'hub-state-badges';
   badges.appendChild(
     createBadgeSpan(
-      badgeLabel || (isIdle ? '[READY // EXPLICIT_SEARCH_ONLY]' : '[0_MATCHES // EMPTY_RESULT_SET]'),
+      badgeLabel || (isIdle ? 'Ready to search' : 'No matches'),
       isIdle ? 'badge-tag-nominal' : 'badge-tag-info'
     )
   );
@@ -214,7 +214,7 @@ export function renderHubEmptyState(
   const heading = document.createElement('h2');
   heading.className = 'hub-state-title';
   heading.textContent =
-    title || (isIdle ? 'READY TO SEARCH PUBLIC GITHUB DATA' : 'NO MATCHING PUBLIC RESULTS');
+    title || (isIdle ? 'Ready to search GitHub' : 'No matching results');
   section.appendChild(heading);
 
   const descEl = document.createElement('p');
@@ -222,8 +222,8 @@ export function renderHubEmptyState(
   descEl.textContent =
     description ||
     (isIdle
-      ? 'Select filters or submit a search query to request public Hub results. No requests run automatically.'
-      : 'No public repositories or issues matched your current filter criteria. Broaden or reset filters and search again.');
+      ? 'Pick filters or enter keywords and click Search. Nothing loads until you submit.'
+      : 'No public repositories or issues matched your filters. Try broadening or resetting them.');
   section.appendChild(descEl);
 
   if (Array.isArray(details) && details.length > 0) {
@@ -232,7 +232,7 @@ export function renderHubEmptyState(
     for (const line of details) {
       if (line) {
         const lineEl = document.createElement('div');
-        lineEl.textContent = `> ${String(line)}`;
+        lineEl.textContent = String(line);
         detailsBox.appendChild(lineEl);
       }
     }
@@ -307,19 +307,19 @@ export function renderHubRateLimitState(
     rootEl.setAttribute('aria-label', 'Hub search rate-limit cooldown');
   }
 
-  const codeLabel = `[${String(error?.code || cooldown?.code || 'RATE_LIMITED').toUpperCase()}]`;
+  const codeLabel = String(error?.code || cooldown?.code || 'RATE_LIMITED').replace(/_/g, ' ');
   const messageText =
     error?.message ||
     cooldown?.message ||
-    'Public GitHub Search capacity is cooling down. Wait for the cooldown before retrying manually, or inspect a repository directly in the Core Analyzer.';
+    'Public GitHub Search needs a short break. Wait for the countdown before trying again, or analyze a repository directly.';
 
   const countdownEl = document.createElement(isBanner ? 'span' : 'div');
   countdownEl.className = isBanner ? 'hub-banner-text' : '';
 
   const formatCountdownText = (secs) =>
     secs > 0
-      ? `COOLDOWN: Retry available in ${secs}s.`
-      : 'COOLDOWN ENDED: Click Retry manually to run your search.';
+      ? `Retry available in ${secs}s.`
+      : 'Cooldown finished. Click Retry to search again.';
 
   let timerId = null;
   const stopTimer = () => {
@@ -343,12 +343,12 @@ export function renderHubRateLimitState(
     retryBtn.type = 'button';
     retryBtn.className = 'btn btn-primary btn-sm';
     retryBtn.dataset.hubRetry = 'true';
-    retryBtn.textContent = 'RETRY_SEARCH';
+    retryBtn.textContent = 'Retry Search';
     retryBtn.addEventListener('click', onRetry, { signal: mounted.stateSignal });
   }
 
   const syncUiForRemaining = (remaining) => {
-    countdownEl.textContent = isBanner ? formatCountdownText(remaining) : `> ${formatCountdownText(remaining)}`;
+    countdownEl.textContent = formatCountdownText(remaining);
     if (retryBtn) {
       const blocked = remaining > 0;
       retryBtn.disabled = blocked;
@@ -377,8 +377,8 @@ export function renderHubRateLimitState(
 
     const analyzerControl = createActionControl(
       onOpenAnalyzer
-        ? { label: 'OPEN_ANALYZER', onClick: onOpenAnalyzer, variant: 'secondary' }
-        : { label: 'OPEN_ANALYZER', href: '/', variant: 'secondary' },
+        ? { label: 'Open Analyzer', onClick: onOpenAnalyzer, variant: 'secondary' }
+        : { label: 'Open Analyzer', href: '/', variant: 'secondary' },
       mounted.stateSignal
     );
     if (analyzerControl) actions.appendChild(analyzerControl);
@@ -388,11 +388,11 @@ export function renderHubRateLimitState(
     const badges = document.createElement('div');
     badges.className = 'hub-state-badges';
     badges.appendChild(createBadgeSpan(codeLabel, 'badge-tag-warning'));
-    badges.appendChild(createBadgeSpan('[TOKENLESS_PUBLIC_QUOTA]'));
+    badges.appendChild(createBadgeSpan('Shared public search limit'));
 
     const heading = document.createElement('h2');
     heading.className = 'hub-state-title';
-    heading.textContent = 'HUB RATE-LIMIT COOLDOWN ACTIVE';
+    heading.textContent = 'Search is temporarily paused';
 
     const descEl = document.createElement('p');
     descEl.className = 'hub-state-desc';
@@ -402,7 +402,7 @@ export function renderHubRateLimitState(
     detailsBox.className = 'hub-state-details';
     const noteLine = document.createElement('div');
     noteLine.textContent =
-      '> GUIDANCE: Hub uses shared unauthenticated GitHub Search capacity. Core Analyzer at / remains available.';
+      'Tip: The Hub shares GitHub public search limits across visitors. You can still analyze a specific repository URL in the Analyzer.';
     detailsBox.append(countdownEl, noteLine);
 
     const actions = document.createElement('div');
@@ -411,8 +411,8 @@ export function renderHubRateLimitState(
 
     const analyzerControl = createActionControl(
       onOpenAnalyzer
-        ? { label: 'OPEN_CORE_ANALYZER', onClick: onOpenAnalyzer, variant: 'secondary' }
-        : { label: 'OPEN_CORE_ANALYZER', href: '/', variant: 'secondary' },
+        ? { label: 'Open Analyzer', onClick: onOpenAnalyzer, variant: 'secondary' }
+        : { label: 'Open Analyzer', href: '/', variant: 'secondary' },
       mounted.stateSignal
     );
     if (analyzerControl) actions.appendChild(analyzerControl);
@@ -497,36 +497,36 @@ export function renderHubErrorState(
   badges.className = 'hub-state-badges';
   badges.appendChild(
     createBadgeSpan(
-      `[${status ? `${status}_` : ''}${code}]`,
+      status ? `Error ${status}` : code.replace(/_/g, ' '),
       'badge-tag-critical'
     )
   );
   section.appendChild(badges);
 
-  let titleText = 'HUB REQUEST FAILED';
+  let titleText = 'Search could not be completed';
   let guidanceText =
-    '> NEXT_STEP: Check network connectivity and retry manually, or inspect a repository directly in Core Analyzer.';
+    'Check your connection and try again, or analyze a specific repository in the Analyzer.';
 
   if (isValidationError) {
-    titleText = 'INVALID HUB SEARCH PARAMETERS';
+    titleText = 'Check your search filters';
     guidanceText =
-      '> NEXT_STEP: Adjust search keywords or filters using the controls above and submit again.';
+      'Update the keywords or filter values above and click Search again.';
   } else if (isOfflineError) {
-    titleText = 'BROWSER OFFLINE';
+    titleText = 'You appear to be offline';
     guidanceText =
-      '> NEXT_STEP: Reconnect your network connection, then click RETRY_SEARCH manually (or open cached Core routes).';
+      'Reconnect to the internet, then click Retry Search (or open a saved analysis in the Analyzer).';
   } else if (isNetworkError) {
-    titleText = 'HUB API UNREACHABLE';
+    titleText = 'Hub search service is unreachable';
     guidanceText =
-      '> NEXT_STEP: Could not connect to /api/hub/*. Verify network access or ensure `vercel dev` is running locally, then click RETRY_SEARCH.';
+      'Could not connect to /api/hub/*. Check your network (or run `vercel dev` locally), then click Retry Search.';
   } else if (isTimeoutError) {
-    titleText = 'HUB REQUEST TIMED OUT';
+    titleText = 'Search timed out';
     guidanceText =
-      '> NEXT_STEP: GitHub Search or the Hub API exceeded its timeout budget. Narrow filters and retry manually, or inspect a repository in Core Analyzer.';
+      'GitHub Search took too long to answer. Try narrower filters and click Retry Search.';
   } else if (isInvalidResponse) {
-    titleText = 'INVALID HUB API RESPONSE';
+    titleText = 'Unexpected response from server';
     guidanceText =
-      '> NEXT_STEP: The Hub endpoint returned non-JSON or malformed output instead of API data. Verify /api/hub/* routing or retry manually.';
+      'The search endpoint returned unreadable data instead of JSON. Try again in a moment.';
   }
 
   const heading = document.createElement('h2');
@@ -553,7 +553,7 @@ export function renderHubErrorState(
 
   if (!isValidationError && typeof onRetry === 'function') {
     const retryEl = createActionControl(
-      { label: 'RETRY_SEARCH', onClick: onRetry, variant: 'primary' },
+      { label: 'Retry Search', onClick: onRetry, variant: 'primary' },
       mounted.stateSignal
     );
     if (retryEl) actions.appendChild(retryEl);
@@ -562,7 +562,7 @@ export function renderHubErrorState(
   if (typeof onResetFilters === 'function') {
     const resetEl = createActionControl(
       {
-        label: 'RESET_FILTERS',
+        label: 'Reset Filters',
         onClick: onResetFilters,
         variant: isValidationError ? 'primary' : 'secondary',
       },
@@ -573,8 +573,8 @@ export function renderHubErrorState(
 
   const analyzerEl = createActionControl(
     onOpenAnalyzer
-      ? { label: 'OPEN_CORE_ANALYZER', onClick: onOpenAnalyzer, variant: 'secondary' }
-      : { label: 'OPEN_CORE_ANALYZER', href: '/', variant: 'secondary' },
+      ? { label: 'Open Analyzer', onClick: onOpenAnalyzer, variant: 'secondary' }
+      : { label: 'Open Analyzer', href: '/', variant: 'secondary' },
     mounted.stateSignal
   );
   if (analyzerEl) actions.appendChild(analyzerEl);
@@ -624,20 +624,20 @@ export function renderHubStaleBanner(
   body.className = 'hub-banner-body';
 
   const badgeText = showWarning
-    ? '[STALE_FALLBACK // DEGRADED]'
+    ? 'Cached fallback'
     : showAdvisory
-      ? '[INCOMPLETE_UPSTREAM_RESULTS]'
-      : '[CLIENT_CACHE // 0_API_COST]';
+      ? 'Incomplete results'
+      : 'Saved locally';
   body.appendChild(createBadgeSpan(badgeText, showWarning ? 'badge-tag-warning' : 'badge-tag-info'));
 
   const parts = [];
   if (showWarning) {
-    parts.push('Upstream GitHub capacity was limited; showing cached public fallback results.');
+    parts.push('GitHub search was temporarily limited, so saved public results are shown.');
   } else if (showCacheNote) {
-    parts.push('Served from fresh local session cache without a network request.');
+    parts.push('Loaded from your browser session cache (no extra API call).');
   }
   if (showAdvisory) {
-    parts.push('GitHub reported incomplete search results due to query timeout.');
+    parts.push('GitHub returned partial results because the search timed out.');
   }
   if (generatedAt) {
     const formatted = formatDate(generatedAt);
@@ -660,7 +660,7 @@ export function renderHubStaleBanner(
     const isCoolingDown = Boolean(cooldown?.active);
     const refreshBtn = createActionControl(
       {
-        label: isCoolingDown ? `COOLDOWN (${cooldown.retryAfterSeconds}s)` : 'REFRESH',
+        label: isCoolingDown ? `Wait (${cooldown.retryAfterSeconds}s)` : 'Refresh',
         onClick: onRefresh,
         variant: 'secondary',
         disabled: isCoolingDown,

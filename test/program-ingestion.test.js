@@ -862,7 +862,7 @@ Disallow: /private/
     await vi.waitFor(() => {
       expect(container.textContent).toContain('MANUALLY_MAINTAINED_SNAPSHOT');
     });
-    expect(container.textContent).toContain('Last Verified: 2026-12-14');
+    expect(container.textContent).toContain('Last verified: 2026-12-14');
     unmountHub();
 
     // Repository Explorer for GSoC 2027 renders NOT_YET_PUBLISHED, preserved Last Source Fetch, and 0 matching repos
@@ -873,12 +873,12 @@ Disallow: /private/
       hubClient: createHubApiClient({ fetchImpl: vi.fn() }),
     });
     await vi.waitFor(() => {
-      expect(repos2027Host.textContent).toContain('2027 OFFICIAL REPOSITORY LISTS NOT YET PUBLISHED');
+      expect(repos2027Host.textContent).toContain('2027 official repository lists are not published yet');
     });
     expect(repos2027Host.textContent).toContain('Status: NOT_YET_PUBLISHED');
-    expect(repos2027Host.textContent).toContain('Last Snapshot Refresh: Not yet published');
-    expect(repos2027Host.textContent).toContain('Upcoming Roster Publish Date: 2027-02-18');
-    expect(repos2027Host.textContent).toContain('0 MATCHING REPOSITORIES');
+    expect(repos2027Host.textContent).toContain('Not yet published');
+    expect(repos2027Host.textContent).toContain('Expected roster date: 2027-02-18');
+    expect(repos2027Host.textContent).toContain('0 matching repositories');
     expect(repos2027Host.textContent).not.toContain('SOURCE_UNAVAILABLE');
     unmountHub();
 
@@ -892,7 +892,7 @@ Disallow: /private/
     await vi.waitFor(() => {
       expect(programs2027Host.textContent).toContain('NOT_YET_PUBLISHED');
     });
-    expect(programs2027Host.textContent).toContain('UPCOMING // ORGS_PUBLISH_2027-02-18');
+    expect(programs2027Host.textContent).toContain('Upcoming · List publishes 2027-02-18');
     expect(programs2027Host.textContent).toContain('Last Snapshot Refresh: Not yet published');
     expect(programs2027Host.textContent).toContain('phase: program_announce');
     expect(programs2027Host.textContent).not.toContain('SOURCE_UNAVAILABLE');

@@ -54,14 +54,56 @@ export function resolveRetryAfterSeconds(response, payload, nowMs = Date.now()) 
   return null;
 }
 
+function sanitizePublicMessage(message) {
+  return String(message || '')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]+\b/g, '[REDACTED]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]+\b/g, '[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+\b/gi, 'Bearer [REDACTED]');
+}
+
+function buildSuccessResult(payload, url, { fromClientCache = false, clientCachedAtMs = null, cooldown }) {
+  const meta = payload.meta && typeof payload.meta === 'object' ? payload.meta : {};
+  const isStaleFallback = meta.cache === 'L1_STALE_FALLBACK';
+  const incompleteResults = Boolean(meta.incompleteResults);
+  const malformedItemCount = Number.isFinite(Number(meta.malformedItemCount)) ? Number(meta.malformedItemCount) : 0;
+  const isPartialResponse = isStaleFallback || incompleteResults || malformedItemCount > 0 || Boolean(meta.partialResponse);
+  return {
+    ok: true,
+    aborted: false,
+    stale: false,
+    fromClientCache,
+    ...(fromClientCache ? { clientCachedAtMs } : {}),
+    url,
+    source: payload.source || 'github-rest-search',
+    meta,
+    items: payload.items,
+    data: payload,
+    isStaleFallback,
+    incompleteResults,
+    malformedItemCount,
+    isPartialResponse,
+    degraded: Boolean(meta.degraded),
+    cooldown,
+  };
+}
+
 function buildFallbackHttpError(status, payload, retryAfterSeconds, contentType = '') {
   const rawErr = payload && typeof payload === 'object' ? payload.error : null;
   if (rawErr && typeof rawErr === 'object' && typeof rawErr.message === 'string' && rawErr.message) {
     return {
       code: typeof rawErr.code === 'string' && rawErr.code ? rawErr.code : 'UPSTREAM_ERROR',
-      message: rawErr.message,
+      message: sanitizePublicMessage(rawErr.message),
       retryAfterSeconds,
       degraded: typeof rawErr.degraded === 'boolean' ? rawErr.degraded : status !== 400,
+    };
+  }
+
+  if (status === 401 || status === 403) {
+    return {
+      code: 'UPSTREAM_ERROR',
+      message: `Hub upstream rejected the request (HTTP ${status}).`,
+      retryAfterSeconds,
+      degraded: true,
     };
   }
 
@@ -384,21 +426,11 @@ export function createHubApiClient({
           laneState.seq += 1;
           laneState.url = url;
         }
-        return {
-          ok: true,
-          aborted: false,
-          stale: false,
+        return buildSuccessResult(cached.payload, url, {
           fromClientCache: true,
           clientCachedAtMs: cached.cachedAtMs || null,
-          url,
-          source: cached.payload.source || 'github-rest-search',
-          meta: cached.payload.meta || {},
-          items: cached.payload.items,
-          data: cached.payload,
-          isStaleFallback: false,
-          degraded: false,
           cooldown: getCooldownState(),
-        };
+        });
       }
     }
 
@@ -579,7 +611,9 @@ export function createHubApiClient({
 
           // Settle this entry before attempting cache write so hasNewerActiveRequest inspects only other live requests
           if (newEntry) activeRequests.delete(newEntry);
-          setCachedEntry(url, payload, ttlMs, requestSeq);
+          if (payload.meta?.cache !== 'L1_STALE_FALLBACK') {
+            setCachedEntry(url, payload, ttlMs, requestSeq);
+          }
 
           return {
             kind: 'success',
@@ -713,20 +747,10 @@ export function createHubApiClient({
     }
 
     const { payload } = rawOutcome;
-    return {
-      ok: true,
-      aborted: false,
-      stale: false,
+    return buildSuccessResult(payload, url, {
       fromClientCache: false,
-      url,
-      source: payload.source || 'github-rest-search',
-      meta: payload.meta || {},
-      items: payload.items,
-      data: payload,
-      isStaleFallback: payload.meta?.cache === 'L1_STALE_FALLBACK',
-      degraded: Boolean(payload.meta?.degraded),
       cooldown: getCooldownState(),
-    };
+    });
   }
 
   /**

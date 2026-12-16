@@ -147,8 +147,8 @@ export function renderReadme(
   const leftGroup = document.createElement('div');
   leftGroup.className = 'panel-header-left';
   leftGroup.innerHTML = `
-    <span class="panel-id-label">MODULE // 04_README_TERMINAL</span>
-    <span class="badge-tag">${readmeText ? '[BUFFER: SANITIZED_GFM]' : '[BUFFER: EMPTY]'}</span>
+    <span class="panel-id-label">README</span>
+    <span class="badge-tag">${readmeText ? 'Formatted preview' : 'Not available'}</span>
   `;
   header.appendChild(leftGroup);
 
@@ -159,19 +159,19 @@ export function renderReadme(
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'btn btn-secondary btn-sm';
-    toggleBtn.textContent = '[MODE: RAW]';
+    toggleBtn.textContent = 'View Raw';
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'btn btn-secondary btn-sm';
-    copyBtn.textContent = '[COPY_RAW]';
+    copyBtn.textContent = 'Copy Raw';
     copyBtn.addEventListener('click', async () => {
       const ok = await copyTextToClipboard(readmeText);
       if (ok) {
-        showButtonFeedback(copyBtn, '[COPIED_OK ✓]', { resetText: '[COPY_RAW]' });
+        showButtonFeedback(copyBtn, 'Copied ✓', { resetText: 'Copy Raw' });
         announceLiveStatus('Copied raw README markdown to clipboard.');
       } else {
-        showButtonFeedback(copyBtn, '[COPY_FAILED]', { resetText: '[COPY_RAW]', isError: true });
+        showButtonFeedback(copyBtn, 'Copy Failed', { resetText: 'Copy Raw', isError: true });
         announceLiveStatus('Failed to copy README markdown.');
       }
     });
@@ -181,7 +181,7 @@ export function renderReadme(
     ghLink.href = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}#readme`;
     ghLink.target = '_blank';
     ghLink.rel = 'noopener noreferrer';
-    ghLink.textContent = 'GH_README ↗';
+    ghLink.textContent = 'Open on GitHub ↗';
 
     actions.appendChild(toggleBtn);
     actions.appendChild(copyBtn);
@@ -204,13 +204,13 @@ export function renderReadme(
     if (headings.length > 2) {
       const tocRack = document.createElement('div');
       tocRack.className = 'readme-toc-rack';
-      tocRack.innerHTML = '<span class="toc-label">TOC // JUMP:</span>';
+      tocRack.innerHTML = '<span class="toc-label">Jump to:</span>';
 
       headings.slice(0, 6).forEach((h) => {
         const chip = document.createElement('a');
         chip.className = 'toc-chip';
         chip.href = `#${h.id}`;
-        chip.textContent = `[${h.text.toUpperCase().slice(0, 24)}]`;
+        chip.textContent = h.text.slice(0, 28);
         chip.addEventListener('click', (e) => {
           e.preventDefault();
           const target = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
@@ -260,11 +260,11 @@ export function renderReadme(
       if (isRaw) {
         renderedDiv.style.display = 'none';
         rawPre.style.display = 'block';
-        toggleBtn.textContent = '[MODE: PARSED]';
+        toggleBtn.textContent = 'View Formatted';
       } else {
         renderedDiv.style.display = 'block';
         rawPre.style.display = 'none';
-        toggleBtn.textContent = '[MODE: RAW]';
+        toggleBtn.textContent = 'View Raw';
       }
     });
 
@@ -280,12 +280,12 @@ export function renderReadme(
     const emptyBox = document.createElement('div');
     emptyBox.className = 'radar-telemetry-error';
     emptyBox.innerHTML = `
-      <div class="error-headline">${isMissing404 ? '[README_BUFFER_NOT_FOUND]' : '[README_UNAVAILABLE]'}</div>
+      <div class="error-headline">${isMissing404 ? 'No README found' : 'README unavailable'}</div>
       <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 1rem;">
         ${
           isMissing404
-            ? 'No README file was detected in the root of the default branch (GitHub returned 404).'
-            : `Could not retrieve README stream from GitHub REST API (${escapeHtml(error?.message || 'request failed')})${error?.resetTimeFormatted ? `. Reset around ${escapeHtml(error.resetTimeFormatted)}` : ''}.`
+            ? 'No README file was found in the top folder of the default branch (GitHub returned 404).'
+            : `Could not load the README from GitHub (${escapeHtml(error?.message || 'request failed')})${error?.resetTimeFormatted ? `. Limit resets around ${escapeHtml(error.resetTimeFormatted)}` : ''}.`
         }
       </p>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
@@ -295,7 +295,7 @@ export function renderReadme(
             : ''
         }
         <a href="https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-          INSPECT_REPO_ROOT ↗
+          Open Repository on GitHub <span aria-hidden="true">↗</span>
         </a>
       </div>
     `;

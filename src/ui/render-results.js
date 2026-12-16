@@ -173,37 +173,37 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     const secondaryResetEpoch = staleError?.secondaryResetEpoch ?? sessionRateLimit.secondaryResetEpoch;
     const retryAfterSec = staleError?.retryAfterSeconds ?? sessionRateLimit.retryAfterSeconds;
 
-    let statusDetail = `Showing cached repository analysis (last fetched ${fetchedLabel}, 0 API calls). Cached metrics and issues may have changed since fetch.`;
+    let statusDetail = `Showing a saved snapshot from ${fetchedLabel} (no API request used). Counts and issues may have changed since then.`;
     let countdownHtml = '';
     if (isRateLimitFallback) {
       if (isSecondaryLimit) {
         const secCd = secondaryResetEpoch ? formatResetCountdown(secondaryResetEpoch) : '';
-        statusDetail = `GitHub secondary rate-limit cooldown active (${
-          retryAfterSec !== null ? `Retry-After ${retryAfterSec}s` : 'wait briefly'
-        }). Serving preserved cached analysis from ${fetchedLabel}.`;
+        statusDetail = `GitHub asked for a short pause (${
+          retryAfterSec !== null ? `wait about ${retryAfterSec}s` : 'wait briefly'
+        }). Showing saved data from ${fetchedLabel}.`;
         if (secondaryResetEpoch) {
-          countdownHtml = `<span class="badge-tag badge-tag-warning">RETRY_IN: <span data-rate-limit-countdown="secondary" data-reset-epoch="${secondaryResetEpoch}">${escapeHtml(secCd)}</span></span>`;
+          countdownHtml = `<span class="badge-tag badge-tag-warning">Retry in <span data-rate-limit-countdown="secondary" data-reset-epoch="${secondaryResetEpoch}">${escapeHtml(secCd)}</span></span>`;
         }
       } else {
         const priCd = primaryResetEpoch ? formatResetCountdown(primaryResetEpoch) : '';
         const priClock = staleError?.primaryResetFormatted || staleError?.resetTimeFormatted || (primaryResetEpoch ? formatResetTime(primaryResetEpoch) : null);
-        statusDetail = `GitHub API quota exhausted (0/${
+        statusDetail = `GitHub hourly limit reached (0/${
           staleError?.rateLimitLimit || sessionRateLimit.limit || (sessionRateLimit.hasCustomToken ? 5000 : 60)
-        }). Serving preserved cached analysis from ${fetchedLabel}.${
-          priClock ? ` Primary reset at ~${priClock}.` : ''
+        }). Showing saved data from ${fetchedLabel}.${
+          priClock ? ` Resets around ${priClock}.` : ''
         }`;
         if (primaryResetEpoch) {
-          countdownHtml = `<span class="badge-tag badge-tag-critical">RESETS_IN: <span data-rate-limit-countdown="primary" data-reset-epoch="${primaryResetEpoch}">${escapeHtml(priCd)}</span></span>`;
+          countdownHtml = `<span class="badge-tag badge-tag-critical">Resets in <span data-rate-limit-countdown="primary" data-reset-epoch="${primaryResetEpoch}">${escapeHtml(priCd)}</span></span>`;
         }
       }
     } else if (staleError) {
-      statusDetail = `Live refresh unavailable (${staleError.message || staleError.kind}). Serving preserved cached analysis from ${fetchedLabel}.`;
+      statusDetail = `Live refresh failed (${staleError.message || staleError.kind}). Showing saved data from ${fetchedLabel}.`;
     }
 
     cacheBanner.innerHTML = `
       <div class="cached-banner-body">
         <span class="badge-tag ${staleError ? 'badge-tag-warning' : 'badge-tag-info'}" data-cache-banner-badge="true">
-          [${staleError ? 'STALE_CACHE // LIVE_BLOCKED' : `CACHED_DATA // ${escapeHtml(fetchedLabel)}`}]
+          ${staleError ? 'Outdated Cache' : `Cached · ${escapeHtml(fetchedLabel)}`}
         </span>
         <span class="cached-banner-text" data-cache-banner-text="true">${escapeHtml(statusDetail)}</span>
         ${countdownHtml}
@@ -216,7 +216,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       const patBtn = document.createElement('button');
       patBtn.type = 'button';
       patBtn.className = 'btn btn-secondary btn-sm';
-      patBtn.textContent = 'CONFIGURE_PAT_TOKEN ⚙';
+      patBtn.textContent = 'Add GitHub Token';
       patBtn.addEventListener('click', () => {
         document.getElementById('header-rate-telemetry')?.click();
       });
@@ -230,7 +230,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       refreshBtn.id = 'btn-cached-retry-refresh';
       refreshBtn.className = 'btn btn-primary btn-sm';
       const waitingPrimary = isRateLimitFallback && !isSecondaryLimit && sessionRateLimit.isLimited;
-      refreshBtn.textContent = waitingPrimary ? 'WAITING_FOR_QUOTA...' : staleError ? 'RETRY_LIVE_REFRESH ↵' : 'REFRESH_LIVE ↻';
+      refreshBtn.textContent = waitingPrimary ? 'Waiting for Reset...' : staleError ? 'Retry Live Refresh' : 'Refresh Live';
       refreshBtn.disabled = Boolean(waitingPrimary);
       refreshBtn.addEventListener('click', onRetryRefresh);
       bannerActions?.appendChild(refreshBtn);
@@ -243,18 +243,18 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
         const b = cacheBanner.querySelector('[data-cache-banner-badge="true"]');
         if (b) {
           b.className = 'badge-tag badge-tag-nominal';
-          b.textContent = '[QUOTA_RECOVERED // READY]';
+          b.textContent = 'Limit Reset · Ready';
         }
         const t = cacheBanner.querySelector('[data-cache-banner-text="true"]');
         if (t) {
-          t.textContent = `GitHub quota recovered. Cached snapshot from ${fetchedLabel} is still displayed -- click Retry to fetch live data.`;
+          t.textContent = `GitHub API limit reset. Saved snapshot from ${fetchedLabel} is still shown; click Retry Live Refresh for updated data.`;
         }
         cacheBanner.querySelectorAll('[data-rate-limit-countdown]').forEach((el) => {
-          el.textContent = 'READY';
+          el.textContent = 'Ready';
         });
         if (refreshBtn) {
           refreshBtn.disabled = false;
-          refreshBtn.textContent = 'RETRY_LIVE_REFRESH ↵';
+          refreshBtn.textContent = 'Retry Live Refresh';
         }
       };
     }
@@ -268,15 +268,15 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     treeAlert.className = 'incomplete-tree-banner';
     treeAlert.setAttribute('role', 'status');
     const badgeLabel = treeTruncated
-      ? '[INCOMPLETE_TREE // TRUNCATED_BY_GITHUB]'
+      ? 'Partial file tree'
       : contentsError
-      ? '[INCOMPLETE_TREE // TREE_UNAVAILABLE]'
-      : '[INCOMPLETE_TREE // ROOT_ONLY_FALLBACK]';
+      ? 'File tree unavailable'
+      : 'Top-level files only';
     const treeMsg = treeTruncated
-      ? 'GitHub truncated the recursive repository tree due to size. Root entries remain browsable via lazy folder expansion, while nested modules and CI paths may be incomplete.'
+      ? 'This repository is very large, so GitHub shortened the full file list. You can still open folders one by one inside the Files tab.'
       : contentsError
-      ? `Repository tree could not be loaded (${contentsError.message || 'API error'}). File Explorer and Architecture are limited.`
-      : `Recursive git tree failed (${treeError?.message || 'API unavailable'}). Showing root directory contents fallback only.`;
+      ? `Could not load the repository file list (${contentsError.message || 'API error'}). Files and Architecture views are limited.`
+      : `Could not load nested folders (${treeError?.message || 'API unavailable'}). Showing top-level files only.`;
     treeAlert.innerHTML = `
       <span class="badge-tag badge-tag-warning">${escapeHtml(badgeLabel)}</span>
       <span>${escapeHtml(treeMsg)}</span>
@@ -287,10 +287,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   if (isPartial) {
     const failedParts = [];
     if (readmeError) {
-      failedParts.push(`README_BUFFER (${readmeError.message || 'unavailable'})`);
+      failedParts.push(`README (${readmeError.message || 'unavailable'})`);
     }
     if (languagesError) {
-      failedParts.push(`Languages breakdown (${languagesError.message || 'unavailable'})`);
+      failedParts.push(`Languages (${languagesError.message || 'unavailable'})`);
     }
     if (manifestError) {
       failedParts.push(`Package manifest (${manifestError.message || 'unavailable'})`);
@@ -304,7 +304,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     if (failedParts.length > 0) {
       renderPartialAlert(
         resultsConsole,
-        `[PARTIAL_TELEMETRY] ${failedParts.join('; ')} could not be loaded. Showing available data.`,
+        `Some data could not load: ${failedParts.join(', ')}. Showing everything else available.`,
         typeof onRetryRefresh === 'function' ? onRetryRefresh : null
       );
     }
@@ -323,20 +323,19 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   const breadcrumbs = document.createElement('div');
   breadcrumbs.className = 'coords-breadcrumbs';
   breadcrumbs.innerHTML = `
-    <span class="badge-tag badge-tag-nominal">ACTIVE</span>
     ${
       isCachedNonDemo
-        ? `<span class="badge-tag ${isStaleCache || staleError ? 'badge-tag-warning' : 'badge-tag-info'}">[${
-            isStaleCache || staleError ? 'STALE_CACHE' : 'CACHE_HIT'
-          } // ${escapeHtml(formatTimestamp(fetchedAt))}]</span>`
+        ? `<span class="badge-tag ${isStaleCache || staleError ? 'badge-tag-warning' : 'badge-tag-info'}">${
+            isStaleCache || staleError ? 'Outdated cache' : 'Cached'
+          } · ${escapeHtml(formatTimestamp(fetchedAt))}</span>`
         : ''
     }
-    ${isDemo ? '<span class="badge-tag badge-tag-warning">[DEMO_SNAPSHOT // 0_API_COST]</span>' : ''}
+    ${isDemo ? '<span class="badge-tag badge-tag-warning">Offline Demo Sample</span>' : ''}
     <span class="coords-owner">${escapeHtml(metadata.owner?.login || owner)}</span>
     <span class="coords-sep">/</span>
     <h1 class="coords-repo">${escapeHtml(metadata.name || repo)}</h1>
-    ${metadata.archived ? '<span class="badge-tag badge-tag-warning">[ARCHIVED]</span>' : ''}
-    ${metadata.fork ? '<span class="badge-tag">[FORK]</span>' : ''}
+    ${metadata.archived ? '<span class="badge-tag badge-tag-warning">Archived</span>' : ''}
+    ${metadata.fork ? '<span class="badge-tag">Fork</span>' : ''}
   `;
   coordsGroup.appendChild(breadcrumbs);
 
@@ -350,16 +349,16 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   const freshnessBar = document.createElement('div');
   freshnessBar.className = 'freshness-status-bar';
   const freshnessStateLabel = isDemo
-    ? 'Static offline demo snapshot (sample data)'
+    ? 'Offline sample data (no GitHub request used)'
     : isStaleCache || staleError
-      ? 'Stale cache fallback — refresh failed'
+      ? 'Saved copy (live refresh failed)'
       : revalidated
-        ? 'Cached snapshot (HTTP 304 revalidated)'
+        ? 'Saved copy (re-checked with GitHub)'
         : isCacheHit
-          ? `Cached response (${cacheSource || 'local cache'})`
+          ? `Saved copy (${cacheSource || 'local cache'})`
           : wasRefreshed
-            ? 'Live GitHub REST API (Refreshed)'
-            : 'Live GitHub REST API (Fresh fetch)';
+            ? 'Live from GitHub (refreshed)'
+            : 'Live from GitHub';
   freshnessBar.innerHTML = `
     <span><strong>Source:</strong> ${escapeHtml(freshnessStateLabel)}</span>
     <span aria-hidden="true">·</span>
@@ -502,16 +501,13 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     }
   });
 
-  actionsGroup.appendChild(shareBtn);
-  actionsGroup.appendChild(copyMdBtn);
-  actionsGroup.appendChild(exportJsonBtn);
   // Compare Button
   const vsCompareBtn = document.createElement('button');
   vsCompareBtn.type = 'button';
   vsCompareBtn.id = 'btn-vs-compare';
   vsCompareBtn.className = 'btn btn-secondary btn-sm';
-  vsCompareBtn.textContent = '[VS_COMPARE]';
-  vsCompareBtn.title = 'Pit this repository against an alternative in a side-by-side benchmark';
+  vsCompareBtn.textContent = 'Compare';
+  vsCompareBtn.title = 'Compare this repository side-by-side with another repository';
   vsCompareBtn.addEventListener('click', () => {
     const defaultAlt =
       owner === 'vitejs'
@@ -521,16 +517,37 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
         : owner === 'expressjs'
         ? 'fastify/fastify'
         : '';
-    const opponent = prompt('Enter alternative repository to compare against (owner/repo):', defaultAlt);
+    const opponent = prompt('Enter another public repository to compare against (owner/repo):', defaultAlt);
     if (opponent && opponent.trim()) {
       onCompare?.(`${owner}/${repo}`, opponent.trim());
     }
   });
 
-  actionsGroup.appendChild(exportHtmlBtn);
-  actionsGroup.appendChild(badgeBtn);
-  actionsGroup.appendChild(vsCompareBtn);
+  // Group secondary export/share controls inside a clean expandable menu
+  const exportMenu = document.createElement('details');
+  exportMenu.className = 'action-menu';
+  exportMenu.id = 'repo-export-menu';
+  const exportSummary = document.createElement('summary');
+  exportSummary.className = 'btn btn-secondary btn-sm action-menu-trigger';
+  exportSummary.textContent = 'Share & Export';
+  const exportPanel = document.createElement('div');
+  exportPanel.className = 'action-menu-panel';
+  exportPanel.append(shareBtn, copyMdBtn, exportJsonBtn, exportHtmlBtn, badgeBtn);
+  exportMenu.append(exportSummary, exportPanel);
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (exportMenu.open && !exportMenu.contains(e.target)) {
+        exportMenu.open = false;
+      }
+    },
+    signal ? { signal } : undefined
+  );
+
   actionsGroup.appendChild(changeBtn);
+  actionsGroup.appendChild(vsCompareBtn);
+  actionsGroup.appendChild(exportMenu);
   actionsGroup.appendChild(ghLink);
   deckTop.appendChild(actionsGroup);
   flightDeck.appendChild(deckTop);
@@ -563,19 +580,26 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   `;
   flightDeck.appendChild(teleStrip);
 
-  // 3b. Instant Cloud Launchpad & Quick Clone Strip
+  // 3b. Cloud Editor & Clone Options (collapsed by default to reduce header density)
+  const launchpadDetails = document.createElement('details');
+  launchpadDetails.className = 'deck-launchpad-details';
+  const launchpadSummary = document.createElement('summary');
+  launchpadSummary.className = 'deck-launchpad-summary';
+  launchpadSummary.textContent = 'Clone or open in browser editor';
+  launchpadDetails.appendChild(launchpadSummary);
+
   const launchpadStrip = document.createElement('div');
   launchpadStrip.className = 'deck-launchpad-strip';
 
   const launchGroup = document.createElement('div');
   launchGroup.className = 'launchpad-actions';
   launchGroup.innerHTML = `
-    <span class="launchpad-label">Open In:</span>
-    <a href="https://codespaces.new/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch in GitHub Codespaces">Codespaces <span aria-hidden="true">↗</span></a>
-    <a href="https://gitpod.io/#https://github.com/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Launch in Gitpod">Gitpod <span aria-hidden="true">↗</span></a>
-    <a href="https://stackblitz.com/github/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in StackBlitz">StackBlitz <span aria-hidden="true">↗</span></a>
-    <a href="https://github.dev/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in github.dev Editor">github.dev <span aria-hidden="true">↗</span></a>
-    <a href="vscode://vscode.git/clone?url=https://github.com/${safeRepoSlug}.git" class="launch-chip" title="Clone into VS Code">VS Code <span aria-hidden="true">↗</span></a>
+    <span class="launchpad-label">Open in:</span>
+    <a href="https://codespaces.new/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open a cloud coding environment in GitHub Codespaces">Codespaces <span aria-hidden="true">↗</span></a>
+    <a href="https://gitpod.io/#https://github.com/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Open in Gitpod cloud editor">Gitpod <span aria-hidden="true">↗</span></a>
+    <a href="https://stackblitz.com/github/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Run supported web projects in StackBlitz">StackBlitz <span aria-hidden="true">↗</span></a>
+    <a href="https://github.dev/${safeRepoSlug}" target="_blank" rel="noopener noreferrer" class="launch-chip" title="Browse and edit files in github.dev">github.dev <span aria-hidden="true">↗</span></a>
+    <a href="vscode://vscode.git/clone?url=https://github.com/${safeRepoSlug}.git" class="launch-chip" title="Clone directly into VS Code on your computer">VS Code <span aria-hidden="true">↗</span></a>
   `;
 
   const cloneGroup = document.createElement('div');
@@ -626,7 +650,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
 
   launchpadStrip.appendChild(launchGroup);
   launchpadStrip.appendChild(cloneGroup);
-  flightDeck.appendChild(launchpadStrip);
+  launchpadDetails.appendChild(launchpadStrip);
+  flightDeck.appendChild(launchpadDetails);
   resultsConsole.appendChild(flightDeck);
 
   // 4. Repository Section Tabs (WAI-ARIA Tablist)
@@ -639,15 +664,15 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   const depCount = depData.totalCount || 0;
 
   const tabs = [
-    { id: 'overview', label: 'Overview', badge: 'Roadmap' },
+    { id: 'overview', label: 'Overview', badge: '' },
     { id: 'architecture', label: 'Architecture', badge: explainer.architecture?.available ? `${explainer.architecture.modules?.length || 0}` : 'Limited' },
     { id: 'setup', label: 'Setup', badge: `${setupGuides.length}` },
     { id: 'deps', label: 'Dependencies', badge: `${depCount}` },
     { id: 'env', label: 'Environment', badge: `${envCount}` },
     { id: 'files', label: 'Files', badge: `${contents.length}` },
     { id: 'contribute', label: 'Contribute', badge: '' },
-    { id: 'readme', label: 'README', badge: readmeText ? 'Available' : 'None' },
-    { id: 'mindmap', label: 'Mind Map', badge: isEmptyRepo ? 'Empty' : treeTruncated ? 'Partial' : treeError || (treeEntries.length === 0 && contents.length > 0) ? 'Root' : 'Tree' },
+    { id: 'readme', label: 'README', badge: readmeText ? '' : 'Missing' },
+    { id: 'mindmap', label: 'Mind Map', badge: isEmptyRepo ? 'Empty' : treeTruncated ? 'Partial' : treeError || (treeEntries.length === 0 && contents.length > 0) ? 'Root' : '' },
   ];
 
   const panels = {};
@@ -745,7 +770,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   if (isEmptyRepo) {
     renderPartialAlert(
       overviewPanel,
-      '[EMPTY_REPOSITORY] This repository has no commits or files yet. Metadata is shown; file tree, setup, and README are empty.'
+      'This repository has no commits or files yet. Basic details are shown, while file tree, setup steps, and README are empty.'
     );
   }
 
@@ -769,15 +794,15 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     : 'badge-tag-warning';
   const overviewBadgeText = isStructuralFallback
     ? structOverview.sourceMode === 'insufficient'
-      ? 'INSUFFICIENT_EVIDENCE'
+      ? 'Limited info'
       : structOverview.readmeStatus === 'missing'
-      ? 'STRUCTURAL_OVERVIEW // README_MISSING'
-      : 'STRUCTURAL_OVERVIEW // README_INSUFFICIENT'
+      ? 'Built from files (no README)'
+      : 'Built from files (short README)'
     : overviewProvKind === 'parsed'
-    ? 'PARSED_FACT'
+    ? 'From repo files'
     : overviewProvKind === 'api-fact'
-    ? 'GITHUB_API_FACT'
-    : 'FALLBACK';
+    ? 'From GitHub'
+    : 'Fallback';
   const typeProvLinksHtml = (prov.projectType?.links || [])
     .map((l) => `<a href="${escapeHtml(sanitizeExternalUrl(l.url))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(l.label)}</code> ↗</a>`)
     .join(' ');
@@ -786,15 +811,15 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   headlineRow.className = 'explainer-headline-row';
   headlineRow.innerHTML = `
     <div class="explainer-title-group">
-      <span class="explainer-section-label">SYSTEM_MISSION // PLAIN_ENGLISH_EXPLANATION</span>
-      <span class="badge-tag ${overviewBadgeClass}">${overviewBadgeText}</span>
+      <span class="explainer-section-label">What this repository does</span>
+      <span class="badge-tag ${overviewBadgeClass}" title="Shows whether this summary came directly from repository files, GitHub metadata, or structural estimates.">${overviewBadgeText}</span>
       ${
         overviewProvUrl && prov.overview?.label
           ? `<a href="${escapeHtml(overviewProvUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link">Source: ${escapeHtml(prov.overview.label)} ↗</a>`
           : ''
       }
     </div>
-    <span class="badge-tag badge-tag-info" title="${escapeHtml(prov.projectType?.label || 'Inferred classification')}">[INFERRED] ${escapeHtml(explainer.projectType?.label || 'Software Repository')}</span>
+    <span class="badge-tag badge-tag-info" title="${escapeHtml(prov.projectType?.label || 'Estimated project type')}">Estimated: ${escapeHtml(explainer.projectType?.label || 'Software Repository')}</span>
   `;
   explainerCard.appendChild(headlineRow);
 
@@ -814,8 +839,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       const li = document.createElement('li');
       const provBadge =
         b.provenance === 'parsed'
-          ? '<span class="badge-tag badge-tag-nominal">[PARSED]</span>'
-          : '<span class="badge-tag badge-tag-info">[INFERRED]</span>';
+          ? '<span class="badge-tag badge-tag-nominal">From files</span>'
+          : '<span class="badge-tag badge-tag-info">Estimated</span>';
       const labelText = b.label ? `<strong>${escapeHtml(b.label)}:</strong> ` : '';
       const valText = b.value ?? b.text ?? '';
       li.innerHTML = `${provBadge} <span>${labelText}${escapeHtml(valText)}</span>`;
@@ -828,7 +853,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     const provNote = document.createElement('div');
     provNote.className = 'provenance-inline-note';
     provNote.innerHTML = `
-      <span class="badge-tag badge-tag-info">[INFERRED_CLASSIFICATION]</span>
+      <span class="badge-tag badge-tag-info">How type was estimated</span>
       <span>${escapeHtml(prov.projectType?.label || 'Classified from repository structure')}</span>
       ${typeProvLinksHtml ? `<span class="provenance-links-inline">(${typeProvLinksHtml})</span>` : ''}
     `;
@@ -841,8 +866,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     const featHeader = document.createElement('div');
     featHeader.className = 'explainer-capabilities-heading';
     featHeader.innerHTML = `
-      <span>CORE_CAPABILITIES & HIGHLIGHTS</span>
-      <span class="badge-tag badge-tag-nominal">[PARSED_FACT: ${explainer.features.length}]</span>
+      <span>Key features</span>
+      <span class="badge-tag badge-tag-nominal">${explainer.features.length} from files</span>
       ${
         featProvUrl && prov.features?.label
           ? `<a href="${escapeHtml(featProvUrl)}" target="_blank" rel="noopener noreferrer" class="provenance-link">${escapeHtml(prov.features.label)} ↗</a>`
@@ -889,51 +914,51 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   roadmapSection.innerHTML = `
     <div class="roadmap-header-row">
       <h2 class="roadmap-title">Your First Contribution Path</h2>
-      <span class="badge-tag badge-tag-nominal">[3_STEP_NEWCOMER_GUIDE]</span>
+      <span class="badge-tag badge-tag-nominal">3-Step Guide</span>
     </div>
     <div class="roadmap-steps-grid">
       <article class="roadmap-step-card">
         <div class="roadmap-step-eyebrow">
-          <span>STEP 01 // UNDERSTAND THE PROJECT</span>
-          <span class="badge-tag ${explainer.entryPoint?.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">[${
+          <span>Step 1: Understand the project</span>
+          <span class="badge-tag ${explainer.entryPoint?.provenance === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">${
             explainer.entryPoint?.provenance === 'parsed'
-              ? `PARSED: ${escapeHtml(explainer.entryPoint.sourcePath || detection?.manifests?.[0] || 'manifest')}`
-              : 'INFERRED'
-          }]</span>
+              ? `From ${escapeHtml(explainer.entryPoint.sourcePath || detection?.manifests?.[0] || 'manifest')}`
+              : 'Estimated'
+          }</span>
         </div>
         <p class="roadmap-step-desc">
           Start reading at <code>${escapeHtml(explainer.entryPoint?.path || 'README.md')}</code>.
           ${escapeHtml(explainer.architecture?.summary || explainer.entryPoint?.reason || '')}
         </p>
         <div class="roadmap-step-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-arch">VIEW_ARCHITECTURE →</button>
-          <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">OPEN_ENTRY ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-arch">View Architecture</button>
+          <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open File <span aria-hidden="true">↗</span></a>
         </div>
       </article>
 
       <article class="roadmap-step-card">
         <div class="roadmap-step-eyebrow">
-          <span>STEP 02 // SET UP & RUN</span>
+          <span>Step 2: Set up and run</span>
           <span class="badge-tag ${
             topSetupGuide?.confidence === 'Repository-confirmed' || topSetupGuide?.confidence === 'Verified'
               ? 'badge-tag-nominal'
               : topSetupGuide?.confidence === 'Suggested'
               ? 'badge-tag-info'
               : 'badge-tag-warning'
-          }">[${escapeHtml((topSetupGuide?.confidence || 'Not verified').toUpperCase().replace(/\s+/g, '_'))}]</span>
+          }">${escapeHtml(topSetupGuide?.confidence || 'Not verified')}</span>
         </div>
         <p class="roadmap-step-desc">
           ${
             topSetupGuide?.command
-              ? `Primary command: <code>${escapeHtml(topSetupGuide.command)}</code> (${escapeHtml(topSetupGuide.evidence || 'manifest')}).`
-              : escapeHtml(topSetupGuide?.note || 'No verified setup command detected. Consult the repository README before running commands.')
+              ? `Main command: <code>${escapeHtml(topSetupGuide.command)}</code> (${escapeHtml(topSetupGuide.evidence || 'config file')}).`
+              : escapeHtml(topSetupGuide?.note || 'No confirmed setup command found. Check the README before running commands.')
           }
         </p>
         <div class="roadmap-step-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-setup">ALL_SETUP_STEPS →</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="roadmap-btn-setup">All Setup Steps</button>
           ${
             topSetupGuide?.sourceUrl
-              ? `<a href="${escapeHtml(sanitizeExternalUrl(topSetupGuide.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${escapeHtml(topSetupGuide.sourceLabel || 'SOURCE_FILE')} ↗</a>`
+              ? `<a href="${escapeHtml(sanitizeExternalUrl(topSetupGuide.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${escapeHtml(topSetupGuide.sourceLabel || 'Source file')} <span aria-hidden="true">↗</span></a>`
               : ''
           }
         </div>
@@ -941,39 +966,39 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
 
       <article class="roadmap-step-card">
         <div class="roadmap-step-eyebrow">
-          <span>STEP 03 // FIRST CONTRIBUTION</span>
+          <span>Step 3: Pick a first task</span>
           <span class="badge-tag ${isCachedNonDemo ? 'badge-tag-warning' : ''}">${
             issuesDisabled
-              ? '[ISSUES_DISABLED]'
+              ? 'Issues disabled'
               : isCachedNonDemo
-              ? `[CACHED_COUNT: ${escapeHtml(issues)} // UNCONFIRMED]`
-              : `${escapeHtml(issues)} OPEN_ISSUES_&_PRS`
+              ? `Cached: ${escapeHtml(issues)}`
+              : `${escapeHtml(issues)} open issues & PRs`
           }</span>
         </div>
         <p class="roadmap-step-desc" id="roadmap-step3-status">
           ${
             issuesDisabled
-              ? 'GitHub Issues are disabled on this repository. Check open Pull Requests or upstream contribution guidelines.'
+              ? 'GitHub Issues are turned off on this repo. Check open Pull Requests or the contribution guide.'
               : isStaleCache
-              ? `Viewing cached data from ${escapeHtml(formatTimestamp(fetchedAt))}. Open issue counts and tickets are NOT confirmed live.`
+              ? `Showing saved data from ${escapeHtml(formatTimestamp(fetchedAt))}. Open issue counts may be outdated.`
               : detection.contributingFile
-              ? `Contribution rules found in <code>${escapeHtml(detection.contributingFile)}</code>. Scan live "good first issue" tickets below or inspect open issues on GitHub.`
-              : 'No dedicated CONTRIBUTING file detected in root. Scan live beginner-friendly issues below or check README.'
+              ? `Contribution rules found in <code>${escapeHtml(detection.contributingFile)}</code>. Search for beginner-labeled "good first issue" tasks below.`
+              : 'No CONTRIBUTING file found in the root folder. Check beginner-labeled issues below or read the README.'
           }
         </p>
         <div id="roadmap-beginner-issues" class="roadmap-issues-box"></div>
         <div class="roadmap-step-actions">
           ${
             !issuesDisabled
-              ? `<button type="button" class="btn btn-primary btn-sm" id="roadmap-btn-scan-issues">FIND_BEGINNER_ISSUES</button>`
+              ? `<button type="button" class="btn btn-primary btn-sm" id="roadmap-btn-scan-issues">Find Beginner Issues</button>`
               : ''
           }
           <a href="${escapeHtml(contribHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${
-    detection.contributingFile ? `READ_${escapeHtml(detection.contributingFile.toUpperCase())} ↗` : 'CHECK_README ↗'
-  }</a>
+    detection.contributingFile ? `Read ${escapeHtml(detection.contributingFile)}` : 'Check README'
+  } <span aria-hidden="true">↗</span></a>
           ${
             !issuesDisabled
-              ? `<a href="${escapeHtml(ghRepoBase)}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">GOOD_FIRST_ISSUE ↗</a>`
+              ? `<a href="${escapeHtml(ghRepoBase)}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Good First Issues <span aria-hidden="true">↗</span></a>`
               : ''
           }
         </div>
@@ -1034,15 +1059,15 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   runCommandsBlock.setAttribute('aria-label', 'Detected Run Instructions');
   runCommandsBlock.innerHTML = `
     <div class="anatomy-block-title">
-      <span>RUN_COMMANDS // EVIDENCE_BACKED</span>
+      <span>How to run locally</span>
       <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
-        <span class="badge-tag ${runCategories.length > 0 ? 'badge-tag-nominal' : 'badge-tag-warning'}">[${runCategories.length}_OF_4_STAGES_DETECTED]</span>
-        <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-all-setup">ALL_SETUP_STEPS →</button>
+        <span class="badge-tag ${runCategories.length > 0 ? 'badge-tag-nominal' : 'badge-tag-warning'}">${runCategories.length} of 4 steps found</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-all-setup">All Setup Steps</button>
       </div>
     </div>
     ${
       runCategories.length === 0
-        ? '<p class="text-muted" style="font-size: 12px; margin: 0;">No evidence-backed install, dev, build, or test commands detected from manifests or configuration files.</p>'
+        ? '<p class="text-muted" style="font-size: 13px; margin: 0;">No install, dev, build, or test commands were found in config files. Check the README tab for manual instructions.</p>'
         : `<div class="run-commands-grid">
             ${runCategories
               .map(({ key, label }) =>
@@ -1055,8 +1080,8 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
                   <article class="run-command-card">
                     <div class="run-command-head">
                       <span style="display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;">
-                        <span class="badge-tag">[${label}]</span>
-                        <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED_FACT' : 'INFERRED'}]</span>
+                        <span class="badge-tag">${label}</span>
+                        <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">${isParsed ? 'From files' : 'Suggested'}</span>
                       </span>
                       ${
                         safeSrcUrl
@@ -1067,7 +1092,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
                     <div class="run-command-title">${escapeHtml(item.title)}</div>
                     <div class="command-bar run-command-bar">
                       <code>${escapeHtml(item.command)}</code>
-                      <button type="button" class="btn btn-secondary btn-sm run-command-copy-btn" data-copy-cmd="${escapeHtml(item.command)}">[COPY_CMD]</button>
+                      <button type="button" class="btn btn-secondary btn-sm run-command-copy-btn" data-copy-cmd="${escapeHtml(item.command)}">Copy</button>
                     </div>
                     <div class="run-command-evidence">${escapeHtml(item.evidence)}</div>
                   </article>
@@ -1089,10 +1114,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       const orig = copyBtn.textContent;
       const ok = await copyTextToClipboard(cmd);
       if (ok) {
-        showButtonFeedback(copyBtn, '[COPIED]', { resetText: orig, timeoutMs: 1400 });
+        showButtonFeedback(copyBtn, 'Copied ✓', { resetText: orig, timeoutMs: 1400 });
         announceLiveStatus(`Copied command: ${cmd}`);
       } else {
-        showButtonFeedback(copyBtn, '[FAILED]', { resetText: orig, isError: true, timeoutMs: 1400 });
+        showButtonFeedback(copyBtn, 'Failed', { resetText: orig, isError: true, timeoutMs: 1400 });
         announceLiveStatus('Failed to copy command to clipboard.');
       }
     });
@@ -1110,9 +1135,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   const readingOrderItems = Array.isArray(explainer.readingOrder) ? explainer.readingOrder : [];
   entryBlock.innerHTML = `
     <div class="anatomy-block-title">
-      <span>WHERE_TO_START_READING</span>
+      <span>Where to start reading</span>
       <span class="badge-tag ${entryProv === 'parsed' ? 'badge-tag-nominal' : 'badge-tag-info'}">${
-        entryProv === 'parsed' ? 'PARSED_FROM_MANIFEST' : entryProv === 'fallback' ? 'DEFAULT_DOCS' : 'INFERRED_ENTRY'
+        entryProv === 'parsed' ? 'From manifest' : entryProv === 'fallback' ? 'Default docs' : 'Estimated'
       }</span>
     </div>
     <div class="entry-point-card">
@@ -1125,7 +1150,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
               : ''
           }
           <a href="${escapeHtml(safeEntryUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-            OPEN_IN_GITHUB ↗
+            Open on GitHub <span aria-hidden="true">↗</span>
           </a>
         </div>
       </div>
@@ -1134,7 +1159,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     ${
       readingOrderItems.length > 0
         ? `<div class="arch-reading-order">
-            <div class="arch-reading-order-title">RECOMMENDED_READING_ORDER</div>
+            <div class="arch-reading-order-title">Suggested reading order</div>
             <ol class="reading-order-list">
               ${readingOrderItems
                 .map((stepItem) => {
@@ -1146,7 +1171,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
                   return `<li>
                     <div class="reading-order-row">
                       <span>${pathHtml}</span>
-                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED' : 'INFERRED'}]</span>
+                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">${isParsed ? 'From files' : 'Estimated'}</span>
                     </div>
                     <div class="reading-order-reason">${escapeHtml(stepItem.reason)}</div>
                   </li>`;
@@ -1193,10 +1218,10 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
 
   dirBlock.innerHTML = `
     <div class="anatomy-block-title">
-      <span>ROOT_DIRECTORY_ANATOMY</span>
+      <span>Top-level folders</span>
       <span style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-        <span class="badge-tag badge-tag-info">[ROLES_INFERRED]</span>
-        <span class="badge-tag">[${explainer.directoryAnatomy?.length || 0}_DIRS]</span>
+        <span class="badge-tag badge-tag-info" title="Folder roles are guessed from common project naming conventions.">Roles estimated</span>
+        <span class="badge-tag">${explainer.directoryAnatomy?.length || 0} folders</span>
       </span>
     </div>
     ${dirRowsHtml}
@@ -1204,84 +1229,92 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   anatomyBento.appendChild(dirBlock);
   overviewPanel.appendChild(anatomyBento);
 
-  // 2b. File-by-File Explanation Breakdown (Overview surface linking to full Architecture tab)
+  // 2b. Key Files Explanation (collapsible secondary detail on Overview)
   const fileRespItems = explainer.architecture?.fileResponsibilities || [];
   if (fileRespItems.length > 0) {
-    const fileOverviewBlock = document.createElement('section');
-    fileOverviewBlock.className = 'overview-file-map-section';
-    fileOverviewBlock.setAttribute('aria-label', 'File-by-File Structure Breakdown');
-    fileOverviewBlock.innerHTML = `
-      <div class="anatomy-block-title">
-        <span>FILE_BY_FILE_EXPLANATION // KEY_FILES</span>
-        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
-          <span class="badge-tag badge-tag-info">[PARSED_&_INFERRED]</span>
-          <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-full-arch">FULL_ARCHITECTURE_MAP →</button>
+    const fileOverviewDetails = document.createElement('details');
+    fileOverviewDetails.className = 'overview-details';
+    fileOverviewDetails.innerHTML = `
+      <summary class="overview-details-summary">
+        <span>Key files explained (${Math.min(fileRespItems.length, 8)} shown)</span>
+        <span class="badge-tag badge-tag-info">Expand</span>
+      </summary>
+      <div class="overview-details-body">
+        <div class="anatomy-block-title">
+          <span>Summary of key files and folders</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-full-arch">Full Architecture Map</button>
+        </div>
+        <div class="directory-anatomy-table-wrap">
+          <table class="directory-anatomy-table">
+            <thead>
+              <tr>
+                <th>File / Folder</th>
+                <th>Likely Role</th>
+                <th>Evidence</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${fileRespItems
+                .slice(0, 8)
+                .map((item) => {
+                  const safeItemUrl = sanitizeExternalUrl(item.url, '');
+                  const labelHtml = safeItemUrl
+                    ? `<a href="${escapeHtml(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(item.path)}</code> ↗</a>`
+                    : `<code>${escapeHtml(item.path)}</code>`;
+                  const isParsed = item.provenance === 'parsed';
+                  return `
+                    <tr>
+                      <td class="dir-cell-name">${labelHtml}</td>
+                      <td class="dir-cell-purpose">${escapeHtml(item.role)}</td>
+                      <td class="dir-cell-evidence">${escapeHtml(item.evidence || 'Listed in repository tree')}</td>
+                      <td class="dir-cell-provenance">
+                        <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">${isParsed ? 'From files' : 'Estimated'}</span>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
         </div>
       </div>
-      <div class="directory-anatomy-table-wrap">
-        <table class="directory-anatomy-table">
-          <thead>
-            <tr>
-              <th>File / Directory</th>
-              <th>Likely Responsibility</th>
-              <th>Evidence</th>
-              <th>Provenance</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${fileRespItems
-              .slice(0, 8)
-              .map((item) => {
-                const safeItemUrl = sanitizeExternalUrl(item.url, '');
-                const labelHtml = safeItemUrl
-                  ? `<a href="${escapeHtml(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(item.path)}</code> ↗</a>`
-                  : `<code>${escapeHtml(item.path)}</code>`;
-                const isParsed = item.provenance === 'parsed';
-                return `
-                  <tr>
-                    <td class="dir-cell-name">${labelHtml}</td>
-                    <td class="dir-cell-purpose">${escapeHtml(item.role)}</td>
-                    <td class="dir-cell-evidence">${escapeHtml(item.evidence || 'Listed in repository tree')}</td>
-                    <td class="dir-cell-provenance">
-                      <span class="badge-tag ${isParsed ? 'badge-tag-nominal' : 'badge-tag-info'}">[${isParsed ? 'PARSED' : 'INFERRED'}]</span>
-                    </td>
-                  </tr>
-                `;
-              })
-              .join('')}
-          </tbody>
-        </table>
-      </div>
     `;
-    fileOverviewBlock.querySelector('#overview-btn-full-arch')?.addEventListener('click', () => {
+    fileOverviewDetails.querySelector('#overview-btn-full-arch')?.addEventListener('click', () => {
       switchboard.querySelector('#tab-architecture')?.click();
     });
-    overviewPanel.appendChild(fileOverviewBlock);
+    overviewPanel.appendChild(fileOverviewDetails);
   }
 
-  // 3. Dependencies & Toolchain (if present)
+  // 3. Dependencies & Toolchain (collapsible secondary detail on Overview)
   if (
     (explainer.runtimeDeps && explainer.runtimeDeps.length > 0) ||
     (explainer.devToolchain && explainer.devToolchain.length > 0)
   ) {
     const manifestName = depData?.manifestType || detection?.manifests?.[0] || 'package.json';
     const manifestHref = owner && repo && manifestName ? buildGithubFileUrl(owner, repo, defaultBranch, manifestName) : '';
-    const depsBlock = document.createElement('div');
-    depsBlock.className = 'deps-strip-block';
+    const depsDetails = document.createElement('details');
+    depsDetails.className = 'overview-details';
+    const totalShownDeps = (explainer.runtimeDeps?.length || 0) + (explainer.devToolchain?.length || 0);
     let depsHtml = `
-      <div class="anatomy-block-title" style="margin-bottom:0.5rem;">
-        <span>DETECTED_DEPENDENCIES // ${
-          manifestHref
-            ? `<a href="${escapeHtml(sanitizeExternalUrl(manifestHref))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(manifestName)}</code> ↗</a>`
-            : `<code>${escapeHtml(manifestName)}</code>`
-        }</span>
-        <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-all-deps">FULL_DEPENDENCY_AUDIT →</button>
-      </div>
+      <summary class="overview-details-summary">
+        <span>Main packages &amp; tools (${totalShownDeps} previewed from ${escapeHtml(manifestName)})</span>
+        <span class="badge-tag">Expand</span>
+      </summary>
+      <div class="overview-details-body">
+        <div class="anatomy-block-title" style="margin-bottom:0.5rem;">
+          <span>From ${
+            manifestHref
+              ? `<a href="${escapeHtml(sanitizeExternalUrl(manifestHref))}" target="_blank" rel="noopener noreferrer" class="provenance-link"><code>${escapeHtml(manifestName)}</code> ↗</a>`
+              : `<code>${escapeHtml(manifestName)}</code>`
+          }</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="overview-btn-all-deps">View All Dependencies</button>
+        </div>
     `;
     if (explainer.runtimeDeps && explainer.runtimeDeps.length > 0) {
       depsHtml += `
         <div class="deps-group">
-          <span class="deps-label">RUNTIME_DEPENDENCIES:</span>
+          <span class="deps-label">Runtime packages:</span>
           <div class="deps-tags-list">
             ${explainer.runtimeDeps.map((d) => `<span class="dep-tag dep-tag-runtime">${escapeHtml(d)}</span>`).join('')}
           </div>
@@ -1291,21 +1324,29 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     if (explainer.devToolchain && explainer.devToolchain.length > 0) {
       depsHtml += `
         <div class="deps-group">
-          <span class="deps-label">DEVELOPER_TOOLCHAIN:</span>
+          <span class="deps-label">Developer tools:</span>
           <div class="deps-tags-list">
             ${explainer.devToolchain.map((d) => `<span class="dep-tag">${escapeHtml(d)}</span>`).join('')}
           </div>
         </div>
       `;
     }
-    depsBlock.innerHTML = depsHtml;
-    depsBlock.querySelector('#overview-btn-all-deps')?.addEventListener('click', () => {
+    depsHtml += '</div>';
+    depsDetails.innerHTML = depsHtml;
+    depsDetails.querySelector('#overview-btn-all-deps')?.addEventListener('click', () => {
       activateTabFromOverview('tab-deps');
     });
-    overviewPanel.appendChild(depsBlock);
+    overviewPanel.appendChild(depsDetails);
   }
 
-  // Bento Split Grid
+  // Secondary Technical Details & Quick Tab Links (collapsed by default to keep Overview focused)
+  const techDetails = document.createElement('details');
+  techDetails.className = 'overview-details';
+  const techSummary = document.createElement('summary');
+  techSummary.className = 'overview-details-summary';
+  techSummary.innerHTML = '<span>Technical details, languages &amp; quick section links</span><span class="badge-tag">Expand</span>';
+  techDetails.appendChild(techSummary);
+
   const overviewGrid = document.createElement('div');
   overviewGrid.className = 'overview-matrix-grid';
 
@@ -1319,9 +1360,9 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
   if (langShares.length > 0) {
     langBarHtml = `
       <div style="margin-bottom: 1.25rem;">
-        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem; font-family: var(--font-mono); font-size: 11px; margin-bottom: 0.35rem; color: var(--text-muted);">
-          <span>COMPOSITION_SPECTRUM:</span>
-          <span>${langShares.map((s) => `${escapeHtml(s.name)} ${s.percent}%`).join(' • ')}</span>
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem; font-family: var(--font-sans); font-size: 12px; margin-bottom: 0.35rem; color: var(--text-muted);">
+          <span>Languages</span>
+          <span>${langShares.map((s) => `${escapeHtml(s.name)} ${s.percent}%`).join(' · ')}</span>
         </div>
         <div style="display: flex; height: 6px; background-color: #111; overflow: hidden; border: 1px solid var(--border-subtle);">
           ${langShares
@@ -1340,36 +1381,36 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     <table class="telemetry-table">
       <tbody>
         <tr>
-          <td class="td-label">PRIMARY_LANGUAGE:</td>
+          <td class="td-label">Primary language</td>
           <td class="td-val">${escapeHtml(formatNullable(metadata.language))}</td>
         </tr>
         <tr>
-          <td class="td-label">DETECTED_ECOSYSTEMS:</td>
-          <td class="td-val">${detection.ecosystems.length > 0 ? escapeHtml(detection.ecosystems.join(', ')) : 'NONE_RECOGNIZED'}</td>
+          <td class="td-label">Ecosystems</td>
+          <td class="td-val">${detection.ecosystems.length > 0 ? escapeHtml(detection.ecosystems.join(', ')) : 'None detected'}</td>
         </tr>
         <tr>
-          <td class="td-label">DETECTED_MANIFESTS:</td>
-          <td class="td-val">${detection.manifests.length > 0 ? escapeHtml(detection.manifests.join(', ')) : 'NONE_RECOGNIZED'}</td>
+          <td class="td-label">Config manifests</td>
+          <td class="td-val">${detection.manifests.length > 0 ? escapeHtml(detection.manifests.join(', ')) : 'None detected'}</td>
         </tr>
         <tr>
-          <td class="td-label">PACKAGE_MANAGER:</td>
-          <td class="td-val">${escapeHtml(detection.packageManager || (detection.hasConflictingLockfiles ? 'CONFLICTING_LOCKFILES' : 'NONE_DETECTED'))}</td>
+          <td class="td-label">Package manager</td>
+          <td class="td-val">${escapeHtml(detection.packageManager || (detection.hasConflictingLockfiles ? 'Multiple lockfiles found' : 'None detected'))}</td>
         </tr>
         <tr>
-          <td class="td-label">MAINTENANCE_CADENCE:</td>
-          <td class="td-val" style="color: ${safeCssColor(pulse?.color)};">${escapeHtml(pulse?.label || 'ACTIVE')} (Pushed: ${escapeHtml(pulse?.relativePush || 'Recent')})</td>
+          <td class="td-label">Activity</td>
+          <td class="td-val" style="color: ${safeCssColor(pulse?.color)};">${escapeHtml(pulse?.label || 'Active')} (${escapeHtml(pulse?.relativePush || 'Recent')})</td>
         </tr>
         <tr>
-          <td class="td-label">LICENSE_COMPLIANCE:</td>
+          <td class="td-label">License</td>
           <td class="td-val">${escapeHtml(pulse?.licenseType || formatNullable(licenseName))}</td>
         </tr>
         <tr>
-          <td class="td-label">CI_PIPELINES:</td>
-          <td class="td-val">${detection.hasCi ? 'YES (Workflows/CI config)' : 'NONE'}</td>
+          <td class="td-label">Automated checks (CI)</td>
+          <td class="td-val">${detection.hasCi ? 'Yes' : 'None detected'}</td>
         </tr>
         <tr>
-          <td class="td-label">CONTAINERIZATION:</td>
-          <td class="td-val">${detection.hasDocker ? 'YES (Dockerfile/Compose)' : 'NONE'}</td>
+          <td class="td-label">Docker setup</td>
+          <td class="td-val">${detection.hasDocker ? 'Yes' : 'None detected'}</td>
         </tr>
       </tbody>
     </table>
@@ -1439,17 +1480,17 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
     </div>
   `;
   overviewGrid.appendChild(triggersBlock);
+  techDetails.appendChild(overviewGrid);
+  overviewPanel.appendChild(techDetails);
 
-  overviewPanel.appendChild(overviewGrid);
-
-  // Analysis Confidence & Transparency Disclosure (Priority 3D + Phase A Provenance Links)
+  // Analysis Confidence & Transparency Disclosure (collapsed by default)
   const conf = explainer.architecture?.confidenceBreakdown;
   if (conf) {
     const confDetails = document.createElement('details');
     confDetails.className = 'confidence-disclosure';
     const evidenceLinksHtml = Array.isArray(conf.evidenceLinks) && conf.evidenceLinks.length > 0
       ? `<div class="confidence-links-row">
-           <span class="deps-label">SUPPORTING_FILES:</span>
+           <span class="deps-label">Source files:</span>
            <div class="deps-tags-list">
              ${conf.evidenceLinks
                .map(
@@ -1462,25 +1503,25 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
       : '';
     confDetails.innerHTML = `
       <summary class="confidence-summary">
-        <span>ANALYSIS_PROVENANCE // PARSED_FACTS VS INFERENCES</span>
-        <span class="badge-tag">[EXPAND_EVIDENCE_SCOPE]</span>
+        <span>How this analysis was built (facts vs estimates)</span>
+        <span class="badge-tag">Expand</span>
       </summary>
       ${evidenceLinksHtml}
       <div class="confidence-grid">
         <div class="confidence-col">
-          <div class="deps-label">PARSED_FROM_FILES</div>
+          <div class="deps-label">Read from repository files</div>
           <ul>${(conf.directlyObservedInFiles || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
         </div>
         <div class="confidence-col">
-          <div class="deps-label">FROM_GITHUB_API</div>
+          <div class="deps-label">From GitHub API</div>
           <ul>${(conf.fromGitHubApi || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
         </div>
         <div class="confidence-col">
-          <div class="deps-label">INFERRED_BY_REPOLOGY</div>
+          <div class="deps-label">Estimated by Repology</div>
           <ul>${(conf.inferredByRepology || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None</li>'}</ul>
         </div>
         <div class="confidence-col">
-          <div class="deps-label">MISSING_OR_UNAVAILABLE</div>
+          <div class="deps-label">Missing or unavailable</div>
           <ul>${(conf.missingOrUnavailable || []).map((x) => `<li>${escapeHtml(x)}</li>`).join('') || '<li>None identified</li>'}</ul>
         </div>
       </div>
@@ -1649,7 +1690,7 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
         return;
       }
       if (!ok) {
-        if (scanBtn) scanBtn.textContent = 'RETRY_BEGINNER_ISSUES';
+        if (scanBtn) scanBtn.textContent = 'Retry Beginner Issues';
         if (statusBox) statusBox.textContent = `Could not fetch beginner issues: ${issuesErr?.message || 'API unavailable'}`;
         return;
       }
@@ -1659,14 +1700,14 @@ export function renderResults(container, { data, onChangeRepo, onCompare, onRetr
         if (statusBox) {
           statusBox.textContent =
             (isCached || isStale) && !isDemo
-              ? `Cached ${loadedIssues.length} issue(s) from ${formatTimestamp(issueFetchedAt || fetchedAt)} (NOT confirmed currently open):`
+              ? `Saved ${loadedIssues.length} issue(s) from ${formatTimestamp(issueFetchedAt || fetchedAt)} (may have changed since):`
               : `Found ${loadedIssues.length} open issue(s) labeled "good first issue":`;
         }
         box.innerHTML = loadedIssues
           .slice(0, 3)
           .map((item) => {
             const safeUrl = escapeHtml(sanitizeExternalUrl(item.html_url, `${ghRepoBase}/issues`));
-            const stateSuffix = item.state ? `[${String(item.state).toUpperCase()}] ` : '';
+            const stateSuffix = item.state ? `${String(item.state).toUpperCase()} · ` : '';
             const updatedSuffix = item.updated_at ? ` · Updated ${formatDate(item.updated_at)}` : '';
             return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="roadmap-issue-chip">${escapeHtml(stateSuffix)}#${escapeHtml(item.number)} ${escapeHtml(item.title)}${escapeHtml(updatedSuffix)} ↗</a>`;
           })

@@ -31,9 +31,9 @@ export function renderErrorState(
     card.dataset.rateLimitKind = error.limitType === 'secondary' ? 'secondary' : 'primary';
   }
 
-  let codeBadge = 'ERR_API_EXCEPTION';
-  let headlineText = 'TELEMETRY EXCEPTION DETECTED';
-  let nextStepGuidance = 'Check the repository URL and retry.';
+  let codeBadge = 'API Error';
+  let headlineText = 'Could not load this repository';
+  let nextStepGuidance = 'Check the repository URL and try again.';
   let detailLines = [];
   let isRateLimit = false;
   let isTokenAuthError = false;
@@ -41,26 +41,26 @@ export function renderErrorState(
   let showDemoFallback = false;
 
   if (error.kind === 'private-repo') {
-    codeBadge = '403_PRIVATE_REPOSITORY_UNSUPPORTED';
-    headlineText = 'PRIVATE REPOSITORY UNSUPPORTED';
+    codeBadge = 'Private Repository';
+    headlineText = 'Private repositories are not supported';
     nextStepGuidance =
-      'Repology analyzes public GitHub repositories only. Even with a Personal Access Token configured, private repositories are intentionally blocked.';
+      'Repology only analyzes public GitHub repositories. Even with a GitHub token, private repositories are blocked by design.';
     showRetry = false;
   } else if (error.kind === 'invalid-repo') {
-    codeBadge = 'INVALID_REPOSITORY_INPUT';
-    headlineText = 'INVALID REPOSITORY TARGET';
+    codeBadge = 'Invalid Input';
+    headlineText = 'Check the repository name or URL';
     nextStepGuidance =
       'Enter a valid public GitHub repository as owner/repo or https://github.com/owner/repo.';
     showRetry = false;
   } else if (error.kind === 'not-found') {
-    codeBadge = '404_REPOSITORY_NOT_FOUND_OR_PRIVATE';
-    headlineText = 'REPOSITORY NOT FOUND OR PRIVATE';
+    codeBadge = 'Not Found (404)';
+    headlineText = 'Repository not found or private';
     nextStepGuidance =
-      'Verify the owner/repo spelling on github.com and confirm the repository is public (GitHub returns 404 for private repos without access).';
+      'Double-check the owner/repo spelling on github.com and confirm the repository is public (GitHub returns 404 for private repos).';
   } else if (error.kind === 'empty-repo') {
-    codeBadge = 'EMPTY_REPOSITORY';
-    headlineText = 'EMPTY REPOSITORY';
-    nextStepGuidance = 'This repository has no commits or files yet. Check back after an initial push.';
+    codeBadge = 'Empty Repository';
+    headlineText = 'This repository has no files yet';
+    nextStepGuidance = 'There are no commits or files to analyze yet. Check back after an initial push.';
     showRetry = false;
   } else if (error.kind === 'rate-limit') {
     const isSecondaryLimit = error.limitType === 'secondary';
@@ -69,8 +69,8 @@ export function renderErrorState(
     const remaining = error.rateLimitRemaining ?? sessionRateLimit.remaining;
 
     if (isSecondaryLimit) {
-      codeBadge = `${error.status || 429}_SECONDARY_RATE_LIMIT`;
-      headlineText = 'GITHUB SECONDARY RATE-LIMIT COOLDOWN';
+      codeBadge = 'Temporary Pause';
+      headlineText = 'GitHub asked us to slow down';
       showRetry = Boolean(onRetry);
       showDemoFallback = Boolean(onLoadDemo);
       const secEpoch = error.secondaryResetEpoch ?? sessionRateLimit.secondaryResetEpoch;
@@ -80,25 +80,23 @@ export function renderErrorState(
         : '';
       nextStepGuidance =
         retrySec !== null
-          ? `GitHub secondary abuse protection triggered a ${retrySec}s Retry-After cooldown. Wait for the cooldown timer to clear before retrying.`
-          : 'GitHub secondary abuse protection was triggered without a Retry-After header. Pause briefly before retrying.';
+          ? `GitHub paused rapid requests for ${retrySec}s. Wait for the countdown to finish before clicking Retry.`
+          : 'GitHub paused rapid requests temporarily. Wait about 30 to 60 seconds before trying again.';
       detailLines.push(
-        `&gt; RETRY_AFTER_COOLDOWN: ${
+        `Wait time: ${
           retrySec !== null
             ? `${retrySec}s${cooldownLive ? ` (remaining: ${cooldownLive})` : ''}`
-            : 'NOT_PROVIDED_BY_GITHUB (pause 30-60s before retry)'
+            : 'Not provided by GitHub (wait 30-60s)'
         }`
       );
       if (remaining !== null && hourlyLimit) {
         detailLines.push(
-          `&gt; PRIMARY_QUOTA_HEADROOM: ${escapeHtml(String(remaining))}/${escapeHtml(String(hourlyLimit))} requests remaining (distinct from secondary Retry-After cooldown)`
+          `Hourly limit remaining: ${escapeHtml(String(remaining))}/${escapeHtml(String(hourlyLimit))} requests`
         );
       }
     } else {
-      codeBadge = hasCustomToken || hourlyLimit > 60
-        ? `${error.status || 403}_TOKEN_RATE_LIMIT_EXCEEDED`
-        : `${error.status || 403}_IP_RATE_LIMIT_EXCEEDED`;
-      headlineText = 'GITHUB API QUOTA EXHAUSTED';
+      codeBadge = hasCustomToken || hourlyLimit > 60 ? 'Token Limit Reached' : 'Hourly Limit Reached';
+      headlineText = 'GitHub API hourly limit reached';
       isRateLimit = !hasCustomToken;
       isTokenAuthError = false;
       showRetry = false;
@@ -114,54 +112,54 @@ export function renderErrorState(
         : '';
 
       nextStepGuidance = hasCustomToken
-        ? 'Your configured PAT GitHub API quota (5,000/hr) is exhausted. Wait for the primary reset timestamp shown below, or switch tokens.'
-        : 'Unauthenticated GitHub REST requests share a 60/hr per-IP quota that is now exhausted. Wait for the primary reset window, configure an optional PAT (5,000/hr), open a preserved cached analysis, or view the offline demo snapshot.';
+        ? 'Your GitHub token hit its 5,000 requests/hr limit. Wait for the reset time below, or switch tokens.'
+        : 'GitHub limits unauthenticated requests to 60/hr per IP. Wait for reset, add an optional read-only token (5,000/hr), open a saved analysis below, or view the offline demo.';
 
       if (remaining !== null && hourlyLimit) {
-        detailLines.push(`&gt; QUOTA_REMAINING: ${escapeHtml(String(remaining))}/${escapeHtml(String(hourlyLimit))} requests`);
+        detailLines.push(`Requests remaining: ${escapeHtml(String(remaining))}/${escapeHtml(String(hourlyLimit))}`);
       }
       if (primaryFormatted) {
         detailLines.push(
-          `&gt; PRIMARY_QUOTA_RESET: ~${escapeHtml(primaryFormatted)}${countdownHtml ? ` (${countdownHtml} remaining)` : ''}`
+          `Resets around: ${escapeHtml(primaryFormatted)}${countdownHtml ? ` (${countdownHtml} left)` : ''}`
         );
       }
     }
   } else if (error.kind === 'forbidden') {
-    codeBadge = error.status === 401 ? '401_UNAUTHORIZED_TOKEN' : '403_FORBIDDEN_ACCESS';
-    headlineText = error.status === 401 ? 'INVALID OR REVOKED SESSION PAT' : 'GITHUB ACCESS FORBIDDEN';
+    codeBadge = error.status === 401 ? 'Invalid Token (401)' : 'Access Denied (403)';
+    headlineText = error.status === 401 ? 'Your GitHub token was rejected' : 'GitHub denied access';
     isTokenAuthError = error.status === 401;
     nextStepGuidance = isTokenAuthError
-      ? 'Your session PAT was rejected by GitHub. Clear or replace it in the quota dialog before retrying.'
-      : 'GitHub denied access to this resource. Verify repository visibility or token permissions.';
+      ? 'Your saved token is invalid or expired. Clear or replace it in the API Limit dialog before retrying.'
+      : 'GitHub denied access to this repository. Check that it is public and your token has read-only public access.';
   } else if (error.kind === 'network') {
     const isOffline = Boolean(error.isOffline) || (typeof navigator !== 'undefined' && navigator.onLine === false);
-    codeBadge = error.isTimeout ? 'NET_REQUEST_TIMEOUT' : isOffline ? 'NET_OFFLINE' : 'NET_CONNECTION_FAILURE';
+    codeBadge = error.isTimeout ? 'Request Timed Out' : isOffline ? 'Offline' : 'Connection Error';
     headlineText = error.isTimeout
-      ? 'GITHUB API REQUEST TIMED OUT'
+      ? 'GitHub took too long to respond'
       : isOffline
-        ? 'OFFLINE MODE DETECTED'
-        : 'NETWORK CONNECTION FAILURE';
+        ? 'You appear to be offline'
+        : 'Could not reach GitHub';
     showDemoFallback = Boolean(onLoadDemo);
     nextStepGuidance = error.isTimeout
-      ? 'The request to api.github.com timed out before GitHub finished responding. Check connectivity and retry, or inspect cached/demo data.'
+      ? 'The request timed out before GitHub responded. Check your connection and try again, or open saved/demo data.'
       : isOffline
-        ? 'Your browser reports an offline network state. Reconnect to reach GitHub, open a cached analysis below, or inspect the offline demo snapshot.'
-        : 'Unable to reach api.github.com. Check your internet connection, proxy, or firewall settings and retry, or preview a preserved/demo snapshot.';
+        ? 'Reconnect to the internet to fetch live data, open a saved analysis below, or explore the offline demo.'
+        : 'Unable to reach api.github.com. Check your internet connection or firewall and try again.';
   } else if (error.kind === 'server') {
-    codeBadge = `${error.status || 503}_GITHUB_API_UNAVAILABLE`;
-    headlineText = 'GITHUB API TEMPORARILY UNAVAILABLE';
+    codeBadge = `GitHub Unavailable (${error.status || 503})`;
+    headlineText = 'GitHub is temporarily unavailable';
     showDemoFallback = Boolean(onLoadDemo);
     nextStepGuidance =
-      'GitHub REST API returned a 5xx upstream error or is temporarily unavailable. Wait briefly and retry, or view preserved cached/demo data.';
+      'GitHub returned a server error. Wait a moment and retry, or view saved or demo data.';
   } else if (error.kind === 'invalid-response') {
-    codeBadge = `${error.status || 422}_INVALID_API_REQUEST`;
-    headlineText = 'INVALID GITHUB API RESPONSE';
-    nextStepGuidance = 'Check the repository path or default branch reference and try again.';
+    codeBadge = `Invalid Response (${error.status || 422})`;
+    headlineText = 'GitHub returned unexpected data';
+    nextStepGuidance = 'Check the repository path and try again.';
   }
 
   const badgeRow = document.createElement('div');
   badgeRow.className = 'error-badge-row';
-  badgeRow.innerHTML = `<span class="badge-tag badge-tag-critical">[${escapeHtml(codeBadge)}]</span>`;
+  badgeRow.innerHTML = `<span class="badge-tag badge-tag-critical">${escapeHtml(codeBadge)}</span>`;
   card.appendChild(badgeRow);
 
   const headline = document.createElement('h2');
@@ -172,11 +170,11 @@ export function renderErrorState(
   const logBox = document.createElement('div');
   logBox.className = 'error-log-stream';
   logBox.innerHTML = [
-    `<div>&gt; STATUS_CODE: ${escapeHtml(error.status || 0)}</div>`,
-    `<div>&gt; MESSAGE: ${escapeHtml(error.message)}</div>`,
+    `<div><strong>What happened:</strong> ${escapeHtml(error.message)}</div>`,
+    `<div><strong>What to try:</strong> ${escapeHtml(nextStepGuidance)}</div>`,
     ...detailLines.map((line) => `<div>${line}</div>`),
-    `<div>&gt; NEXT_STEP: ${escapeHtml(nextStepGuidance)}</div>`,
-  ].join('');
+    error.status ? `<div class="text-muted">Details: HTTP ${escapeHtml(error.status)}</div>` : '',
+  ].filter(Boolean).join('');
   card.appendChild(logBox);
 
   const actions = document.createElement('div');
@@ -191,10 +189,10 @@ export function renderErrorState(
     patBtn.id = 'btn-error-configure-pat';
     patBtn.className = 'btn btn-primary btn-sm';
     patBtn.textContent = isTokenAuthError
-      ? 'UPDATE_OR_CLEAR_PAT ⚙'
+      ? 'Update or Clear Token'
       : error.hasCustomToken
-        ? 'SWITCH_OR_CLEAR_PAT ⚙'
-        : 'CONFIGURE_PAT_TOKEN [5000/HR] ⚙';
+        ? 'Switch or Clear Token'
+        : 'Add GitHub Token (5,000/hr)';
     patBtn.addEventListener('click', () => {
       document.getElementById('header-rate-telemetry')?.click();
     });
@@ -207,7 +205,7 @@ export function renderErrorState(
     retryBtn.type = 'button';
     retryBtn.id = 'btn-error-retry-stream';
     retryBtn.className = 'btn btn-primary btn-sm';
-    retryBtn.textContent = 'RETRY_STREAM ↵';
+    retryBtn.textContent = 'Retry';
     retryBtn.addEventListener('click', onRetry);
     actions.appendChild(retryBtn);
   }
@@ -216,16 +214,16 @@ export function renderErrorState(
     card.__onRateLimitRecovered = () => {
       if (card.dataset.rateLimitRecovered === 'true') return;
       card.dataset.rateLimitRecovered = 'true';
-      badgeRow.innerHTML = '<span class="badge-tag badge-tag-nominal">[QUOTA_RECOVERED // READY]</span>';
-      headline.textContent = 'GITHUB API QUOTA RECOVERED';
+      badgeRow.innerHTML = '<span class="badge-tag badge-tag-nominal">Limit Reset · Ready</span>';
+      headline.textContent = 'GitHub API limit reset';
       card.querySelectorAll('[data-rate-limit-countdown]').forEach((el) => {
-        el.textContent = 'READY';
+        el.textContent = 'Ready';
       });
       if (!logBox.querySelector('[data-recovery-notice="true"]')) {
         const notice = document.createElement('div');
         notice.dataset.recoveryNotice = 'true';
-        notice.style.color = '#10B981';
-        notice.textContent = '> RECOVERY_STATUS: GitHub quota recovered. Ready to retry.';
+        notice.style.color = 'var(--color-nominal)';
+        notice.textContent = 'Ready: GitHub limit reset. You can try again now.';
         logBox.appendChild(notice);
       }
       if (onRetry && !retryBtn) {
@@ -233,7 +231,7 @@ export function renderErrorState(
         retryBtn.type = 'button';
         retryBtn.id = 'btn-error-retry-stream';
         retryBtn.className = 'btn btn-primary btn-sm';
-        retryBtn.textContent = 'RETRY_STREAM ↵';
+        retryBtn.textContent = 'Retry';
         retryBtn.addEventListener('click', onRetry);
         actions.prepend(retryBtn);
       }
@@ -248,8 +246,8 @@ export function renderErrorState(
     demoBtn.type = 'button';
     demoBtn.id = 'btn-error-load-demo';
     demoBtn.className = 'btn btn-secondary btn-sm';
-    demoBtn.textContent = '[VIEW_OFFLINE_DEMO]';
-    demoBtn.title = 'Load pre-cached offline demo fixture (clearly labeled as static demo data)';
+    demoBtn.textContent = 'Open Offline Demo';
+    demoBtn.title = 'Load pre-cached offline sample data without calling GitHub';
     demoBtn.addEventListener('click', onLoadDemo);
     actions.appendChild(demoBtn);
   }
@@ -258,7 +256,7 @@ export function renderErrorState(
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn btn-secondary btn-sm';
-    resetBtn.textContent = 'RESET_TARGET <ESC>';
+    resetBtn.textContent = 'Back to Analyzer';
     resetBtn.addEventListener('click', onReset);
     actions.appendChild(resetBtn);
   }
@@ -275,7 +273,7 @@ export function renderErrorState(
     const cachedSection = document.createElement('div');
     cachedSection.className = 'cached-recovery-box';
     cachedSection.innerHTML = `
-      <div class="cached-recovery-header">[PRESERVED_CACHED_ANALYSES] :: Access previously fetched snapshots (read-only cache; live checks unavailable)</div>
+      <div class="cached-recovery-header">Previously loaded analyses (saved locally, read-only)</div>
       <div class="cached-recovery-list"></div>
     `;
     const listEl = cachedSection.querySelector('.cached-recovery-list');
@@ -299,7 +297,7 @@ export function renderErrorState(
  * @param {HTMLElement} container
  * @param {string} [statusMessage='STREAMING_GITHUB_API_TELEMETRY...']
  */
-export function renderLoadingSkeleton(container, statusMessage = 'STREAMING_GITHUB_API_TELEMETRY...') {
+export function renderLoadingSkeleton(container, statusMessage = 'Loading repository data from GitHub...') {
   container.innerHTML = '';
 
   const wrapper = document.createElement('div');
@@ -316,8 +314,8 @@ export function renderLoadingSkeleton(container, statusMessage = 'STREAMING_GITH
   const streamBar = document.createElement('div');
   streamBar.className = 'skeleton-stream-bar';
   streamBar.innerHTML = `
-    <span class="radar-blip"></span>
-    <span class="loading-status-text">&gt; ${escapeHtml(statusMessage)}</span>
+    <span class="radar-blip" aria-hidden="true"></span>
+    <span class="loading-status-text">${escapeHtml(statusMessage)}</span>
   `;
   wrapper.appendChild(streamBar);
 
@@ -346,7 +344,7 @@ export function renderPartialAlert(container, message, onRetry = null) {
   alert.className = 'partial-telemetry-banner';
   alert.setAttribute('role', 'status');
   alert.innerHTML = `
-    <span class="badge-tag badge-tag-warning">[ALERT]</span>
+    <span class="badge-tag badge-tag-warning">Notice</span>
     <span>${escapeHtml(message)}</span>
   `;
   if (typeof onRetry === 'function') {

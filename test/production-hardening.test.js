@@ -282,7 +282,7 @@ describe('Priority 2 & 3: Reliability, Setup Cross-Checking & Architecture', () 
       error: { kind: 'private-repo', status: 403, message: 'Private repositories are not supported.' },
       onReset: () => {},
     });
-    expect(errContainer.textContent).toContain('403_PRIVATE_REPOSITORY_UNSUPPORTED');
+    expect(errContainer.textContent).toContain('Private Repository');
   });
 });
 

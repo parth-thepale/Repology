@@ -178,7 +178,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
     });
     expect(container.querySelector('#panel-mindmap').hidden).toBe(false);
     expect(window.location.hash).toBe('#mindmap');
-    expect(container.querySelector('[data-mindmap-status]')?.textContent).toBe('[FULL_TREE]');
+    expect(container.querySelector('[data-mindmap-status]')?.textContent).toBe('Full tree');
     // No SVG relationship overlays in Batch 3C (deferred to Batch 3D)
     expect(container.querySelector('#panel-mindmap svg')).toBeNull();
   });
@@ -222,7 +222,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
     input.value = 'Mind Map';
     input.dispatchEvent(new Event('input'));
     const opt = document.querySelector('.palette-row');
-    expect(opt?.textContent).toContain('09 // Mind Map');
+    expect(opt?.textContent).toContain('Mind Map');
     expect(opt?.textContent).toContain('9');
     opt.click();
     expect(onSelectTab).toHaveBeenCalledWith('tab-mindmap');
@@ -246,9 +246,9 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
 
     const inspector = host.querySelector('.mindmap-inspector');
     expect(inspector.textContent).toContain('package.json');
-    expect(inspector.textContent).toContain('PARSED');
-    expect(inspector.textContent).toContain('MANIFEST ↔ LOCKFILE');
-    expect(inspector.textContent).toContain('MANIFEST → ENTRY');
+    expect(inspector.textContent).toContain('From files');
+    expect(inspector.textContent).toContain('Manifest and Lockfile');
+    expect(inspector.textContent).toContain('Manifest to Entry');
     expect(inspector.querySelector('a[href^="https://github.com/acme/atlas/blob/main/package.json"]')?.getAttribute('rel')).toBe(
       'noopener noreferrer'
     );
@@ -259,7 +259,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
     entryJump.click();
     expect(host.querySelector('[data-node-id="dir:src"]')?.getAttribute('aria-expanded')).toBe('true');
     expect(host.querySelector('[data-node-id="file:src/boot.js"]')?.getAttribute('aria-selected')).toBe('true');
-    expect(inspector.textContent).toContain('ENTRY → IMPORT');
+    expect(inspector.textContent).toContain('Entry Imports');
 
     // Keyboard navigation: ArrowLeft to parent (src), ArrowLeft collapses src, ArrowRight re-expands src, ArrowDown, Home, End
     const bootRow = host.querySelector('[data-node-id="file:src/boot.js"]');
@@ -278,7 +278,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
 
     // Clear selection shows explicit no-selected-node state
     host.querySelector('#btn-mindmap-clear-selection').click();
-    expect(inspector.textContent).toContain('[NO_NODE_SELECTED]');
+    expect(inspector.textContent).toContain('Nothing selected');
 
     // Space toggles directory expansion
     const docsRow = host.querySelector('[data-node-id="dir:docs"]');
@@ -339,7 +339,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
     searchInput.dispatchEvent(new Event('input'));
     vi.advanceTimersByTime(120);
     expect(clearSearchBtn.hidden).toBe(false);
-    expect(host.textContent).toContain('[NO_SEARCH_MATCHES]');
+    expect(host.textContent).toContain('No files or directories matched');
 
     // Clear search restores progressive window and hides button again
     clearSearchBtn.click();
@@ -393,9 +393,9 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
       }),
     });
 
-    expect(host.querySelector('[data-mindmap-status]')?.textContent).toBe('[TRUNCATED]');
-    expect(host.textContent).toContain('≥ 2 DIRS');
-    expect(host.textContent).toContain('≥ 1 FILES');
+    expect(host.querySelector('[data-mindmap-status]')?.textContent).toBe('Partial tree');
+    expect(host.textContent).toContain('≥ 2 folders');
+    expect(host.textContent).toContain('≥ 1 files');
     expect(fetchMock).not.toHaveBeenCalled();
 
     // Expand src -> lazy fetch merges child and bumps lower-bound count
@@ -404,12 +404,12 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
       expect(host.querySelector('[data-node-id="file:src/lazy-child.js"]')).not.toBeNull();
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain('≥ 2 FILES');
+    expect(host.textContent).toContain('≥ 2 files');
 
     // Expand broken -> error preserves already-loaded nodes and shows Retry
     host.querySelector('[data-node-id="dir:broken"] .mindmap-toggle-btn').click();
     await vi.waitFor(() => {
-      expect(host.textContent).toContain('[ERR_EXPAND_FOLDER]');
+      expect(host.textContent).toContain('Could not expand folder');
     });
     expect(host.querySelector('[data-node-id="file:src/lazy-child.js"]')).not.toBeNull();
 
@@ -455,7 +455,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
   it('renders empty-repo, root-only fallback, and network-error states cleanly', () => {
     const emptyHost = document.createElement('div');
     renderMindMap(emptyHost, { data: buildRichRepoData({ isEmptyRepo: true, treeEntries: [], contents: [] }) });
-    expect(emptyHost.querySelector('[data-mindmap-status]')?.textContent).toBe('[EMPTY_REPOSITORY]');
+    expect(emptyHost.querySelector('[data-mindmap-status]')?.textContent).toBe('Empty repository');
     expect(emptyHost.textContent).toContain('no commits or files yet');
 
     const rootHost = document.createElement('div');
@@ -465,7 +465,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
         treeError: { kind: 'server', message: 'Tree unavailable' },
       }),
     });
-    expect(rootHost.querySelector('[data-mindmap-status]')?.textContent).toBe('[ROOT_ONLY]');
+    expect(rootHost.querySelector('[data-mindmap-status]')?.textContent).toBe('Top-level only');
     expect(rootHost.textContent).toContain('≥');
 
     const errHost = document.createElement('div');
@@ -478,7 +478,7 @@ describe('Batch 3C — Interactive Repository Mind Map UI', () => {
       }),
       onRetryRefresh: retrySpy,
     });
-    expect(errHost.textContent).toContain('[MIND_MAP_TREE_UNAVAILABLE]');
+    expect(errHost.textContent).toContain('Mind Map could not load');
     errHost.querySelector('#btn-mindmap-retry-error').click();
     expect(retrySpy).toHaveBeenCalledTimes(1);
   });
@@ -561,7 +561,7 @@ describe('Batch 3D — Verified Relationship SVG Overlays', () => {
     expect(paths[0].classList.contains('is-inferred')).toBe(true);
     expect(paths[0].getAttribute('marker-end')).toContain('dot-inferred');
     expect(paths[0].querySelector('title')?.textContent).toContain('package.json');
-    expect(panel.textContent).toContain('heuristic only, not confirmed coverage/dependency');
+    expect(panel.textContent).toContain('estimated link, not confirmed');
 
     // Expand src & test -> entry-manifest, entry-import (parsed) and source-test (inferred) appear
     host.querySelector('[data-node-id="dir:src"] .mindmap-toggle-btn').click();
@@ -592,7 +592,7 @@ describe('Batch 3D — Verified Relationship SVG Overlays', () => {
     // Role filter hiding lockfile & entry points hides those edges and reports no visible edges
     host.querySelector('[data-mindmap-filter="docs"]').click();
     expect(host.querySelector('svg.mindmap-edges-svg')).toBeNull();
-    expect(panel.textContent).toContain('[NO_VISIBLE_EDGES]');
+    expect(panel.textContent).toContain('Links hidden');
 
     // Restore All filter -> SVG returns; collapse src -> hidden endpoints excluded immediately
     host.querySelector('[data-mindmap-filter="all"]').click();
@@ -658,7 +658,7 @@ describe('Batch 3D — Verified Relationship SVG Overlays', () => {
     host.querySelector('#btn-mindmap-toggle-relationships').click();
     const panel = host.querySelector('[data-mindmap-rel-panel]');
     expect(host.querySelector('svg.mindmap-edges-svg')).toBeNull();
-    expect(panel.textContent).toContain('[NO_VERIFIED_EDGES]');
+    expect(panel.textContent).toContain('No links found');
     expect(panel.textContent).toContain('Incomplete tree');
     cleanup();
   });
@@ -693,8 +693,8 @@ describe('Batch 3D — Verified Relationship SVG Overlays', () => {
     host.querySelector('#btn-mindmap-toggle-relationships').click();
     const panel = host.querySelector('[data-mindmap-rel-panel]');
     expect(host.querySelector('svg.mindmap-edges-svg')).toBeNull();
-    expect(panel.textContent).toContain('[OVERLAY_LIMIT_250]');
-    expect(panel.textContent).toContain('276 nodes');
+    expect(panel.textContent).toContain('Over 250 items visible');
+    expect(panel.textContent).toContain('276 items');
 
     // Collapsing one group drops visible count to 186 (<=250) -> SVG appears
     host.querySelector('[data-node-id="dir:group-2"] .mindmap-toggle-btn').click();
@@ -711,7 +711,7 @@ describe('Batch 3D — Verified Relationship SVG Overlays', () => {
     host.querySelector('#btn-mindmap-toggle-relationships').click();
     const panel = host.querySelector('[data-mindmap-rel-panel]');
     expect(host.querySelector('svg.mindmap-edges-svg')).toBeNull();
-    expect(panel.textContent).toContain('[DESKTOP_ONLY]');
+    expect(panel.textContent).toContain('Desktop only');
 
     // Resize up to desktop -> overlay renders automatically
     setViewportWidth(1440);
@@ -768,7 +768,7 @@ describe('Batch 3D — Verified Relationship SVG Overlays', () => {
     window.dispatchEvent(new Event('resize'));
     await flushRaf();
     expect(host.querySelector('svg.mindmap-edges-svg')).toBeNull();
-    expect(panel.textContent).toContain('[DESKTOP_ONLY]');
+    expect(panel.textContent).toContain('Desktop only');
 
     cleanup();
   });
